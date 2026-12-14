@@ -270,11 +270,19 @@ public static class WorldOpcodes
     public const uint ZoneMorphCancelC2S = 0x12344441u;
     public const uint ZoneMorphCancelAckS2C = 0x12344442u;
     public const uint ZoneMorphPhysicsNotifyS2C = 0x12346FD7u;
+    public const uint ZoneGlidePhysicsNotifyS2C = 0x12346FD6u;
     public const uint ZoneMorphTransformNotifyS2C = 0x12346F36u;
     public const uint ZoneDashMorphEquipC2S = 0x12346FAAu;
     public const uint ZoneDashMorphEquipAckS2C = 0x12346FABu;
     public const uint ZoneGlideMorphEquipC2S = 0x12346FACu;
     public const uint ZoneGlideMorphEquipAckS2C = 0x12346FADu;
+    // Verified from captures/talandre.pcapng ([9635..9690], [12640..12670], [32933..33270]): Flying/Glide Morph takeoff, flight sync & landing.
+    public const uint ZoneGlideStartC2S = 0x12347A54u;
+    public const uint ZoneGlideStartAckS2C = 0x12347A55u;
+    public const uint ZoneGlideMoveSyncC2S = 0x12347A57u;
+    public const uint ZoneGlideLandC2S = 0x12347A34u;
+    public const uint ZoneGlideLandAckS2C = 0x12347A35u;
+    public const uint ZoneGlideEndNotifyS2C = 0x12347A4Au;
     public const uint ZoneGrappleCastC2S = 0x12344443u;
     public const uint ZoneGrappleCastAckS2C = 0x12344444u;
     public const uint ZoneTutorialPromptOpenC2S = 0x12346F26u;
@@ -287,6 +295,14 @@ public static class WorldOpcodes
     public const uint ZonePropInteract2S2C = 0x1234717Bu;
     public const uint ZonePropInteract3C2S = 0x1234717Cu;
     public const uint ZonePropInteract3S2C = 0x1234717Du;
+    public const uint ZonePropInteract4C2S = 0x1234717Eu;
+    public const uint ZonePropInteract4S2C = 0x1234717Fu;
+    public const uint ZoneHookInteractC2S = 0x12347173u;
+    public const uint ZonePropSpawnNotifyS2C = 0x12346F77u;
+    public const uint ZonePropStateFlagsNotifyS2C = 0x12346F69u;
+    public const uint ZoneContentsOpenSnapshotS2C = 0x12340168u;
+    public const uint ZonePropChannelStartS2C = 0x12344462u;
+    public const uint ZonePropChannelCompleteS2C = 0x12344463u;
     public const uint ZoneEntityWarpRequestC2S = 0x12347A30u;
     public const uint ZoneEntityWarpNotifyS2C = 0x12347A31u;
     public const uint ZonePropStateNotifyS2C = 0x12346F7Cu;

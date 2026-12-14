@@ -36,6 +36,8 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
         float refX = session.HasPlaintextPosition ? session.X : session.AnchorX;
         float refY = session.HasPlaintextPosition ? session.Y : session.AnchorY;
         float refZ = session.HasPlaintextPosition ? session.Z : session.AnchorZ;
+        const float PatrolAoiRadiusSq = 15_000.0f * 15_000.0f;
+        List<RawPacketFrame>? patrolBatch = null;
 
         foreach (NpcRuntimeState npc in session.SpawnedNpcs.Values)
         {
@@ -46,9 +48,20 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
 
             if (!npc.IsHostile)
             {
+                // Friendly NPCs (townsfolk, guards, vendors, training dummies) never aggro or attack;
+                // those with verified retail patrol paths walk smoothly along their routes within 150m AoI.
+                npc.IsAggroed = false;
+                npc.AiState = NpcAiState.Idle;
+                npc.PendingHitAtUtc = null;
                 if (npc.PatrolWaypoints.Count >= 2)
                 {
-                    StepNpcPatrol(session, npc, floorGrid, outboundWriter, now);
+                    float pdx = refX - npc.X;
+                    float pdy = refY - npc.Y;
+                    if (((pdx * pdx) + (pdy * pdy)) <= PatrolAoiRadiusSq)
+                    {
+                        patrolBatch ??= [];
+                        StepNpcPatrol(session, npc, floorGrid, patrolBatch, now);
+                    }
                 }
 
                 continue;
@@ -294,7 +307,11 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
                 {
                     if (npc.PatrolWaypoints.Count >= 2)
                     {
-                        StepNpcPatrol(session, npc, floorGrid, outboundWriter, now);
+                        if (distSq2D <= PatrolAoiRadiusSq)
+                        {
+                            patrolBatch ??= [];
+                            StepNpcPatrol(session, npc, floorGrid, patrolBatch, now);
+                        }
                     }
                     else
                     {
@@ -514,6 +531,13 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
                 npc.NextAttackUtc = now.AddMilliseconds(windupMs + postSwingRecoveryMs);
             }
         }
+
+        if (patrolBatch is { Count: > 0 })
+        {
+            outboundWriter.TryWrite(new RawPacketFrame(
+                WorldOpcodes.Lz4BatchS2C,
+                Lz4BlockCodec.EncodeBatchedFrames(patrolBatch.ToArray())));
+        }
     }
 
     private int ResolvePostSwingRecoveryMs(uint skillHash)
@@ -532,7 +556,7 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
         WorldSessionState session,
         NpcRuntimeState npc,
         FloorElevationGrid floorGrid,
-        ChannelWriter<RawPacketFrame> outboundWriter,
+        List<RawPacketFrame> patrolBatch,
         DateTimeOffset now)
     {
         if (npc.PatrolWaypoints.Count < 2 || now < npc.NextMoveUtc || now < npc.PatrolPauseUntilUtc)
@@ -540,7 +564,8 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
             return;
         }
 
-        int targetIdx = npc.PatrolWaypointIndex % npc.PatrolWaypoints.Count;
+        int count = npc.PatrolWaypoints.Count;
+        int targetIdx = Math.Clamp(npc.PatrolWaypointIndex, 0, count - 1);
         NpcPatrolWaypoint wp = npc.PatrolWaypoints[targetIdx];
         float dx = wp.X - npc.X;
         float dy = wp.Y - npc.Y;
@@ -548,14 +573,59 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
 
         if (dist2D <= 50.0f)
         {
-            npc.PatrolWaypointIndex = (targetIdx + 1) % npc.PatrolWaypoints.Count;
-            npc.PatrolPauseUntilUtc = now.AddMilliseconds(600);
+            // Closed loops wrap around (N-1 -> 0); open linear street/guard paths reverse cleanly (ping-pong)
+            // so Kastleton NPCs never cut straight through buildings back to waypoint 0.
+            NpcPatrolWaypoint first = npc.PatrolWaypoints[0];
+            NpcPatrolWaypoint last = npc.PatrolWaypoints[count - 1];
+            float loopDx = last.X - first.X;
+            float loopDy = last.Y - first.Y;
+            bool isClosedLoop = count >= 3 && ((loopDx * loopDx) + (loopDy * loopDy)) <= 400.0f * 400.0f;
+
+            if (isClosedLoop)
+            {
+                npc.PatrolWaypointIndex = (targetIdx + 1) % count;
+            }
+            else
+            {
+                int dir = npc.PatrolDirection >= 0 ? 1 : -1;
+                int nextIdx = targetIdx + dir;
+                if (nextIdx >= count || nextIdx < 0)
+                {
+                    dir = -dir;
+                    npc.PatrolDirection = dir;
+                    nextIdx = Math.Clamp(targetIdx + dir, 0, count - 1);
+                }
+
+                npc.PatrolWaypointIndex = nextIdx;
+            }
+
+            npc.PatrolPauseUntilUtc = now.AddMilliseconds(npc.IsHostile ? 600 : 1200);
+            patrolBatch.Add(new RawPacketFrame(
+                WorldOpcodes.ZoneEntityStopS2C,
+                new ZoneEntityStopBroadcast
+                {
+                    EntityId = npc.EntityId,
+                    Sequence = 4u,
+                    Transform = new WorldTransform
+                    {
+                        Position = new WorldVector3 { X = npc.X, Y = npc.Y, Z = npc.Z },
+                        Heading = npc.Heading
+                    }
+                }.ToByteArray()));
             return;
         }
 
-        npc.NextMoveUtc = now.AddMilliseconds(250);
-        float walkSpeed = npc.WalkSpeed > 0.0f ? npc.WalkSpeed : 220.0f;
-        float step = MathF.Min(dist2D, MathF.Max(40.0f, walkSpeed * 0.25f));
+        // Verified from captures/kastleton.pcapng ([7222..7300], [7596..7714], [7668..8150]):
+        // Retail patrolling NPCs emit ONLY ZoneMoveSyncBroadcast (0x12347A78) at ~500ms cadence
+        // (never 0x12347A53), with ZigZag-encoded even Speed (actual_cm_s << 1), Velocity magnitude
+        // |V| ~= 0.70 * actual_cm_s, and ZigZag-encoded even Heading (angle16 << 1).
+        const float StepSeconds = 0.50f;
+        npc.NextMoveUtc = now.AddMilliseconds(500);
+        float rawSpeed = npc.WalkSpeed > 0.0f ? npc.WalkSpeed : 200.0f;
+        float actualCmPerSec = npc.IsHostile
+            ? Math.Clamp(rawSpeed * 0.5f, 90.0f, 180.0f)
+            : Math.Clamp(rawSpeed * 0.5f, 70.0f, 110.0f);
+        float step = MathF.Min(dist2D, actualCmPerSec * StepSeconds);
         float ratio = dist2D > 1.0f ? Math.Clamp(step / dist2D, 0.0f, 1.0f) : 1.0f;
         float nextX = npc.X + (dx * ratio);
         float nextY = npc.Y + (dy * ratio);
@@ -570,21 +640,31 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
         nextZ = Math.Clamp(nextZ, minPatrolZ, maxPatrolZ);
         uint heading = WorldPacketRouter.ComputeWireHeading(dx, dy);
 
+        float dzStep = nextZ - npc.Z;
         npc.X = nextX;
         npc.Y = nextY;
         npc.Z = nextZ;
         npc.Heading = heading;
 
-        outboundWriter.TryWrite(new RawPacketFrame(
-            WorldOpcodes.ZoneNpcMoveToNotifyS2C,
-            new ZoneNpcMoveToNotify
+        float velScale = actualCmPerSec * 0.70f;
+        int qVx = dist2D > 1.0f ? (int)MathF.Round((dx / dist2D) * velScale) : 0;
+        int qVy = dist2D > 1.0f ? (int)MathF.Round((dy / dist2D) * velScale) : 0;
+        int qVz = dist2D > 1.0f ? (int)MathF.Round((dzStep / MathF.Max(step, 1.0f)) * velScale) : 0;
+        uint wireSpeed = unchecked((uint)Math.Clamp((int)MathF.Round(actualCmPerSec), 60, 200) << 1);
+        patrolBatch.Add(new RawPacketFrame(
+            WorldOpcodes.ZoneMoveSyncS2C,
+            new ZoneMoveSyncBroadcast
             {
                 EntityId = npc.EntityId,
-                Transform = new WorldTransform
+                State = new ZoneMoveState
                 {
                     Position = new WorldVector3 { X = npc.X, Y = npc.Y, Z = npc.Z },
+                    Velocity = new ZoneMoveVector { X = qVx, Y = qVy, Z = qVz },
                     Heading = heading
-                }
+                },
+                Speed = wireSpeed,
+                MoveMode = 0,
+                UnknownField6 = 2
             }.ToByteArray()));
     }
 

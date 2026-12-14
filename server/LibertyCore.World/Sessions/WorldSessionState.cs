@@ -190,6 +190,16 @@ public sealed class WorldSessionState(Guid sessionId, int listenPort)
 
     public int MorphStateSeqB { get; set; }
 
+    public bool IsGlideMorphed { get; set; }
+
+    public uint EquippedGlideMorphId { get; set; } = 1000402u;
+
+    public int GlideStateSeqA { get; set; }
+
+    public int GlideStateSeqB { get; set; }
+
+    public int GlideStateSeqC { get; set; }
+
     // ESC -> Escape (0x12344434 -> 0x12347A6C -> C2S 0x12347A6D -> 0x12347A79) channel & warp state.
     public DateTimeOffset? PendingEscapeWarpAtUtc { get; set; }
 
@@ -212,6 +222,13 @@ public sealed class WorldSessionState(Guid sessionId, int listenPort)
     public ulong PrimaryCombatNpcEntityId { get; set; }
 
     public Dictionary<ulong, NpcRuntimeState> SpawnedNpcs { get; } = [];
+
+    public HashSet<ulong> SpawnedKastletonProps { get; } = [];
+
+    public HashSet<ulong> UnlockedKastletonWaypoints { get; } = [];
+    public HashSet<int> DiscoveredFogUids { get; } = [];
+
+    public ulong LastInteractedKastletonPropId { get; set; }
 
     public List<NpcRuntimeState> RespawningNpcs { get; } = [];
 
@@ -303,6 +320,17 @@ public sealed class WorldSessionState(Guid sessionId, int listenPort)
         ActiveAbnormals[template.AbnormalId] = state;
         return state;
     }
+
+    // Kastleton Fountain (PropEntityId = 60648, verified kastleton.pcapng [24947]/[30739..31253]) runtime state.
+    public bool KastletonFountainSpawned { get; set; }
+    public bool KastletonFountainActive { get; set; }
+    public int KastletonFountainStateFlag { get; set; } = 46;
+    public int KastletonFountainChannelSeq { get; set; } = 1830;
+    public int KastletonFountainNextActionIndex { get; set; }
+    public uint KastletonFountainPendingActionCode { get; set; }
+    public int KastletonFountainPendingChannelSeq { get; set; }
+    public DateTimeOffset? KastletonFountainChannelCompleteAtUtc { get; set; }
+    public DateTimeOffset? KastletonFountainResetOffAtUtc { get; set; }
 }
 
 public sealed class ActiveQuestState
@@ -393,6 +421,7 @@ public sealed class NpcRuntimeState
     public float RunSpeed { get; set; } = 400.0f;
     public IReadOnlyList<NpcPatrolWaypoint> PatrolWaypoints { get; set; } = [];
     public int PatrolWaypointIndex { get; set; }
+    public int PatrolDirection { get; set; } = 1;
     public DateTimeOffset PatrolPauseUntilUtc { get; set; } = DateTimeOffset.MinValue;
     public float AggroRangeCm { get; init; } = 1200.0f;
     public float CollisionRadiusCm { get; init; } = 50.0f;

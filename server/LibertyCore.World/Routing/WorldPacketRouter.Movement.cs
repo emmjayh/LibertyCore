@@ -107,6 +107,17 @@ public sealed partial class WorldPacketRouter
         WorldSessionState session,
         ChannelWriter<RawPacketFrame> outboundWriter)
     {
+        bool wasGlideMorphed;
+        lock (session.SyncRoot)
+        {
+            wasGlideMorphed = session.IsGlideMorphed;
+        }
+
+        if (wasGlideMorphed)
+        {
+            return HandleGlideLand(session, outboundWriter, emitMorphCancelAck: true);
+        }
+
         uint morphId;
         int seqA;
         int seqB;
@@ -178,17 +189,53 @@ public sealed partial class WorldPacketRouter
 
     public static bool AppendMorphCleanupFramesLocked(WorldSessionState session, List<RawPacketFrame> batch)
     {
-        if (!session.IsMorphed)
+        if (!session.IsMorphed && !session.IsGlideMorphed)
         {
             return false;
         }
 
+        bool wasGlide = session.IsGlideMorphed;
         session.IsMorphed = false;
+        session.IsGlideMorphed = false;
         session.MoveSpeed = 600.0f;
         int seqA = session.MorphStateSeqA > 0 ? session.MorphStateSeqA : 228;
         int seqB = session.MorphStateSeqB > 0 ? session.MorphStateSeqB : 240;
+        int gSeqA = session.GlideStateSeqA > 0 ? session.GlideStateSeqA : seqA;
+        int gSeqB = session.GlideStateSeqB > 0 ? session.GlideStateSeqB : 242;
+        int gSeqC = session.GlideStateSeqC > 0 ? session.GlideStateSeqC : 244;
         session.MorphStateSeqA = 0;
         session.MorphStateSeqB = 0;
+        session.GlideStateSeqA = 0;
+        session.GlideStateSeqB = 0;
+        session.GlideStateSeqC = 0;
+
+        if (wasGlide)
+        {
+            batch.Add(new RawPacketFrame(WorldOpcodes.ZoneGlideEndNotifyS2C, BuildGlideEndPayload(session.EntityId)));
+            batch.Add(new RawPacketFrame(
+                WorldOpcodes.ZoneActorStateRemoveNotifyS2C,
+                new ZoneActorStateRemoveNotify
+                {
+                    StateHash = 1890038162u,
+                    EntityId = session.EntityId,
+                    SlotType = 226u,
+                    TargetEntityId = session.EntityId,
+                    Sequence = gSeqC,
+                    Flag6 = 1
+                }.ToByteArray()));
+            batch.Add(new RawPacketFrame(
+                WorldOpcodes.ZoneActorStateRemoveNotifyS2C,
+                new ZoneActorStateRemoveNotify
+                {
+                    StateHash = 1927613774u,
+                    EntityId = session.EntityId,
+                    SlotType = 222u,
+                    TargetEntityId = session.EntityId,
+                    Sequence = gSeqB,
+                    Flag6 = 1
+                }.ToByteArray()));
+            batch.Add(new RawPacketFrame(WorldOpcodes.ZoneGlidePhysicsNotifyS2C, ReadOnlyMemory<byte>.Empty));
+        }
 
         batch.Add(new RawPacketFrame(
             WorldOpcodes.ZoneActorStateRemoveNotifyS2C,
@@ -198,7 +245,7 @@ public sealed partial class WorldPacketRouter
                 EntityId = session.EntityId,
                 SlotType = 286u,
                 TargetEntityId = session.EntityId,
-                Sequence = seqA,
+                Sequence = wasGlide ? gSeqA : seqA,
                 Flag6 = 1
             }.ToByteArray()));
         batch.Add(new RawPacketFrame(WorldOpcodes.ZoneMorphPhysicsNotifyS2C, ReadOnlyMemory<byte>.Empty));
@@ -222,6 +269,348 @@ public sealed partial class WorldPacketRouter
                 Flag6 = 1
             }.ToByteArray()));
         return true;
+    }
+
+    // Verified retail 36B glide physics block (captures/talandre.pcapng [9673]/[9678]/[9680], [32956]/[32961]/[32963]):
+    // #1=650.0f speed, #2={1.5f, 0.537f}, #3={1.1f, 0.537f}, #4={#2=3.85f}
+    private static readonly byte[] RetailGlidePhysicsBlock = Convert.FromHexString(
+        "0D00802244120A0D0000C03F15D578093F1A0A0DCDCC8C3F15D578093F22051566667640");
+
+    private bool HandleGlideStart(
+        WorldSessionState session,
+        ChannelWriter<RawPacketFrame> outboundWriter)
+    {
+        uint glideMorphId;
+        bool wasDashMorphed;
+        int prevDashSeqA;
+        int prevDashSeqB;
+        int gSeqA;
+        int gSeqB;
+        int gSeqC;
+        float px, py, pz;
+        uint heading;
+
+        lock (session.SyncRoot)
+        {
+            if (session.ZoneId != TutorialZoneId && (!session.IsAlive || session.HasMoveDisableAbnormal))
+            {
+                outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.ZoneGlideEndNotifyS2C, BuildGlideEndPayload(session.EntityId)));
+                outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.ZoneInputControlNotifyS2C, new ZoneInputControlNotify { UnknownField2 = 1 }.ToByteArray()));
+                return true;
+            }
+
+            wasDashMorphed = session.IsMorphed && !session.IsGlideMorphed;
+            prevDashSeqA = session.MorphStateSeqA;
+            prevDashSeqB = session.MorphStateSeqB;
+            session.MorphStateSeqA = 0;
+            session.MorphStateSeqB = 0;
+
+            glideMorphId = session.EquippedGlideMorphId != 0 ? session.EquippedGlideMorphId : 1000402u;
+            session.IsGlideMorphed = true;
+            session.IsMorphed = true;
+            session.MoveSpeed = 650.0f;
+            session.DashGraceUntilUtc = DateTimeOffset.UtcNow.AddSeconds(8);
+            gSeqA = session.ActorStateSequence += 2;
+            gSeqB = session.ActorStateSequence += 2;
+            gSeqC = session.ActorStateSequence += 2;
+            session.GlideStateSeqA = gSeqA;
+            session.GlideStateSeqB = gSeqB;
+            session.GlideStateSeqC = gSeqC;
+
+            px = session.HasPlaintextPosition ? session.X : session.AnchorX;
+            py = session.HasPlaintextPosition ? session.Y : session.AnchorY;
+            pz = session.HasPlaintextPosition ? session.Z : session.AnchorZ;
+            heading = session.Heading;
+        }
+
+        // Verified from captures/talandre.pcapng [9670..9690] & [32953..32975]:
+        // Clear any prior Dash Morph physics (0x12346FD7 0B), then emit 0x12346FD6 (38B glide physics),
+        // 0x12344A7B (1926950088u, 1927613774u, 1890038162u), 0x12346F36 (MorphId + #7 GlidePhysics),
+        // 0x12347A55 (ZoneGlideStartAckS2C), and 0x12346E77 vitals.
+        List<RawPacketFrame> batch = [];
+        if (wasDashMorphed)
+        {
+            batch.Add(new RawPacketFrame(
+                WorldOpcodes.ZoneActorStateRemoveNotifyS2C,
+                new ZoneActorStateRemoveNotify
+                {
+                    StateHash = 1926950088u,
+                    EntityId = session.EntityId,
+                    SlotType = 286u,
+                    TargetEntityId = session.EntityId,
+                    Sequence = prevDashSeqA > 0 ? prevDashSeqA : 228,
+                    Flag6 = 1
+                }.ToByteArray()));
+            batch.Add(new RawPacketFrame(
+                WorldOpcodes.ZoneActorStateRemoveNotifyS2C,
+                new ZoneActorStateRemoveNotify
+                {
+                    StateHash = 1900079508u,
+                    EntityId = session.EntityId,
+                    SlotType = 284u,
+                    TargetEntityId = session.EntityId,
+                    Sequence = prevDashSeqB > 0 ? prevDashSeqB : 240,
+                    Flag6 = 1
+                }.ToByteArray()));
+        }
+
+        batch.Add(new RawPacketFrame(WorldOpcodes.ZoneMorphPhysicsNotifyS2C, ReadOnlyMemory<byte>.Empty));
+        batch.Add(new RawPacketFrame(WorldOpcodes.ZoneGlidePhysicsNotifyS2C, BuildGlidePhysicsNotifyPayload()));
+        batch.Add(new RawPacketFrame(
+            WorldOpcodes.ZoneActorStateNotifyS2C,
+            BuildActorControllerState(session, 1926950088u, slotType: 222u, targetEntityId: session.EntityId, lifeMode: 2, sequence: gSeqA, includeTransform: false).ToByteArray()));
+        batch.Add(new RawPacketFrame(
+            WorldOpcodes.ZoneActorStateNotifyS2C,
+            BuildActorControllerState(session, 1927613774u, slotType: 222u, targetEntityId: session.EntityId, lifeMode: 2, sequence: gSeqB, includeTransform: false).ToByteArray()));
+        batch.Add(new RawPacketFrame(
+            WorldOpcodes.ZoneMorphTransformNotifyS2C,
+            BuildGlideMorphTransformPayload(session.EntityId, glideMorphId)));
+        batch.Add(new RawPacketFrame(
+            WorldOpcodes.ZoneGlideStartAckS2C,
+            BuildGlideStartAckPayload(px, py, pz, heading, glideMorphId)));
+        batch.Add(new RawPacketFrame(
+            WorldOpcodes.ZoneActorStateNotifyS2C,
+            BuildActorControllerState(session, 1890038162u, slotType: 226u, targetEntityId: session.EntityId, lifeMode: 2, sequence: gSeqC, includeTransform: false).ToByteArray()));
+        batch.Add(new RawPacketFrame(WorldOpcodes.ZonePlayerStatsUpdateS2C, BuildStatsDeltaVitalsB(session).ToByteArray()));
+
+        outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.Lz4BatchS2C, Lz4BlockCodec.EncodeBatchedFrames(batch.ToArray())));
+        logger.LogInformation(
+            "World [C2S] GlideMorphStart (0x{Opcode:X8}) -> [S2C] 0x{Phys:X8} + 0x{Xform:X8} + 0x{Ack:X8} (MorphId={MorphId}) on session {SessionId}.",
+            WorldOpcodes.ZoneGlideStartC2S,
+            WorldOpcodes.ZoneGlidePhysicsNotifyS2C,
+            WorldOpcodes.ZoneMorphTransformNotifyS2C,
+            WorldOpcodes.ZoneGlideStartAckS2C,
+            glideMorphId,
+            session.SessionId);
+        return true;
+    }
+
+    private bool HandleGlideMoveSync(
+        WorldSessionState session,
+        ReadOnlyMemory<byte> payload)
+    {
+        lock (session.SyncRoot)
+        {
+            session.DashGraceUntilUtc = DateTimeOffset.UtcNow.AddSeconds(5);
+            if (!payload.IsEmpty && TryParsePlaintextMovePos(payload.Span, out float x, out float y, out float z, out uint heading))
+            {
+                session.X = x;
+                session.Y = y;
+                session.Z = z;
+                session.AnchorX = x;
+                session.AnchorY = y;
+                session.AnchorZ = z;
+                session.Heading = heading;
+                session.HasPlaintextPosition = true;
+            }
+        }
+
+        return true;
+    }
+
+    private bool HandleGlideLand(
+        WorldSessionState session,
+        ChannelWriter<RawPacketFrame> outboundWriter,
+        bool emitMorphCancelAck = false)
+    {
+        uint glideMorphId;
+        int gSeqA;
+        int gSeqB;
+        int gSeqC;
+        lock (session.SyncRoot)
+        {
+            glideMorphId = session.EquippedGlideMorphId != 0 ? session.EquippedGlideMorphId : 1000402u;
+            session.IsGlideMorphed = false;
+            session.IsMorphed = false;
+            session.MoveSpeed = 600.0f;
+            gSeqA = session.GlideStateSeqA > 0 ? session.GlideStateSeqA : 228;
+            gSeqB = session.GlideStateSeqB > 0 ? session.GlideStateSeqB : 242;
+            gSeqC = session.GlideStateSeqC > 0 ? session.GlideStateSeqC : 244;
+            session.GlideStateSeqA = 0;
+            session.GlideStateSeqB = 0;
+            session.GlideStateSeqC = 0;
+        }
+
+        // Verified from captures/talandre.pcapng [12646..12669]:
+        // C2S 0x12347A34 -> S2C 0x12347A4A (EntityId) + 0x12344A7C (1890038162, 1926950088, 1927613774)
+        // + 0x12346F72 (FeatureId=6008 @ 1254ms) + 0x12346FD6 (0B) + 0x12346F36 (Human=2) + 0x12346E77.
+        var glideCooldown = new ZoneTutorialFeatureUnlockNotify
+        {
+            Entries = { new ZoneFeatureUnlockEntry { FeatureId = 6008, DurationMs = 1254, RemainingMs = 1254 } }
+        };
+
+        List<RawPacketFrame> batch = [];
+        if (emitMorphCancelAck)
+        {
+            batch.Add(new RawPacketFrame(WorldOpcodes.ZoneMorphCancelAckS2C, new ZoneMorphAckNotify { MorphId = glideMorphId }.ToByteArray()));
+        }
+
+        batch.Add(new RawPacketFrame(WorldOpcodes.ZoneGlideEndNotifyS2C, BuildGlideEndPayload(session.EntityId)));
+        batch.Add(new RawPacketFrame(
+            WorldOpcodes.ZoneActorStateRemoveNotifyS2C,
+            new ZoneActorStateRemoveNotify
+            {
+                StateHash = 1890038162u,
+                EntityId = session.EntityId,
+                SlotType = 226u,
+                TargetEntityId = session.EntityId,
+                Sequence = gSeqC,
+                Flag6 = 1
+            }.ToByteArray()));
+        batch.Add(new RawPacketFrame(WorldOpcodes.ZoneFeatureUnlockNotifyS2C, glideCooldown.ToByteArray()));
+        batch.Add(new RawPacketFrame(
+            WorldOpcodes.ZoneActorStateRemoveNotifyS2C,
+            new ZoneActorStateRemoveNotify
+            {
+                StateHash = 1926950088u,
+                EntityId = session.EntityId,
+                SlotType = 222u,
+                TargetEntityId = session.EntityId,
+                Sequence = gSeqA,
+                Flag6 = 1
+            }.ToByteArray()));
+        batch.Add(new RawPacketFrame(
+            WorldOpcodes.ZoneActorStateRemoveNotifyS2C,
+            new ZoneActorStateRemoveNotify
+            {
+                StateHash = 1927613774u,
+                EntityId = session.EntityId,
+                SlotType = 222u,
+                TargetEntityId = session.EntityId,
+                Sequence = gSeqB,
+                Flag6 = 1
+            }.ToByteArray()));
+        batch.Add(new RawPacketFrame(WorldOpcodes.ZoneGlidePhysicsNotifyS2C, ReadOnlyMemory<byte>.Empty));
+        batch.Add(new RawPacketFrame(
+            WorldOpcodes.ZoneMorphTransformNotifyS2C,
+            new ZoneMorphTransformNotify
+            {
+                EntityId = session.EntityId,
+                MorphId = 2u,
+                Flag6 = 1
+            }.ToByteArray()));
+        batch.Add(new RawPacketFrame(WorldOpcodes.ZonePlayerStatsUpdateS2C, BuildStatsDeltaVitalsB(session).ToByteArray()));
+
+        outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.Lz4BatchS2C, Lz4BlockCodec.EncodeBatchedFrames(batch.ToArray())));
+        logger.LogInformation(
+            "World [C2S] GlideMorphLand (0x{Opcode:X8}) -> [S2C] 0x{End:X8} + 0x{Phys:X8} (0B) + 0x{Xform:X8} (Human=2) on session {SessionId}.",
+            emitMorphCancelAck ? WorldOpcodes.ZoneMorphCancelC2S : WorldOpcodes.ZoneGlideLandC2S,
+            WorldOpcodes.ZoneGlideEndNotifyS2C,
+            WorldOpcodes.ZoneGlidePhysicsNotifyS2C,
+            WorldOpcodes.ZoneMorphTransformNotifyS2C,
+            session.SessionId);
+        return true;
+    }
+
+    private static byte[] BuildGlidePhysicsNotifyPayload()
+    {
+        using var ms = new MemoryStream(40);
+        using (var cos = new CodedOutputStream(ms, leaveOpen: true))
+        {
+            cos.WriteTag(1, WireFormat.WireType.LengthDelimited);
+            cos.WriteBytes(ByteString.CopyFrom(RetailGlidePhysicsBlock));
+        }
+        return ms.ToArray();
+    }
+
+    private static byte[] BuildGlideMorphTransformPayload(ulong entityId, uint morphId)
+    {
+        using var ms = new MemoryStream(64);
+        using (var cos = new CodedOutputStream(ms, leaveOpen: true))
+        {
+            cos.WriteTag(1, WireFormat.WireType.Varint);
+            cos.WriteUInt64(entityId);
+            cos.WriteTag(2, WireFormat.WireType.Varint);
+            cos.WriteUInt32(morphId);
+            cos.WriteTag(6, WireFormat.WireType.Varint);
+            cos.WriteInt32(1);
+            cos.WriteTag(7, WireFormat.WireType.LengthDelimited);
+            cos.WriteBytes(ByteString.CopyFrom(RetailGlidePhysicsBlock));
+        }
+        return ms.ToArray();
+    }
+
+    private static byte[] BuildGlideStartAckPayload(float x, float y, float z, uint heading, uint morphId)
+    {
+        // Verified [9680]/[32963]/[39920]: #2=1, #4 Velocity(vx, vy, -349.05f), #5 Transform(x,y,z,heading), #6 MorphId, #8 GlidePhysics(36B)
+        float yawRad = (heading % 65536u) * (MathF.PI * 2.0f / 65536.0f);
+        byte[] velBytes = new WorldVector3
+        {
+            X = MathF.Cos(yawRad) * 650.0f,
+            Y = MathF.Sin(yawRad) * 650.0f,
+            Z = -349.05f
+        }.ToByteArray();
+        byte[] transformBytes = new WorldTransform
+        {
+            Position = new WorldVector3 { X = x, Y = y, Z = z },
+            Heading = heading
+        }.ToByteArray();
+
+        using var ms = new MemoryStream(96);
+        using (var cos = new CodedOutputStream(ms, leaveOpen: true))
+        {
+            cos.WriteTag(2, WireFormat.WireType.Varint);
+            cos.WriteInt32(1);
+            cos.WriteTag(4, WireFormat.WireType.LengthDelimited);
+            cos.WriteBytes(ByteString.CopyFrom(velBytes));
+            cos.WriteTag(5, WireFormat.WireType.LengthDelimited);
+            cos.WriteBytes(ByteString.CopyFrom(transformBytes));
+            cos.WriteTag(6, WireFormat.WireType.Varint);
+            cos.WriteUInt32(morphId);
+            cos.WriteTag(8, WireFormat.WireType.LengthDelimited);
+            cos.WriteBytes(ByteString.CopyFrom(RetailGlidePhysicsBlock));
+        }
+        return ms.ToArray();
+    }
+
+    private static byte[] BuildGlideEndPayload(ulong entityId)
+    {
+        using var ms = new MemoryStream(12);
+        using (var cos = new CodedOutputStream(ms, leaveOpen: true))
+        {
+            cos.WriteTag(1, WireFormat.WireType.Varint);
+            cos.WriteUInt64(entityId);
+        }
+        return ms.ToArray();
+    }
+
+    private static bool TryParsePlaintextMovePos(ReadOnlySpan<byte> payload, out float x, out float y, out float z, out uint heading)
+    {
+        x = y = z = 0.0f;
+        heading = 0u;
+        try
+        {
+            var cis = new CodedInputStream(payload.ToArray());
+            uint tag;
+            while ((tag = cis.ReadTag()) != 0)
+            {
+                int fn = WireFormat.GetTagFieldNumber(tag);
+                if (fn is 1 or 2 or 5 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
+                {
+                    WorldTransform tf = WorldTransform.Parser.ParseFrom(cis.ReadBytes());
+                    if (tf.Position is not null &&
+                        float.IsFinite(tf.Position.X) && float.IsFinite(tf.Position.Y) && float.IsFinite(tf.Position.Z) &&
+                        (MathF.Abs(tf.Position.X) > 100.0f || MathF.Abs(tf.Position.Y) > 100.0f))
+                    {
+                        x = tf.Position.X;
+                        y = tf.Position.Y;
+                        z = tf.Position.Z;
+                        heading = tf.Heading;
+                        return true;
+                    }
+                }
+                else
+                {
+                    cis.SkipLastField();
+                }
+            }
+        }
+        catch
+        {
+            // Encrypted C2S payload — ignore cleanly.
+        }
+
+        return false;
     }
 
     private bool HandlePropInteractComplete(
@@ -876,10 +1265,13 @@ public sealed partial class WorldPacketRouter
 
     internal static uint ComputeWireHeading(float dx, float dy)
     {
+        // Retail wire Heading (#2 in WorldTransform / #3 in ZoneMoveState) is a Protobuf sint32
+        // (ZigZag-encoded uint16 angle in [0..65535] -> even wire values [0..131070]).
+        // Odd wire values decode as negative angles in UE4, flipping NPCs 180 degrees backwards.
         double radians = Math.Atan2(dy, dx);
-        double scaled = (radians * 65536.0) / Math.PI;
-        int wrapped = ((int)Math.Round(scaled) % 131072 + 131072) % 131072;
-        return unchecked((uint)wrapped);
+        double scaled16 = (radians * 32768.0) / Math.PI;
+        int angle16 = ((int)Math.Round(scaled16) % 65536 + 65536) % 65536;
+        return unchecked((uint)(angle16 << 1));
     }
 
     /// <summary>

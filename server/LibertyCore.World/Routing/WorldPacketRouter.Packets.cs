@@ -212,7 +212,7 @@ public sealed partial class WorldPacketRouter
         UnknownField28 = 2,
         UnknownField30 = 1,
         UnknownField38 = new ZoneSlotTabEntry { TabId = 1 },
-        MapInstanceId = 0x2826000000000000UL | session.ZoneId,
+        MapInstanceId = 0x2826000000000000UL | ResolveWireMapId(session.ZoneId, session.X),
         WorldCode = session.WorldCode,
         UnknownField49 = 261,
         UnknownField50 =
@@ -657,10 +657,10 @@ public sealed partial class WorldPacketRouter
     public static ZoneNpcSpawnNotify BuildNpcSpawnNotify(NpcRuntimeState npc)
     {
         int wireNpcId = ResolveWireNpcTemplateId(npc);
-        return new()
+        var notify = new ZoneNpcSpawnNotify
         {
             EntityGuidA = 2404139430977010000UL + (npc.EntityId % 100_000UL),
-            EntityGuidB = 2332081824104462924UL,
+            EntityGuidB = 2328985616453316258UL,
             EntityId = npc.EntityId,
             NpcTemplateId = wireNpcId,
             Group6 = new ZoneSlotTabEntry { TabId = npc.MaxHp > 0 ? npc.MaxHp : 2600 },
@@ -680,18 +680,239 @@ public sealed partial class WorldPacketRouter
                 },
                 Heading = npc.Heading
             },
-            ScaleOrYaw = 80.0f,
-            CurrentHp = npc.CurrentHp,
+            ScaleOrYaw = npc.IsHostile ? 77.0f : 55.0f,
+            CurrentHp = 2600,
             Sub18 = new ZoneNpcSpawnSub18 { Flag1 = 2, Flag4 = 1 },
             Flag21 = new ZoneSlotTabEntry { TabId = 1 },
-            UnknownField22 = 148,
-            UnknownField26 = 1,
-            Level = npc.Level > 0 ? npc.Level : 18,
+            // Verified from captures/kastleton.pcapng ([705]/[726]/[744] vs [4121]/[4563]/[4574]):
+            // Field #27 is the UE4 Faction/Attitude ID: 88 (0x58) = Friendly/Citizen, 116 (0x74) = Hostile Monster.
+            Level = npc.IsHostile ? 116 : 88,
             UnknownField29 = 1,
             UnknownField30 = 1,
             ZoneNpcId = wireNpcId,
+            UnknownField36 = npc.IsHostile ? 0 : 1,
             Flag46 = 1,
-            HpPercent = npc.MaxHp > 0 ? Math.Clamp((npc.CurrentHp * 100) / npc.MaxHp, 0, 100) : 100
+            HpPercent = npc.IsHostile ? 200 : 100
         };
+
+        if (npc.IsHostile)
+        {
+            notify.ActorStates19.Add(ByteString.CopyFrom(BuildNpcSpawnState19(1905467286u, npc.EntityId, 12, 16)));
+        }
+        else
+        {
+            notify.ActorStates19.Add(ByteString.CopyFrom(BuildNpcSpawnState19(1887214272u, npc.EntityId, 4, 6)));
+            notify.ActorStates19.Add(ByteString.CopyFrom(BuildNpcSpawnState19(1905336214u, npc.EntityId, 6, 10)));
+        }
+
+        return notify;
+    }
+
+    private static byte[] BuildNpcSpawnState19(uint stateHash, ulong entityId, int flag3, int flag9)
+    {
+        using var ms = new MemoryStream(20);
+        using (var cos = new CodedOutputStream(ms, leaveOpen: true))
+        {
+            cos.WriteTag(1, WireFormat.WireType.Varint);
+            cos.WriteUInt32(stateHash);
+            cos.WriteTag(2, WireFormat.WireType.Varint);
+            cos.WriteUInt64(entityId);
+            cos.WriteTag(3, WireFormat.WireType.Varint);
+            cos.WriteInt32(flag3);
+            cos.WriteTag(9, WireFormat.WireType.Varint);
+            cos.WriteInt32(flag9);
+        }
+        return ms.ToArray();
+    }
+
+    // Verified [155] in captures/kastleton.pcapng: 0x12346F69 for the player entity (#1=1, #4=1, #5=4 Player faction, #7=1, #8=1).
+    public static byte[] BuildPlayerFlagsNotify(ulong playerEntityId)
+    {
+        byte[] inner = Convert.FromHexString("08012001280438014001");
+        using var ms = new MemoryStream(24);
+        using (var cos = new CodedOutputStream(ms, leaveOpen: true))
+        {
+            cos.WriteTag(1, WireFormat.WireType.Varint);
+            cos.WriteUInt64(playerEntityId);
+            cos.WriteTag(2, WireFormat.WireType.LengthDelimited);
+            cos.WriteBytes(ByteString.CopyFrom(inner));
+        }
+        return ms.ToArray();
+    }
+
+    // Verified [4567] in captures/kastleton.pcapng (#5=88 / 0x58) and [9654]/[55216] in captures/talandre.pcapng (#5=354 / E2 02):
+    // 0x12346F69 marks friendly NPCs peaceful/non-hostile in UE4.
+    public static byte[] BuildFriendlyNpcFlagsNotify(ulong entityId, bool isTalandre = false)
+    {
+        byte[] inner = isTalandre
+            ? Convert.FromHexString("0802100228E202300138024002")
+            : Convert.FromHexString("080210012858300138024002");
+        using var ms = new MemoryStream(24);
+        using (var cos = new CodedOutputStream(ms, leaveOpen: true))
+        {
+            cos.WriteTag(1, WireFormat.WireType.Varint);
+            cos.WriteUInt64(entityId);
+            cos.WriteTag(2, WireFormat.WireType.LengthDelimited);
+            cos.WriteBytes(ByteString.CopyFrom(inner));
+        }
+        return ms.ToArray();
+    }
+
+    // Verified from captures/kastleton.pcapng ([7293..15743]):
+    // 0x12347179 (ZonePropInteract1S2C) registers the F-key interact prompt (shop/storage/craft/contract/dialogue)
+    // on friendly NPCs in UE4. Returns null for non-interactable dummies (Scarecrow/Sandbag).
+    public static byte[]? BuildFriendlyNpcInteract1Payload(ulong entityId, NpcTemplateEntity? tmpl)
+    {
+        string name = tmpl?.DisplayName ?? tmpl?.NameKey ?? string.Empty;
+        if (name.Contains("Scarecrow", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("Sandbag", StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        if (name.Contains("StorageManager", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildNpcInteractAction6(entityId, 9000034u, 2u, null);
+        }
+
+        if (name.Contains("GoodsMerchant", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildNpcInteractAction6(entityId, 9000032u, 1u, "shop_gludio_etc");
+        }
+
+        if (name.Contains("WeaponMerchant", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildNpcInteractAction6(entityId, 9000010u, 1u, "shop_gludio_weapon");
+        }
+
+        if (name.Contains("ResistanceMerchant", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildNpcInteractAction6(entityId, 9000155u, 1u, "shop_resistance");
+        }
+
+        if (name.Contains("ChangeMaker", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildNpcInteractAction6(entityId, 9000055u, 1u, "shop_contract");
+        }
+
+        if (name.Contains("CookingMerchant", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildNpcInteractAction6(entityId, 9000338u, 1u, "shop_cooking_material");
+        }
+
+        if (name.Contains("HousingMerChant", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("HousingMerchant", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildNpcInteractAction6(entityId, 9000255u, 1u, "shop_life_contract_kastleton");
+        }
+
+        if (name.Contains("EventMerchant", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildNpcInteractAction6(entityId, 9175818u, 1u, "shop_world_canival_054");
+        }
+
+        if (name.Contains("WeaponMaker", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildNpcInteractAction6(entityId, 9000046u, 4u, "craft_windawood_castle_weapon");
+        }
+
+        if (name.Contains("ArmorMaker", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildNpcInteractAction6(entityId, 9100012u, 4u, "craft_windawood_castle_armor_plate");
+        }
+
+        if (name.Contains("AccessoryMaker", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildNpcInteractAction6(entityId, 9000048u, 4u, "craft_windawood_castle_accessory");
+        }
+
+        if (name.Contains("GoodsMaker", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildNpcInteractAction6(entityId, 9000050u, 4u, "craft_windawood_castle_etc");
+        }
+
+        if (name.Contains("MagicBookMerchant", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildNpcInteractAction6(entityId, 9000305u, 4u, "craftgroup_windawood_castle_skillbook");
+        }
+
+        if (name.Contains("TolalTokenMerchant", StringComparison.OrdinalIgnoreCase) ||
+            name.Contains("Merchant", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildNpcInteractAction6(entityId, 9000154u, 4u, "craft_windawood_castle_token");
+        }
+
+        if (name.Contains("ContractManager", StringComparison.OrdinalIgnoreCase))
+        {
+            return BuildNpcInteractDialog7(entityId, "DC_Contract_GD_B01_001");
+        }
+
+        string ambientDialog = name.Contains("Guard", StringComparison.OrdinalIgnoreCase)
+            ? "D_G_M_Y_Guard_051"
+            : "D_G_F_Y_Citizen_010";
+        return BuildNpcInteractAmbient8(entityId, ambientDialog);
+    }
+
+    private static byte[] BuildNpcInteractAction6(ulong entityId, uint actionId, uint actionType, string? key)
+    {
+        using var innerMs = new MemoryStream(48);
+        using (var icos = new CodedOutputStream(innerMs, leaveOpen: true))
+        {
+            icos.WriteTag(1, WireFormat.WireType.Varint);
+            icos.WriteUInt32(actionId);
+            icos.WriteTag(2, WireFormat.WireType.Varint);
+            icos.WriteUInt32(actionType);
+            if (!string.IsNullOrEmpty(key))
+            {
+                icos.WriteTag(3, WireFormat.WireType.LengthDelimited);
+                icos.WriteString(key);
+            }
+        }
+
+        using var ms = new MemoryStream(64);
+        using (var cos = new CodedOutputStream(ms, leaveOpen: true))
+        {
+            cos.WriteTag(2, WireFormat.WireType.Varint);
+            cos.WriteUInt64(entityId);
+            cos.WriteTag(6, WireFormat.WireType.LengthDelimited);
+            cos.WriteBytes(ByteString.CopyFrom(innerMs.ToArray()));
+        }
+
+        return ms.ToArray();
+    }
+
+    private static byte[] BuildNpcInteractDialog7(ulong entityId, string dialogKey)
+    {
+        using var innerMs = new MemoryStream(40);
+        using (var icos = new CodedOutputStream(innerMs, leaveOpen: true))
+        {
+            icos.WriteTag(1, WireFormat.WireType.LengthDelimited);
+            icos.WriteString(dialogKey);
+        }
+
+        using var ms = new MemoryStream(56);
+        using (var cos = new CodedOutputStream(ms, leaveOpen: true))
+        {
+            cos.WriteTag(2, WireFormat.WireType.Varint);
+            cos.WriteUInt64(entityId);
+            cos.WriteTag(7, WireFormat.WireType.LengthDelimited);
+            cos.WriteBytes(ByteString.CopyFrom(innerMs.ToArray()));
+        }
+
+        return ms.ToArray();
+    }
+
+    private static byte[] BuildNpcInteractAmbient8(ulong entityId, string dialogKey)
+    {
+        using var ms = new MemoryStream(40);
+        using (var cos = new CodedOutputStream(ms, leaveOpen: true))
+        {
+            cos.WriteTag(2, WireFormat.WireType.Varint);
+            cos.WriteUInt64(entityId);
+            cos.WriteTag(8, WireFormat.WireType.LengthDelimited);
+            cos.WriteString(dialogKey);
+        }
+
+        return ms.ToArray();
     }
 }

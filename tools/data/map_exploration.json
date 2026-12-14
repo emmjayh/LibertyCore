@@ -1,0 +1,6950 @@
+{
+  "table": "map_exploration",
+  "schema_version": 1,
+  "count": 203,
+  "solisium_map_id": 10000,
+  "solisium_wire_map_id": 20000,
+  "waypoint_count": 195,
+  "waypoints": [
+    {
+      "uid": 1,
+      "waypoint_guids": [
+        1536352077752486008
+      ],
+      "region_groups": [
+        374990885218985829,
+        385119771062304204
+      ]
+    },
+    {
+      "uid": 2,
+      "waypoint_guids": [
+        1536352009033009600
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 3,
+      "waypoint_guids": [
+        1536351996148107713
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 4,
+      "waypoint_guids": [
+        1536352000443075009
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 5,
+      "waypoint_guids": [
+        1536352021917911490
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 6,
+      "waypoint_guids": [
+        1536352026212878786
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 7,
+      "waypoint_guids": [
+        1536352013327976898
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 8,
+      "waypoint_guids": [
+        1536352017622944195
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 9,
+      "waypoint_guids": [
+        1536352039097780675
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 10,
+      "waypoint_guids": [
+        1536352043392747971
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 11,
+      "waypoint_guids": [],
+      "region_groups": [
+        384838029625361974
+      ]
+    },
+    {
+      "uid": 12,
+      "waypoint_guids": [],
+      "region_groups": [
+        382586165392161058
+      ]
+    },
+    {
+      "uid": 13,
+      "waypoint_guids": [],
+      "region_groups": [
+        389341564832274626
+      ]
+    },
+    {
+      "uid": 14,
+      "waypoint_guids": [],
+      "region_groups": [
+        382586178277062974
+      ]
+    },
+    {
+      "uid": 15,
+      "waypoint_guids": [
+        1536352034802813688
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 16,
+      "waypoint_guids": [
+        1536352056277650169
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 17,
+      "waypoint_guids": [
+        1536352060572617465
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 18,
+      "waypoint_guids": [
+        1536352047687715577
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 19,
+      "waypoint_guids": [
+        1536352107817254114
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 20,
+      "waypoint_guids": [
+        1536352047687714213
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 21,
+      "waypoint_guids": [
+        1536352112112221410
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 22,
+      "waypoint_guids": [
+        1536352210896471461
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 23,
+      "waypoint_guids": [
+        1536352077752482893
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 24,
+      "waypoint_guids": [
+        1536352090637384929
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 25,
+      "waypoint_guids": [
+        1536352094932352225
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 26,
+      "waypoint_guids": [
+        1536352086342417633
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 27,
+      "waypoint_guids": [
+        1536352056277648803
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 28,
+      "waypoint_guids": [
+        1536352202306537195
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 29,
+      "waypoint_guids": [
+        1536352206601504493
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 30,
+      "waypoint_guids": [
+        1536352228076340973
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 31,
+      "waypoint_guids": [],
+      "region_groups": [
+        384837973801244467
+      ]
+    },
+    {
+      "uid": 32,
+      "waypoint_guids": [],
+      "region_groups": [
+        384837879311964035,
+        386526772156891690
+      ]
+    },
+    {
+      "uid": 33,
+      "waypoint_guids": [],
+      "region_groups": [
+        384837999571048268
+      ]
+    },
+    {
+      "uid": 34,
+      "waypoint_guids": [],
+      "region_groups": [
+        384837986686146380
+      ]
+    },
+    {
+      "uid": 35,
+      "waypoint_guids": [
+        1529315203458757131
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 36,
+      "waypoint_guids": [
+        1536352232371308269
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 37,
+      "waypoint_guids": [
+        1536352030507846084
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 38,
+      "waypoint_guids": [],
+      "region_groups": [
+        406230179426875374,
+        376394098311454689,
+        385121364496308819
+      ]
+    },
+    {
+      "uid": 39,
+      "waypoint_guids": [
+        1559151550884945660
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 40,
+      "waypoint_guids": [
+        1536352051982681509
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 41,
+      "waypoint_guids": [
+        1536352082047450337
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 42,
+      "waypoint_guids": [
+        1536352060572616100
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 43,
+      "waypoint_guids": [],
+      "region_groups": [
+        381178773346121493,
+        381178760461219798,
+        381178786231027611,
+        381178764756187243,
+        381178760476944797
+      ]
+    },
+    {
+      "uid": 44,
+      "waypoint_guids": [],
+      "region_groups": [
+        388778597696148533
+      ]
+    },
+    {
+      "uid": 45,
+      "waypoint_guids": [],
+      "region_groups": [
+        384838025330394891,
+        374988621771220836,
+        385120733136116307
+      ]
+    },
+    {
+      "uid": 46,
+      "waypoint_guids": [],
+      "region_groups": [
+        406230046282889197,
+        376394111196356544,
+        385121257122126419
+      ]
+    },
+    {
+      "uid": 47,
+      "waypoint_guids": [],
+      "region_groups": [
+        385120642942757853,
+        388500348369228150,
+        384560776750129981
+      ]
+    },
+    {
+      "uid": 48,
+      "waypoint_guids": [],
+      "region_groups": [
+        406230033397453144,
+        388499300397207926,
+        384550477418555672
+      ]
+    },
+    {
+      "uid": 49,
+      "waypoint_guids": [],
+      "region_groups": [
+        406230097821963363,
+        388499682649297270,
+        384556215494863134
+      ]
+    },
+    {
+      "uid": 50,
+      "waypoint_guids": [],
+      "region_groups": [
+        406230007627650541,
+        388501155823079798,
+        384544077917284642
+      ]
+    },
+    {
+      "uid": 51,
+      "waypoint_guids": [],
+      "region_groups": [
+        385964526563338694,
+        391875406684169269
+      ]
+    },
+    {
+      "uid": 52,
+      "waypoint_guids": [],
+      "region_groups": [
+        385963933857851763,
+        391877511218144309
+      ]
+    },
+    {
+      "uid": 53,
+      "waypoint_guids": [],
+      "region_groups": [
+        385964878750657010,
+        391876768188802101
+      ]
+    },
+    {
+      "uid": 54,
+      "waypoint_guids": [],
+      "region_groups": [
+        385964118541109259,
+        391875715921814581
+      ]
+    },
+    {
+      "uid": 55,
+      "waypoint_guids": [],
+      "region_groups": [
+        386526815146925792,
+        381178773346121493,
+        381178760461219798,
+        381178786231027611,
+        381178764756187243,
+        381178760476944797
+      ]
+    },
+    {
+      "uid": 56,
+      "waypoint_guids": [
+        1538603868999467087
+      ],
+      "region_groups": [
+        385682360070780522,
+        385682364365747834
+      ]
+    },
+    {
+      "uid": 57,
+      "waypoint_guids": [
+        1538603890474303577
+      ],
+      "region_groups": [
+        385682360070780522,
+        385682364365747834
+      ]
+    },
+    {
+      "uid": 58,
+      "waypoint_guids": [],
+      "region_groups": [
+        384838085459936504,
+        384838227193858433,
+        386526797913208797,
+        376393681678228793,
+        422555582125720871,
+        422555595010622409,
+        417488985342178401
+      ]
+    },
+    {
+      "uid": 59,
+      "waypoint_guids": [
+        1536634652285724189
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 60,
+      "waypoint_guids": [],
+      "region_groups": [
+        386527523786441758,
+        366829210485391827,
+        386526845181620665,
+        366829141765915091
+      ]
+    },
+    {
+      "uid": 61,
+      "waypoint_guids": [
+        1541420753482407318
+      ],
+      "region_groups": [
+        399756203537821779,
+        399756070395289392,
+        399756164883265706
+      ]
+    },
+    {
+      "uid": 62,
+      "waypoint_guids": [],
+      "region_groups": [
+        386526931081456011
+      ]
+    },
+    {
+      "uid": 63,
+      "waypoint_guids": [],
+      "region_groups": [
+        386808260028176306,
+        386808272917647153
+      ]
+    },
+    {
+      "uid": 64,
+      "waypoint_guids": [],
+      "region_groups": [
+        385963835099852646,
+        385964672618469023
+      ]
+    },
+    {
+      "uid": 65,
+      "waypoint_guids": [],
+      "region_groups": [
+        386526974033736941
+      ]
+    },
+    {
+      "uid": 66,
+      "waypoint_guids": [],
+      "region_groups": [
+        388779641430578277,
+        388779147509339199
+      ]
+    },
+    {
+      "uid": 67,
+      "waypoint_guids": [
+        1537759461253012543
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 68,
+      "waypoint_guids": [
+        1537759482727849028
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 69,
+      "waypoint_guids": [
+        1559151473613891037
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 70,
+      "waypoint_guids": [
+        1559151550923302132
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 71,
+      "waypoint_guids": [
+        1559151589578007879
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 72,
+      "waypoint_guids": [
+        1559151593872975194
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 73,
+      "waypoint_guids": [
+        1559151477908858219
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 74,
+      "waypoint_guids": [
+        1559151482203825533
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 75,
+      "waypoint_guids": [
+        1559151469318923672
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 76,
+      "waypoint_guids": [
+        1559151495088727544
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 77,
+      "waypoint_guids": [],
+      "region_groups": [
+        406230046360358860
+      ]
+    },
+    {
+      "uid": 78,
+      "waypoint_guids": [],
+      "region_groups": [
+        406229969006958171,
+        372454277540450934
+      ]
+    },
+    {
+      "uid": 79,
+      "waypoint_guids": [],
+      "region_groups": [
+        406229990481794652
+      ]
+    },
+    {
+      "uid": 80,
+      "waypoint_guids": [
+        1559151499383694841
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 81,
+      "waypoint_guids": [],
+      "region_groups": [
+        406229973301925409,
+        372454183052627682
+      ]
+    },
+    {
+      "uid": 82,
+      "waypoint_guids": [],
+      "region_groups": [
+        406229994776762010
+      ]
+    },
+    {
+      "uid": 83,
+      "waypoint_guids": [],
+      "region_groups": [
+        406229981891860123
+      ]
+    },
+    {
+      "uid": 84,
+      "waypoint_guids": [
+        1559151486498792954
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 85,
+      "waypoint_guids": [],
+      "region_groups": [
+        406229964711990819
+      ]
+    },
+    {
+      "uid": 86,
+      "waypoint_guids": [],
+      "region_groups": [
+        406229986186827470
+      ]
+    },
+    {
+      "uid": 87,
+      "waypoint_guids": [],
+      "region_groups": [
+        406230007661663951
+      ]
+    },
+    {
+      "uid": 88,
+      "waypoint_guids": [],
+      "region_groups": [
+        406230046301347518
+      ]
+    },
+    {
+      "uid": 89,
+      "waypoint_guids": [],
+      "region_groups": [
+        406230162265464514
+      ]
+    },
+    {
+      "uid": 90,
+      "waypoint_guids": [],
+      "region_groups": [
+        386529593967701153,
+        386529825895935137,
+        398349833621060562,
+        398349962470079442
+      ]
+    },
+    {
+      "uid": 98,
+      "waypoint_guids": [],
+      "region_groups": [
+        386808199919701702,
+        391880504810349621
+      ]
+    },
+    {
+      "uid": 99,
+      "waypoint_guids": [],
+      "region_groups": [
+        386527205972834189,
+        386527717073942446,
+        391875861949457854,
+        391875870562574189
+      ]
+    },
+    {
+      "uid": 100,
+      "waypoint_guids": [],
+      "region_groups": [
+        386530478737914724,
+        391876596414528885,
+        391878043826122257,
+        391876519119042626
+      ]
+    },
+    {
+      "uid": 101,
+      "waypoint_guids": [],
+      "region_groups": [
+        386530414313405263
+      ]
+    },
+    {
+      "uid": 102,
+      "waypoint_guids": [],
+      "region_groups": [
+        383996250461173550,
+        385120780381439035,
+        401726588459574973,
+        374991804341987173,
+        385120234919987584
+      ]
+    },
+    {
+      "uid": 103,
+      "waypoint_guids": [],
+      "region_groups": [
+        383996362130323294,
+        385119384517068187,
+        401726545499090426,
+        374986843654760292,
+        385121579244752618
+      ]
+    },
+    {
+      "uid": 104,
+      "waypoint_guids": [],
+      "region_groups": []
+    },
+    {
+      "uid": 106,
+      "waypoint_guids": [],
+      "region_groups": [
+        383996778742151255,
+        374991555233884005,
+        388497208791827542
+      ]
+    },
+    {
+      "uid": 107,
+      "waypoint_guids": [],
+      "region_groups": [
+        383995984173200984,
+        385120711661968252,
+        401731742409528885
+      ]
+    },
+    {
+      "uid": 108,
+      "waypoint_guids": [],
+      "region_groups": [
+        383995060755230316,
+        385121252827849071,
+        374987599569004387,
+        385120866280177729
+      ]
+    },
+    {
+      "uid": 109,
+      "waypoint_guids": [],
+      "region_groups": [
+        386526785088954425
+      ]
+    },
+    {
+      "uid": 110,
+      "waypoint_guids": [],
+      "region_groups": [
+        386527317665173649,
+        391876239927768903
+      ]
+    },
+    {
+      "uid": 111,
+      "waypoint_guids": [],
+      "region_groups": [
+        386527193086037782,
+        386527644082694786,
+        386527858835117921,
+        391880620806500145,
+        391880745360551729,
+        391880839849832241
+      ]
+    },
+    {
+      "uid": 112,
+      "waypoint_guids": [],
+      "region_groups": [
+        386526785089306268,
+        386526785089382515
+      ]
+    },
+    {
+      "uid": 113,
+      "waypoint_guids": [],
+      "region_groups": [
+        374987573787098778,
+        374988342586244837,
+        401445113544545781
+      ]
+    },
+    {
+      "uid": 114,
+      "waypoint_guids": [],
+      "region_groups": [
+        302929722051133225,
+        374993105704976220,
+        372454741445992192
+      ]
+    },
+    {
+      "uid": 115,
+      "waypoint_guids": [],
+      "region_groups": [
+        374983386193985401,
+        374985606692077529,
+        388499592509975807
+      ]
+    },
+    {
+      "uid": 116,
+      "waypoint_guids": [],
+      "region_groups": [
+        418616031972241377,
+        418616036267208856,
+        418616525899394564,
+        418616813662203396
+      ]
+    },
+    {
+      "uid": 117,
+      "waypoint_guids": [],
+      "region_groups": [
+        406230703497181720,
+        397506821773169003
+      ]
+    },
+    {
+      "uid": 118,
+      "waypoint_guids": [],
+      "region_groups": [
+        422555874189290378,
+        371047108809870779
+      ]
+    },
+    {
+      "uid": 119,
+      "waypoint_guids": [],
+      "region_groups": [
+        383997607664178570,
+        385120737431699025,
+        401726605635462250,
+        374990885218985829,
+        385119771062304204
+      ]
+    },
+    {
+      "uid": 120,
+      "waypoint_guids": [],
+      "region_groups": [
+        385684683703027133,
+        385120471143793041,
+        369359139379976691,
+        374988376958084964,
+        385123069598315285
+      ]
+    },
+    {
+      "uid": 121,
+      "waypoint_guids": [],
+      "region_groups": [
+        385674491745633739,
+        385120080301770626,
+        384000438063716424,
+        386526939720812944,
+        374994630430467942,
+        385120355178726697
+      ]
+    },
+    {
+      "uid": 122,
+      "waypoint_guids": [],
+      "region_groups": [
+        385666941193127373,
+        385119405991913216,
+        401728856191505973,
+        374987956051289956,
+        385127755407640166
+      ]
+    },
+    {
+      "uid": 123,
+      "waypoint_guids": [],
+      "region_groups": [
+        385689107519342027,
+        381460209742671503,
+        374992345507866469,
+        388501035607688210,
+        388498943958447722
+      ]
+    },
+    {
+      "uid": 124,
+      "waypoint_guids": [],
+      "region_groups": [
+        385676488905426380,
+        374987616726576013,
+        374993019817731942,
+        388498518756853208,
+        388490671851435633
+      ]
+    },
+    {
+      "uid": 125,
+      "waypoint_guids": [],
+      "region_groups": [
+        385681316448667085,
+        369357421395586296,
+        374990335463171940,
+        388500077829974359,
+        388499936095893094
+      ]
+    },
+    {
+      "uid": 126,
+      "waypoint_guids": [],
+      "region_groups": [
+        385668792324031950,
+        383984739958249570,
+        374986478582540132,
+        388499459354682933,
+        388501770046928495
+      ]
+    },
+    {
+      "uid": 127,
+      "waypoint_guids": [],
+      "region_groups": [
+        383996941950908589,
+        425372019805534801,
+        374989132872329061,
+        388500636175723038,
+        388504359912207980
+      ]
+    },
+    {
+      "uid": 128,
+      "waypoint_guids": [],
+      "region_groups": [
+        396379839530087511
+      ]
+    },
+    {
+      "uid": 129,
+      "waypoint_guids": [],
+      "region_groups": [
+        427623819643336594
+      ]
+    },
+    {
+      "uid": 130,
+      "waypoint_guids": [],
+      "region_groups": [
+        386526797913208797
+      ]
+    },
+    {
+      "uid": 131,
+      "waypoint_guids": [],
+      "region_groups": [
+        371046881185195786
+      ]
+    },
+    {
+      "uid": 132,
+      "waypoint_guids": [],
+      "region_groups": [
+        397506821779460941,
+        397504322114029568,
+        397504352178800689,
+        397504365063702581
+      ]
+    },
+    {
+      "uid": 133,
+      "waypoint_guids": [],
+      "region_groups": [
+        371047293502056269,
+        371046773818775332
+      ]
+    },
+    {
+      "uid": 134,
+      "waypoint_guids": [],
+      "region_groups": [
+        397501856797267738,
+        397504365067792421
+      ]
+    },
+    {
+      "uid": 135,
+      "waypoint_guids": [],
+      "region_groups": [
+        371046795295413498,
+        371047705818916703
+      ]
+    },
+    {
+      "uid": 136,
+      "waypoint_guids": [],
+      "region_groups": [
+        383713070389347889,
+        368232367607899635,
+        368231946721228566
+      ]
+    },
+    {
+      "uid": 137,
+      "waypoint_guids": [],
+      "region_groups": [
+        383713139108823224,
+        383713340977218585,
+        417489337517748848,
+        383713066099310776,
+        368232466380732456,
+        383713117659403448,
+        422555595010630136
+      ]
+    },
+    {
+      "uid": 138,
+      "waypoint_guids": [],
+      "region_groups": [
+        417488968123683766,
+        417489015395023005
+      ]
+    },
+    {
+      "uid": 139,
+      "waypoint_guids": [],
+      "region_groups": [
+        386808260038477439,
+        370483810903378433,
+        370484807335792568,
+        370482831650836801,
+        370486598337155521,
+        391877511250177722
+      ]
+    },
+    {
+      "uid": 140,
+      "waypoint_guids": [],
+      "region_groups": [
+        370486924754670441
+      ]
+    },
+    {
+      "uid": 141,
+      "waypoint_guids": [],
+      "region_groups": [
+        370488196064991104
+      ]
+    },
+    {
+      "uid": 142,
+      "waypoint_guids": [],
+      "region_groups": [
+        392723220346689278,
+        392721437935079051
+      ]
+    },
+    {
+      "uid": 143,
+      "waypoint_guids": [],
+      "region_groups": [
+        371046872599547514,
+        390190899048525401
+      ]
+    },
+    {
+      "uid": 144,
+      "waypoint_guids": [],
+      "region_groups": [
+        390189262665620068,
+        397487430002121026
+      ]
+    },
+    {
+      "uid": 145,
+      "waypoint_guids": [],
+      "region_groups": [
+        371047529729543866,
+        390191874006101593
+      ]
+    },
+    {
+      "uid": 146,
+      "waypoint_guids": [],
+      "region_groups": [
+        292232758065838467,
+        292232766710203077
+      ]
+    },
+    {
+      "uid": 147,
+      "waypoint_guids": [],
+      "region_groups": [
+        292233694368452623,
+        292234420272612037
+      ]
+    },
+    {
+      "uid": 148,
+      "waypoint_guids": [],
+      "region_groups": [
+        392721815890984128
+      ]
+    },
+    {
+      "uid": 149,
+      "waypoint_guids": [],
+      "region_groups": [
+        371047207608475881
+      ]
+    },
+    {
+      "uid": 150,
+      "waypoint_guids": [],
+      "region_groups": [
+        391876476145098638
+      ]
+    },
+    {
+      "uid": 151,
+      "waypoint_guids": [],
+      "region_groups": [
+        376393840598589962
+      ]
+    },
+    {
+      "uid": 152,
+      "waypoint_guids": [],
+      "region_groups": [
+        383713250782908525,
+        417491223000794847
+      ]
+    },
+    {
+      "uid": 153,
+      "waypoint_guids": [],
+      "region_groups": [
+        383713362452058900,
+        417489238725903918
+      ]
+    },
+    {
+      "uid": 154,
+      "waypoint_guids": [],
+      "region_groups": [
+        383713083277896972,
+        406230080720086216,
+        368232131373911924,
+        368232243047963405,
+        368231959586006398,
+        401444937423991790,
+        401445955332479208,
+        401444911656024304
+      ]
+    },
+    {
+      "uid": 155,
+      "waypoint_guids": [],
+      "region_groups": []
+    },
+    {
+      "uid": 156,
+      "waypoint_guids": [],
+      "region_groups": [
+        383713886458549875
+      ]
+    },
+    {
+      "uid": 157,
+      "waypoint_guids": [],
+      "region_groups": [
+        383713083299675778
+      ]
+    },
+    {
+      "uid": 159,
+      "waypoint_guids": [],
+      "region_groups": [
+        384277489309550460,
+        384277240201540785
+      ]
+    },
+    {
+      "uid": 160,
+      "waypoint_guids": [],
+      "region_groups": [
+        391875909227375911
+      ]
+    },
+    {
+      "uid": 161,
+      "waypoint_guids": [],
+      "region_groups": [
+        391875415306137098
+      ]
+    },
+    {
+      "uid": 162,
+      "waypoint_guids": [],
+      "region_groups": [
+        391876781105737022
+      ]
+    },
+    {
+      "uid": 163,
+      "waypoint_guids": [],
+      "region_groups": [
+        391876214170053945
+      ]
+    },
+    {
+      "uid": 164,
+      "waypoint_guids": [],
+      "region_groups": [
+        376393664519567517
+      ]
+    },
+    {
+      "uid": 165,
+      "waypoint_guids": [],
+      "region_groups": [
+        372454290455068840
+      ]
+    },
+    {
+      "uid": 166,
+      "waypoint_guids": [],
+      "region_groups": [
+        391876506233623921
+      ]
+    },
+    {
+      "uid": 167,
+      "waypoint_guids": [],
+      "region_groups": [
+        388501336237106905,
+        399756160604543482,
+        399756164899510781,
+        388499369155111314
+      ]
+    },
+    {
+      "uid": 168,
+      "waypoint_guids": [],
+      "region_groups": [
+        391875853397284506,
+        391875870576481745
+      ]
+    },
+    {
+      "uid": 169,
+      "waypoint_guids": [],
+      "region_groups": [
+        391875909240146502
+      ]
+    },
+    {
+      "uid": 170,
+      "waypoint_guids": [],
+      "region_groups": [
+        366825134528000961
+      ]
+    },
+    {
+      "uid": 171,
+      "waypoint_guids": [],
+      "region_groups": [
+        366824700734918253
+      ]
+    },
+    {
+      "uid": 172,
+      "waypoint_guids": [],
+      "region_groups": [
+        366824636313612558
+      ]
+    },
+    {
+      "uid": 173,
+      "waypoint_guids": [],
+      "region_groups": [
+        366823867511290461
+      ]
+    },
+    {
+      "uid": 174,
+      "waypoint_guids": [],
+      "region_groups": [
+        366825207541085254
+      ]
+    },
+    {
+      "uid": 175,
+      "waypoint_guids": [],
+      "region_groups": [
+        366824924072969703
+      ]
+    },
+    {
+      "uid": 176,
+      "waypoint_guids": [],
+      "region_groups": [
+        417489157161424390
+      ]
+    },
+    {
+      "uid": 177,
+      "waypoint_guids": [],
+      "region_groups": [
+        391876403173404195,
+        391876854144974727,
+        391874934294593421
+      ]
+    },
+    {
+      "uid": 178,
+      "waypoint_guids": [],
+      "region_groups": [
+        417489311795651635
+      ]
+    },
+    {
+      "uid": 179,
+      "waypoint_guids": [
+        1554085014354692677
+      ],
+      "region_groups": []
+    },
+    {
+      "uid": 180,
+      "waypoint_guids": [],
+      "region_groups": [
+        368230890228665518
+      ]
+    },
+    {
+      "uid": 181,
+      "waypoint_guids": [],
+      "region_groups": [
+        372454427926144867
+      ]
+    },
+    {
+      "uid": 182,
+      "waypoint_guids": [],
+      "region_groups": [
+        391875853422612184
+      ]
+    },
+    {
+      "uid": 183,
+      "waypoint_guids": [],
+      "region_groups": [
+        391875995156342616,
+        391875922149174636,
+        391876055293160823
+      ]
+    },
+    {
+      "uid": 184,
+      "waypoint_guids": [],
+      "region_groups": [
+        391875904969304561
+      ]
+    },
+    {
+      "uid": 185,
+      "waypoint_guids": [],
+      "region_groups": [
+        391876746782894699
+      ]
+    },
+    {
+      "uid": 186,
+      "waypoint_guids": [],
+      "region_groups": [
+        388499635466852391,
+        374987423548638617
+      ]
+    },
+    {
+      "uid": 187,
+      "waypoint_guids": [],
+      "region_groups": [
+        366824670688459181
+      ]
+    },
+    {
+      "uid": 188,
+      "waypoint_guids": [],
+      "region_groups": [
+        366824975631219517,
+        366824662099324990,
+        366824863962069821
+      ]
+    },
+    {
+      "uid": 189,
+      "waypoint_guids": [],
+      "region_groups": [
+        366825271983965681
+      ]
+    },
+    {
+      "uid": 190,
+      "waypoint_guids": [],
+      "region_groups": [
+        366824662100430103
+      ]
+    },
+    {
+      "uid": 191,
+      "waypoint_guids": [],
+      "region_groups": [
+        366824915503506303
+      ]
+    },
+    {
+      "uid": 192,
+      "waypoint_guids": [],
+      "region_groups": [
+        366824932683375776,
+        366824696467774989
+      ]
+    },
+    {
+      "uid": 193,
+      "waypoint_guids": [],
+      "region_groups": [
+        366824640633473384
+      ]
+    },
+    {
+      "uid": 194,
+      "waypoint_guids": [],
+      "region_groups": [
+        366825048647493341
+      ]
+    },
+    {
+      "uid": 195,
+      "waypoint_guids": [],
+      "region_groups": [
+        366824894028670646,
+        391875870611717253
+      ]
+    },
+    {
+      "uid": 196,
+      "waypoint_guids": [],
+      "region_groups": [
+        366824687868505685
+      ]
+    },
+    {
+      "uid": 197,
+      "waypoint_guids": [],
+      "region_groups": [
+        376394111232562647,
+        374987423548628520,
+        374987384893922856,
+        374987603937254952,
+        374987702721502760,
+        374987681246666280,
+        374987865930260008,
+        374987792915815976,
+        374987994779278888,
+        399756534295219164,
+        427903619658433041,
+        427903611068498451,
+        427903606773531155,
+        374987423548367627,
+        374987423548369654,
+        374987350533925737,
+        374987397778566019,
+        374987599642028976,
+        374987857340066942,
+        374987913174641832,
+        374988239592156369,
+        374986405641121192,
+        374986624684453353,
+        374986723468701330,
+        374986787893710139,
+        374986504426056434,
+        388499476553123627,
+        388499579632339664,
+        374987341943478472,
+        374987595346548955,
+        374987694130796774,
+        372454427938698134
+      ]
+    },
+    {
+      "uid": 198,
+      "waypoint_guids": [],
+      "region_groups": [
+        391876076769321656,
+        391876038114616028
+      ]
+    },
+    {
+      "uid": 199,
+      "waypoint_guids": [
+        1537198701899029344
+      ],
+      "region_groups": [
+        385120453967472559
+      ]
+    },
+    {
+      "uid": 200,
+      "waypoint_guids": [
+        1576885574104220669
+      ],
+      "region_groups": [
+        385120441082570671
+      ]
+    },
+    {
+      "uid": 201,
+      "waypoint_guids": [
+        1576885561219318812
+      ],
+      "region_groups": [
+        385120445377537968
+      ]
+    },
+    {
+      "uid": 202,
+      "waypoint_guids": [
+        1576885565514286109
+      ],
+      "region_groups": [
+        385120466852374449
+      ]
+    },
+    {
+      "uid": 203,
+      "waypoint_guids": [
+        1576885586989122589
+      ],
+      "region_groups": [
+        385120471147341746
+      ]
+    },
+    {
+      "uid": 204,
+      "waypoint_guids": [
+        1576885591284089886
+      ],
+      "region_groups": [
+        385120458262439859
+      ]
+    }
+  ],
+  "map_icon_total": 2682,
+  "map_icon_type_counts": {
+    "EMapIconType::Npc": 1190,
+    "EMapIconType::Region": 168,
+    "EMapIconType::DynamicEventTarget": 147,
+    "EMapIconType::None": 29,
+    "EMapIconType::WorldTypeIcon": 2,
+    "EMapIconType::Manor": 8,
+    "EMapIconType::Location": 365,
+    "EMapIconType::Dungeon": 12,
+    "EMapIconType::Hyperlink": 35,
+    "EMapIconType::Waypoint": 6,
+    "EMapIconType::InstanceMapTarget": 530,
+    "EMapIconType::WorldBoss": 11,
+    "EMapIconType::PartyDungeonSavePoint": 2,
+    "EMapIconType::DynamicEvent": 24,
+    "EMapIconType::Siege": 17,
+    "EMapIconType::FishingSpot": 1,
+    "EMapIconType::TreasureBox": 3,
+    "EMapIconType::TaxDelivery": 2,
+    "EMapIconType::GuildHome": 2,
+    "EMapIconType::CodexTimeSpacePortal": 1,
+    "EMapIconType::CodexTimeSpaceFishing": 1,
+    "EMapIconType::CodexTimeSpaceRegion": 1,
+    "EMapIconType::Player": 1,
+    "EMapIconType::PlayerView": 1,
+    "EMapIconType::DungeonWaypoint": 1,
+    "EMapIconType::WaypointSmall": 1,
+    "EMapIconType::GuildCallClan": 1,
+    "EMapIconType::Town": 1,
+    "EMapIconType::BossNpc": 1,
+    "EMapIconType::GuildFlag": 14,
+    "EMapIconType::DynamicEventRegion": 1,
+    "EMapIconType::Pin": 5,
+    "EMapIconType::CodexAdventureTarget": 3,
+    "EMapIconType::CodexAdventureWorldTarget": 1,
+    "EMapIconType::CodexAdventureCentroid": 1,
+    "EMapIconType::GuildSkillResurrectionArea": 1,
+    "EMapIconType::CodexSpinoffTarget": 1,
+    "EMapIconType::CodexSpinoffWorldTarget": 1,
+    "EMapIconType::CodexAchievementWorldTarget": 1,
+    "EMapIconType::CodexAchievementTarget": 2,
+    "EMapIconType::CodexAchievementCentroid": 1,
+    "EMapIconType::GuildMember": 1,
+    "EMapIconType::MultiPartyMember": 1,
+    "EMapIconType::SavedPlace": 1,
+    "EMapIconType::ContractTarget": 2,
+    "EMapIconType::ContractCentroid": 1,
+    "EMapIconType::GuildContractCentroid": 1,
+    "EMapIconType::WorldMultiPartyPin": 1,
+    "EMapIconType::OtherPlayer": 1,
+    "EMapIconType::Sage": 1,
+    "EMapIconType::Novice": 1,
+    "EMapIconType::RelationFavorite": 1,
+    "EMapIconType::RelationUnfavorite": 1,
+    "EMapIconType::Party": 7,
+    "EMapIconType::PlayerAutoCombatRange": 1,
+    "EMapIconType::TaxDeliveryTarget": 1,
+    "EMapIconType::ContentsArea": 1,
+    "EMapIconType::TeamPlayer": 5,
+    "EMapIconType::CustomGame": 38,
+    "EMapIconType::LegionGuildHome": 1,
+    "EMapIconType::TreasureBoxArea": 1,
+    "EMapIconType::MobilityPolymorph": 5,
+    "EMapIconType::DefaultSpectatorPoint": 1,
+    "EMapIconType::UserDefinedSpectatorPoint": 1,
+    "EMapIconType::PersonalGameEvent": 3,
+    "EMapIconType::MiniGameEvent": 5,
+    "EMapIconType::PersonalGameEventArea": 1,
+    "EMapIconType::PersonalGameEventPoint": 1,
+    "EMapIconType::NixBunker": 1
+  },
+  "minimap_icon_count": 540,
+  "minimap_icons": [
+    {
+      "key": "EMapIconType::DungeonWaypoint",
+      "icon_type": "EMapIconType::DungeonWaypoint",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "EMapIconType::Location",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "EMapIconType::NotOpenWaypoint",
+      "icon_type": "EMapIconType::Waypoint",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "EMapIconType::NotOpenWaypoint_0",
+      "icon_type": "EMapIconType::Waypoint",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "EMapIconType::Region",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "EMapIconType::Waypoint",
+      "icon_type": "EMapIconType::Waypoint",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "EMapIconType::Waypoint_L13",
+      "icon_type": "EMapIconType::Waypoint",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "L03_WM_Codex_AD_06_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "T_WM_99619_Leve_002",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "T_WM_99619_Lever_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "T_WM_99620",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "T_WM_Location_MapIcon_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "T_WM_MapListTest_Name_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "T_WM_RegionGroup_IndoorTest_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "T_WM_RegionGroup_IndoorTest_002",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "T_WM_RegionGroup_IndoorTest_003",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_Central",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_EastCorridor",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_EastResidence",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_EastTeam",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_EastWaterWay",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_ElfRuin_BlueTeam",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_ElfRuin_RedTeam",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_ElfRuin_Water_01",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_ElfRuin_Water_02",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_ElfRuin_Water_03",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_ElfRuin_Water_04",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_FrigidFrostFortress_BlueTeam",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_FrigidFrostFortress_RedTeam",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_FrigidFrostFortress_Relics_01",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_FrigidFrostFortress_Relics_02",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_FrigidFrostFortress_Relics_03",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_Location_Corridor",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_Location_EastStreet",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_Location_Waterway",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_Location_WestStreet",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_WestCorridor",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_WestResidence",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_WestTeam",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_BattleGround_WestWaterWay",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Dungeon_Entrance_GD_C00",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Dungeon_Entrance_GD_C09_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Dungeon_Entrance_GD_C09_002",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Dungeon_Entrance_GD_C09_003",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Dungeon_Entrance_L04_C01",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Dungeon_Entrance_L04_C02",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Dungeon_Entrance_L04_C03",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Dungeon_Entrance_WD_C01",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Dungeon_Entrance_WD_C02",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Dungeon_Entrance_WD_C03",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Dungeon_WD_C04",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_FO_Abyss_Entrance_Desire",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_FO_Abyss_Entrance_Silaves",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_FO_Abyss_Exit_Desire",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_FO_Abyss_Exit_Silaves",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_FO_Arena_StongardCastle_GuildHome",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_FO_Arena_VientaVillage_GuildHome",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_FO_Campfire_01",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_FO_IceMagicCircle_01",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Event_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_FO_MusicNote_01",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_GuildHome_Exit_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "Common_Frame"
+    },
+    {
+      "key": "WM_GuildHome_Exit_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_GuildRaid_Entrance_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_GuildRaid_Entrance_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_IndoorLocation_GD_C01_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_IndoorLocation_GD_C02_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_IndoorLocation_GD_C02_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_IndoorLocation_GD_C02_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_IndoorLocation_GD_C03_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_IndoorLocation_GD_C04_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_IndoorLocation_GD_C04_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_IndoorLocation_GD_C04_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_IndoorLocation_GD_C09_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_IndoorLocation_GD_C09_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_IndoorLocation_GD_C09_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_IndoorLocation_GD_C09_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C01_B1_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C01_B1_002",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C01_B1_003",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C01_B1_004",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C01_B1_005",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C02_B2_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C02_B2_002",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C02_B2_003",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C02_B2_004",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C03_B3_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C04_B4_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C05_B5_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C09_1F_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C09_1F_002",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C09_1F_003",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C09_1F_004",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C09_1F_005",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C09_1F_006",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_GD_C09_2F_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_L04_C01_1F_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_L04_C01_B1_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_L04_C02_1F_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_L04_C02_1F_002",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_L04_C02_2F_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_L04_C02_2F_002",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_L04_C02_2F_003",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_L04_C02_2F_101",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_L04_C03_B1_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_L04_C03_B2_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_L04_C03_F1_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_L04_C03_F1_002",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Downstairs_WD_C02_B1_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Entrance_WD_A02_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Entrance_WD_A02_002",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Entrance_WD_A02_003",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Entrance_WD_A02_004",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Entrance_WD_A02_005",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Entrance_WD_A02_006",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Entrance_WD_A02_007",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Entrance_WD_A02_B1_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Entrance_WD_A02_B1_002",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Entrance_WD_A02_B1_003",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Entrance_WD_A02_B1_004",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Entrance_WD_A02_B1_005",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Entrance_WD_A02_B1_006",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Entrance_WD_A02_B1_007",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C01_1F_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C01_1F_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C01_B1_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C01_B1_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C01_B1_003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C01_B1_004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C01_B1_005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C01_B2_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C02_1F_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C02_1F_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C02_1F_003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C02_1F_004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C02_1F_005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C02_1F_006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C02_1F_007",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C02_2F_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C02_2F_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C02_2F_003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C02_2F_004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C02_B1_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C02_B1_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C02_B1_003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C02_B1_004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C02_B1_005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_1F_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B1_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B1_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B1_003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B1_004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B1_005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B1_006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B2_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B2_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B2_003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B2_004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B2_005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B2_006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B2_007",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B2_008",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B2_009",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B3_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B3_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B3_003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B3_004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B3_005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L04_C03_B3_006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L07_P17_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L07_P17_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_L07_P17_003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_A02_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_A02_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_A02_003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_A02_004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_C01_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_C01_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_C01_003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_C01_004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_C02_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_C02_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_C02_003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_C02_004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_C02_005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_C02_006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_C02_007",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_C02_008",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_C04_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_C04_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_C04_003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Location_WD_C04_004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_FI_B01_B1_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C02_B2_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C02_B2_002",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C02_B2_003",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C02_B2_004",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C02_B2_005",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C03_B3_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C03_B3_002",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C03_B3_003",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C03_B3_004",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C04_B4_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C05_B5_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C06_B6_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C09_1F_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C09_B1_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C09_B1_002",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C09_B1_003",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C09_B1_004",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C09_B1_005",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_GD_C09_B1_006",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_L04_C01_1F_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_L04_C01_B2_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_L04_C02_1F_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_L04_C02_1F_002",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_L04_C02_1F_003",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_L04_C02_B1_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_L04_C02_B1_002",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_L04_C02_B1_101",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_L04_C03_B1_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_L04_C03_B1_002",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_L04_C03_B2_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_WD_C02_B2_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_WD_C03_B1_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_WD_C03_B2_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Indoor_Upstairs_WD_C04_1F_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A01_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A01_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A02_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A02_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A02_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A02_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A02_L005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A03_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A03_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A03_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A04_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A04_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A04_L007",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A04_L008",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A04_L009",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A04_L010",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A04_L011",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A05_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A06_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A06_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A06_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A06_L005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A07_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A07_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A08_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A08_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A08_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A10_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A10_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A10_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A11_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A11_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A11_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A11_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A11_L005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_A11_L006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_B01_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_B01_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_B01_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_B01_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_B01_L005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_B01_L006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_B01_L007",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_B01_L008",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_B01_L009",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_B01_L010",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_B04_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_B05_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_GD_B05_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A01_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A01_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A01_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A01_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A01_L005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A01_L006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A01_L007",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A01_L008",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A01_L009",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A01_L010",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A01_L011",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A01_L012",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A01_L013",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A01_L014",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A01_L015",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A02_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A02_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A02_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A02_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A02_L005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A02_L006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A02_L007",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A02_L008",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A02_L009",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A02_L010",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A02_L011",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A03_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A03_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A03_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A03_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A03_L005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A03_L006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A03_L007",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A03_L008",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A03_L009",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A03_L010",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A03_L011",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A03_L012",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A03_L013",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A03_L014",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A03_L015",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A04_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A04_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A04_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A04_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A04_L005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A04_L006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A04_L007",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A04_L008",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A04_L009",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A04_L010",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A04_L011",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A05_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A05_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A05_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A05_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A05_L005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A05_L006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A05_L007",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A05_L008",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A05_L009",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A05_L010",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A06_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A06_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A06_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A06_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A06_L005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A06_L006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A06_L007",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A06_L008",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A06_L009",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A06_L010",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_A06_L011",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L007",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L008",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L009",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L010",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L011",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L012",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L013",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L014",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L015",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L016",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L017",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L018",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L019",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L020",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L021",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L04_B01_L022",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L06_A01_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A01_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A01_001_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A01_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A01_002_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A01_003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A01_003_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A01_004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A01_004_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A01_005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A01_005_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A02_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A02_001_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A02_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A02_002_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A02_003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A02_003_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A02_004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A02_004_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A02_005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A02_005_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A02_006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A02_006_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A03_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A03_001_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A03_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A03_002_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A03_003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A03_003_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A03_004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A03_004_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A03_005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A03_005_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A04_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A04_001_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A04_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A04_002_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A04_003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A04_003_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A04_004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A04_004_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A04_005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A04_005_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A04_006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A04_006_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A05_001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A05_001_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A05_002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A05_002_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A05_003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A05_003_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A05_004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A05_004_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A05_005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A05_005_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A05_006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_L13_A05_006_Rift",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A01_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A01_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A01_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A01_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A01_L005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A02_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A02_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A02_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A03_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A03_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A04_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A04_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A04_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A05_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A05_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A05_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A06_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A07_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A08_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A08_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A08_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A09_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A09_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A09_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A09_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A09_L005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_A09_L006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_B01_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_B01_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_B01_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_B01_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_B01_L005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_B01_L006",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_B01_L007",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_C04_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_C04_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_C04_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_C04_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_D01_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_D01_L002",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_D01_L003",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_D01_L004",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_D01_L005",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_E03_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Location_WD_F01_L001",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_FI_A01",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_FI_A03",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_FI_B01",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_FI_B01_001",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_FI_B02",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_FI_B03",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_FI_B03_DM",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_GD_A01",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_GD_A02",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_GD_A03",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_GD_A04",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_GD_A05",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_GD_A06",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_GD_A07",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_GD_A08",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_GD_A10",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_GD_A11",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_GD_B01",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_GD_B02",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_GD_B02_WC030",
+      "icon_type": "EMapIconType::Location",
+      "world_map_frame": "Common_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_GD_B03",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_GD_B04",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_GD_B05",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L04_A01",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L04_A02",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L04_A03",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L04_A04",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L04_A05",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L04_A06",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L04_B01",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L06_NI_A01",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L06_NI_A02",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L06_NI_A03",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L06_NI_A04",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L06_NI_A05",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L06_NI_A06",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L06_NI_A07",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L06_NI_A08",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L13_A01",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L13_A01_Rift",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L13_A02",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L13_A02_Rift",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L13_A03",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L13_A03_Rift",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L13_A04",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L13_A04_Rift",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L13_A05",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L13_A05_Rift",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L13_B01",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L13_B01_Rift",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L13_B02",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_L13_B02_Rift",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_WD_A01",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_WD_A02",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_WD_A03",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_WD_A04",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_WD_A05",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_WD_A06",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_WD_A07",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_WD_A08",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_WD_A09",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_WD_B01",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_WD_B03",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_WD_B04",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_WD_D01",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_Region_WD_F01",
+      "icon_type": "EMapIconType::Region",
+      "world_map_frame": "Region_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_WD_Waypoint_C04",
+      "icon_type": "EMapIconType::Waypoint",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    },
+    {
+      "key": "WM_WD_Waypoint_NI_B01",
+      "icon_type": "EMapIconType::Waypoint",
+      "world_map_frame": "AllView_Frame",
+      "mini_map_frame": "OnlyMinimap_Frame"
+    }
+  ],
+  "records": [
+    {
+      "uid": 1,
+      "key": "Open_Field_GD_A01",
+      "name_key": "Open_Field_GD_A01_OpenRegionName",
+      "fog_ids": [
+        7
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 2,
+      "key": "Open_Field_GD_A02",
+      "name_key": "Open_Field_GD_A02_OpenRegionName",
+      "fog_ids": [
+        15
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 3,
+      "key": "Open_Field_GD_A03",
+      "name_key": "Open_Field_GD_A03_OpenRegionName",
+      "fog_ids": [
+        11
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 4,
+      "key": "Open_Field_GD_A04",
+      "name_key": "Open_Field_GD_A04_OpenRegionName",
+      "fog_ids": [
+        3
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 5,
+      "key": "Open_Field_GD_A05",
+      "name_key": "Open_Field_GD_A05_OpenRegionName",
+      "fog_ids": [
+        1
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 6,
+      "key": "Open_Field_GD_A06",
+      "name_key": "Open_Field_GD_A06_OpenRegionName",
+      "fog_ids": [
+        5
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 7,
+      "key": "Open_Field_GD_A07",
+      "name_key": "Open_Field_GD_A07_OpenRegionName",
+      "fog_ids": [
+        8
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 8,
+      "key": "Open_Field_GD_A08",
+      "name_key": "Open_Field_GD_A08_OpenRegionName",
+      "fog_ids": [
+        9
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 9,
+      "key": "Open_Field_GD_C09_WP",
+      "name_key": "Open_Field_GD_C09_WP_OpenRegionName",
+      "fog_ids": [
+        10
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 10,
+      "key": "Open_Field_GD_A10",
+      "name_key": "Open_Field_GD_A10_OpenRegionName",
+      "fog_ids": [
+        4
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 11,
+      "key": "Open_Dungeon_GD_C01_B1",
+      "name_key": "Open_Dungeon_GD_C01_B1_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_Dungeon_Entrance_GD_C00",
+        "WM_Indoor_Downstairs_GD_C01_B1_001",
+        "WM_Indoor_Downstairs_GD_C01_B1_002",
+        "WM_Indoor_Downstairs_GD_C01_B1_003",
+        "WM_Indoor_Downstairs_GD_C01_B1_004",
+        "WM_Indoor_Downstairs_GD_C01_B1_005",
+        "WM_IndoorLocation_GD_C01_L001"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 12,
+      "key": "Open_Dungeon_GD_C01_B2",
+      "name_key": "Open_Dungeon_GD_C01_B2_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_Indoor_Upstairs_GD_C02_B2_001",
+        "WM_Indoor_Upstairs_GD_C02_B2_002",
+        "WM_Indoor_Upstairs_GD_C02_B2_003",
+        "WM_Indoor_Upstairs_GD_C02_B2_004",
+        "WM_Indoor_Upstairs_GD_C02_B2_005",
+        "WM_Indoor_Downstairs_GD_C02_B2_001",
+        "WM_Indoor_Downstairs_GD_C02_B2_002",
+        "WM_Indoor_Downstairs_GD_C02_B2_003",
+        "WM_Indoor_Downstairs_GD_C02_B2_004",
+        "WM_IndoorLocation_GD_C02_L001",
+        "WM_IndoorLocation_GD_C02_L002",
+        "WM_IndoorLocation_GD_C02_L003"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 13,
+      "key": "Open_Dungeon_GD_C01_B3",
+      "name_key": "Open_Dungeon_GD_C01_B3_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_Indoor_Upstairs_GD_C03_B3_001",
+        "WM_Indoor_Upstairs_GD_C03_B3_002",
+        "WM_Indoor_Upstairs_GD_C03_B3_003",
+        "WM_Indoor_Upstairs_GD_C03_B3_004",
+        "WM_Indoor_Downstairs_GD_C03_B3_001",
+        "WM_IndoorLocation_GD_C03_L001"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 14,
+      "key": "Open_Dungeon_GD_C01_B4",
+      "name_key": "Open_Dungeon_GD_C01_B4_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_Indoor_Upstairs_GD_C04_B4_001"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 15,
+      "key": "Open_Base_GD_B01",
+      "name_key": "TEXT_RES_CODEX_MAP_NAME_CASTLER",
+      "fog_ids": [
+        2
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 16,
+      "key": "Open_Base_GD_B03",
+      "name_key": "TEXT_MAP_NAME_L02_B03",
+      "fog_ids": [
+        13
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 17,
+      "key": "Open_Base_GD_B04",
+      "name_key": "Open_Base_GD_B04_OpenRegionName",
+      "fog_ids": [
+        16
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 18,
+      "key": "Open_Base_GD_B05",
+      "name_key": "Open_Base_GD_B05_OpenRegionName",
+      "fog_ids": [
+        6
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 19,
+      "key": "Open_Field_WD_A01",
+      "name_key": "Open_Field_WD_A01_OpenRegionName",
+      "fog_ids": [
+        18
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 20,
+      "key": "Open_Field_WD_A02",
+      "name_key": "Open_Field_WD_A02_OpenRegionName",
+      "fog_ids": [
+        19
+      ],
+      "map_icon_keys": [
+        "WM_Indoor_Entrance_WD_A02_B1_001",
+        "WM_Indoor_Entrance_WD_A02_B1_002",
+        "WM_Indoor_Entrance_WD_A02_B1_003",
+        "WM_Indoor_Entrance_WD_A02_B1_004",
+        "WM_Indoor_Entrance_WD_A02_B1_005",
+        "WM_Indoor_Entrance_WD_A02_B1_006",
+        "WM_Indoor_Entrance_WD_A02_B1_007",
+        "WM_Indoor_Location_WD_A02_001",
+        "WM_Indoor_Location_WD_A02_002",
+        "WM_Indoor_Location_WD_A02_003",
+        "WM_Indoor_Location_WD_A02_004"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 21,
+      "key": "Open_Field_WD_A03",
+      "name_key": "Open_Field_WD_A03_OpenRegionName",
+      "fog_ids": [
+        25
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 22,
+      "key": "Open_Field_WD_A04",
+      "name_key": "Open_Field_WD_A04_OpenRegionName",
+      "fog_ids": [
+        22
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 23,
+      "key": "Open_Field_WD_A05",
+      "name_key": "TEXT_RES_CODEX_MAP_NAME_GREYCLAWFOREST",
+      "fog_ids": [
+        23
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 24,
+      "key": "Open_Field_WD_A06",
+      "name_key": "Open_Field_WD_A06_OpenRegionName",
+      "fog_ids": [
+        29
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 25,
+      "key": "Open_Field_WD_A07",
+      "name_key": "Open_Field_WD_A07_OpenRegionName",
+      "fog_ids": [
+        28
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 26,
+      "key": "Open_Field_WD_A08",
+      "name_key": "Open_Field_WD_A08_OpenRegionName",
+      "fog_ids": [
+        27
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 27,
+      "key": "Open_Field_WD_A09",
+      "name_key": "Open_Field_WD_A09_OpenRegionName",
+      "fog_ids": [
+        24
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 28,
+      "key": "Open_Base_WD_B01",
+      "name_key": "Open_Base_WD_B01_OpenRegionName",
+      "fog_ids": [
+        17
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 29,
+      "key": "Open_Base_WD_B02",
+      "name_key": "Open_Base_WD_B02_OpenRegionName",
+      "fog_ids": [
+        30
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 30,
+      "key": "Open_Base_WD_B03",
+      "name_key": "Open_Base_WD_B03_OpenRegionName",
+      "fog_ids": [
+        31
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 31,
+      "key": "Open_Dungeon_WD_C01",
+      "name_key": "Open_Dungeon_WD_C01_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_Dungeon_Entrance_WD_C01",
+        "WM_Indoor_Location_WD_C01_001",
+        "WM_Indoor_Location_WD_C01_002",
+        "WM_Indoor_Location_WD_C01_003",
+        "WM_Indoor_Location_WD_C01_004"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 32,
+      "key": "Open_Dungeon_WD_C02",
+      "name_key": "TEXT_RES_CODEX_MAP_NAME_SANCTUMOFDESIRE",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_Dungeon_Entrance_WD_C02",
+        "WM_Indoor_Location_WD_C02_001",
+        "WM_Indoor_Location_WD_C02_002",
+        "WM_Indoor_Location_WD_C02_003",
+        "WM_Indoor_Location_WD_C02_004",
+        "WM_Indoor_Location_WD_C02_005",
+        "WM_Indoor_Downstairs_WD_C02_B1_001",
+        "WM_Indoor_Upstairs_WD_C02_B2_001",
+        "WM_Indoor_Location_WD_C02_006",
+        "WM_Indoor_Location_WD_C02_008",
+        "WM_Indoor_Location_WD_C02_007"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 33,
+      "key": "Open_Dungeon_WD_C03_B1",
+      "name_key": "Open_Dungeon_WD_C03_B1_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_Dungeon_Entrance_WD_C03",
+        "WM_Indoor_Upstairs_WD_C03_B1_001"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 34,
+      "key": "Open_Dungeon_WD_C03_B2",
+      "name_key": "Open_Dungeon_WD_C03_B2_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_Indoor_Upstairs_WD_C03_B2_001"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 35,
+      "key": "Open_Field_WD_C04",
+      "name_key": "Open_Field_WD_C04_OpenRegionName",
+      "fog_ids": [
+        33
+      ],
+      "map_icon_keys": [
+        "WM_Indoor_Location_WD_C04_001",
+        "WM_Indoor_Location_WD_C04_002",
+        "WM_Indoor_Location_WD_C04_003",
+        "WM_Indoor_Location_WD_C04_004",
+        "WM_Indoor_Upstairs_WD_C04_1F_001"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 36,
+      "key": "Open_Castle_WD_D01",
+      "name_key": "Open_Castle_WD_D01_OpenRegionName",
+      "fog_ids": [
+        21
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 37,
+      "key": "Open_Field_GD_C01_WP",
+      "name_key": "Open_Field_GD_C01_WP_OpenRegionName",
+      "fog_ids": [
+        14
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 38,
+      "key": "Open_Dungeon_GD_C09_B1",
+      "name_key": "Open_Dungeon_GD_C09_B1_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_Indoor_Upstairs_GD_C09_B1_001",
+        "WM_Indoor_Upstairs_GD_C09_B1_002",
+        "WM_Indoor_Upstairs_GD_C09_B1_003",
+        "WM_Indoor_Upstairs_GD_C09_B1_004",
+        "WM_Indoor_Upstairs_GD_C09_B1_005",
+        "WM_Indoor_Upstairs_GD_C09_B1_006"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 39,
+      "key": "Open_Field_GD_A11",
+      "name_key": "Open_Field_GD_A11_OpenRegionName",
+      "fog_ids": [
+        12
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 40,
+      "key": "Open_Field_WD_C01_WP",
+      "name_key": "Open_Field_WD_C01_WP_OpenRegionName",
+      "fog_ids": [
+        26
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 41,
+      "key": "Open_Field_WD_C02_WP",
+      "name_key": "Open_Field_WD_C02_WP_OpenRegionName",
+      "fog_ids": [
+        32
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 42,
+      "key": "Open_Field_WD_C03_WP",
+      "name_key": "Open_Field_WD_C03_WP_OpenRegionName",
+      "fog_ids": [
+        20
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 43,
+      "key": "Oepn_FI_All_10100",
+      "name_key": "Oepn_FI_All_10100_OpenRegionName",
+      "fog_ids": [
+        34
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 44,
+      "key": "Open_Field_GD_A01_1",
+      "name_key": "Open_Field_GD_A01_1_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 45,
+      "key": "Open_Dungeon_GD_C09_F1",
+      "name_key": "Open_Dungeon_GD_C09_F1_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_Dungeon_Entrance_GD_C09_001",
+        "WM_Dungeon_Entrance_GD_C09_002",
+        "WM_Dungeon_Entrance_GD_C09_003",
+        "WM_Indoor_Downstairs_GD_C09_1F_001",
+        "WM_Indoor_Downstairs_GD_C09_1F_002",
+        "WM_Indoor_Downstairs_GD_C09_1F_003",
+        "WM_Indoor_Downstairs_GD_C09_1F_004",
+        "WM_Indoor_Downstairs_GD_C09_1F_005",
+        "WM_Indoor_Downstairs_GD_C09_1F_006",
+        "WM_Indoor_Upstairs_GD_C09_1F_001"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 46,
+      "key": "Open_Dungeon_GD_C09_F2",
+      "name_key": "Open_Dungeon_GD_C09_F2_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_Indoor_Downstairs_GD_C09_2F_001"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 47,
+      "key": "Open_PortalArea_GD_A01",
+      "name_key": "Open_PortalArea_GD_A01_OpenRegionName",
+      "fog_ids": [
+        7
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 48,
+      "key": "Open_PortalArea_GD_A02",
+      "name_key": "Open_PortalArea_GD_A02_OpenRegionName",
+      "fog_ids": [
+        15
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 49,
+      "key": "Open_PortalArea_GD_A03",
+      "name_key": "Open_PortalArea_GD_A03_OpenRegionName",
+      "fog_ids": [
+        11
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 50,
+      "key": "Open_PortalArea_GD_A08",
+      "name_key": "Open_PortalArea_GD_A08_OpenRegionName",
+      "fog_ids": [
+        9,
+        13
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 51,
+      "key": "Open_PortalArea_WD_A04",
+      "name_key": "Open_PortalArea_WD_A04_OpenRegionName",
+      "fog_ids": [
+        22
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 52,
+      "key": "Open_PortalArea_WD_A05",
+      "name_key": "Open_PortalArea_WD_A05_OpenRegionName",
+      "fog_ids": [
+        23
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 53,
+      "key": "Open_PortalArea_WD_A07",
+      "name_key": "Open_PortalArea_WD_A07_OpenRegionName",
+      "fog_ids": [
+        28
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 54,
+      "key": "Open_PortalArea_WD_A09",
+      "name_key": "Open_PortalArea_WD_A09_OpenRegionName",
+      "fog_ids": [
+        24
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 55,
+      "key": "Oepn_FI_All_10101",
+      "name_key": "Oepn_FI_All_10101_OpenRegionName",
+      "fog_ids": [
+        34
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 56,
+      "key": "Oepn_FI_All_99110_1",
+      "name_key": "Oepn_FI_All_99110_1_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 57,
+      "key": "Oepn_FI_All_99110_2",
+      "name_key": "Oepn_FI_All_99110_2_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 58,
+      "key": "Oepn_EA_All_10000",
+      "name_key": "Oepn_EA_All_10000_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 59,
+      "key": "Open_Ruin_WD_F01",
+      "name_key": "Open_Ruin_WD_F01_OpenRegionName",
+      "fog_ids": [
+        35
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 60,
+      "key": "Open_CodexIns_GD_B01_1",
+      "name_key": "Open_CodexIns_GD_B01_1_OpenRegionName",
+      "fog_ids": [
+        2,
+        3
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 61,
+      "key": "Open_NI_All_10200",
+      "name_key": "TEXT_CONTENTS_BATTLEFIELD_01_TITLE",
+      "fog_ids": [
+        0
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 62,
+      "key": "Open_CodexIns_GD_B01_2",
+      "name_key": "Open_CodexIns_GD_B01_2_OpenRegionName",
+      "fog_ids": [
+        2
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 63,
+      "key": "Open_CodexIns_GD_A10_1",
+      "name_key": "Open_CodexIns_GD_A10_1_OpenRegionName",
+      "fog_ids": [
+        4
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 64,
+      "key": "Open_CodexIns_GD_B04_1",
+      "name_key": "Open_CodexIns_GD_B04_1_OpenRegionName",
+      "fog_ids": [
+        16,
+        8
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 65,
+      "key": "Open_Dungeon_GD_C01_B2_1",
+      "name_key": "Open_Dungeon_GD_C01_B2_1_OpenRegionName",
+      "fog_ids": [
+        14
+      ],
+      "map_icon_keys": [
+        "WM_Indoor_Upstairs_GD_C02_B2_001",
+        "WM_Indoor_Upstairs_GD_C02_B2_002",
+        "WM_Indoor_Upstairs_GD_C02_B2_003",
+        "WM_Indoor_Upstairs_GD_C02_B2_004",
+        "WM_Indoor_Downstairs_GD_C02_B2_001",
+        "WM_Indoor_Downstairs_GD_C02_B2_002",
+        "WM_Indoor_Downstairs_GD_C02_B2_003",
+        "WM_Indoor_Downstairs_GD_C02_B2_004"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 66,
+      "key": "Open_Guild_Home_All",
+      "name_key": "Open_Guild_Home_All_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 67,
+      "key": "Open_T_All_99903_1",
+      "name_key": "Open_T_All_99903_1_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 68,
+      "key": "Open_T_All_99903_2",
+      "name_key": "Open_T_All_99903_2_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 69,
+      "key": "Open_Base_L04_B01",
+      "name_key": "TEXT_RES_CODEX_MAP_NAME_HERBA",
+      "fog_ids": [
+        42
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 70,
+      "key": "Open_Field_L04_A01",
+      "name_key": "Open_Field_L04_A01_OpenRegionName",
+      "fog_ids": [
+        45
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 71,
+      "key": "Open_Field_L04_A02",
+      "name_key": "Open_Field_L04_A02_OpenRegionName",
+      "fog_ids": [
+        41
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 72,
+      "key": "Open_Field_L04_A03",
+      "name_key": "Open_Field_L04_A03_OpenRegionName",
+      "fog_ids": [
+        43
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 73,
+      "key": "Open_Field_L04_A04",
+      "name_key": "Open_Field_L04_A04_OpenRegionName",
+      "fog_ids": [
+        38
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 74,
+      "key": "Open_Field_L04_A05",
+      "name_key": "Open_Field_L04_A05_OpenRegionName",
+      "fog_ids": [
+        36
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 75,
+      "key": "Open_Field_L04_A06",
+      "name_key": "Open_Field_L04_A06_OpenRegionName",
+      "fog_ids": [
+        39
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 76,
+      "key": "Open_Field_L04_C01_WP",
+      "name_key": "Open_Field_L04_C01_WP_OpenRegionName",
+      "fog_ids": [
+        44
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 77,
+      "key": "Open_Dungeon_L04_C01_1",
+      "name_key": "Open_Dungeon_L04_C01_1_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_Dungeon_Entrance_L04_C01",
+        "WM_Indoor_Upstairs_L04_C01_1F_001",
+        "WM_Indoor_Location_L04_C01_1F_001",
+        "WM_Indoor_Location_L04_C01_1F_002",
+        "WM_NPC_L04_C01_Elite_01_001",
+        "WM_NPC_L04_C01_Elite_01_002",
+        "WM_NPC_L04_C01_Elite_01_003"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 78,
+      "key": "Open_Dungeon_L04_C01_2",
+      "name_key": "Open_Dungeon_L04_C01_2_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_NPC_L04_C01_Elite_01_001",
+        "WM_Indoor_Location_L04_C01_B1_001",
+        "WM_Indoor_Location_L04_C01_B1_002",
+        "WM_Indoor_Location_L04_C01_B1_003",
+        "WM_Indoor_Location_L04_C01_B1_004",
+        "WM_Indoor_Location_L04_C01_B1_005",
+        "WM_NPC_L04_C01_Elite_01_004",
+        "WM_NPC_L04_C01_Elite_01_005"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 79,
+      "key": "Open_Dungeon_L04_C01_3",
+      "name_key": "Open_Dungeon_L04_C01_3_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_Indoor_Upstairs_L04_C01_B2_001",
+        "WM_Indoor_Location_L04_C01_B2_001",
+        "WM_NPC_L04_C01_Elite_01_006"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 80,
+      "key": "Open_Field_L04_C02_WP",
+      "name_key": "Open_Field_L04_C02_WP_OpenRegionName",
+      "fog_ids": [
+        37
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 81,
+      "key": "Open_Dungeon_L04_C02_1",
+      "name_key": "Open_Dungeon_L04_C02_1_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_Dungeon_Entrance_L04_C02",
+        "WM_Indoor_Downstairs_L04_C02_1F_001",
+        "WM_Indoor_Downstairs_L04_C02_1F_002",
+        "WM_Indoor_Upstairs_L04_C02_1F_001",
+        "WM_Indoor_Upstairs_L04_C02_1F_002",
+        "WM_Indoor_Upstairs_L04_C02_1F_003",
+        "WM_Indoor_Location_L04_C02_1F_001",
+        "WM_Indoor_Location_L04_C02_1F_002",
+        "WM_Indoor_Location_L04_C02_1F_003",
+        "WM_Indoor_Location_L04_C02_1F_004",
+        "WM_Indoor_Location_L04_C02_1F_005",
+        "WM_Indoor_Location_L04_C02_1F_006",
+        "WM_Indoor_Location_L04_C02_1F_007",
+        "WM_NPC_L04_C02_Elite_01_001",
+        "WM_NPC_L04_C02_Elite_01_002",
+        "WM_NPC_L04_C02_Elite_02_001"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 82,
+      "key": "Open_Dungeon_L04_C02_2",
+      "name_key": "Open_Dungeon_L04_C02_2_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_Indoor_Downstairs_L04_C02_2F_001",
+        "WM_Indoor_Downstairs_L04_C02_2F_002",
+        "WM_Indoor_Downstairs_L04_C02_2F_003",
+        "WM_Indoor_Downstairs_L04_C02_2F_101",
+        "WM_Indoor_Location_L04_C02_2F_001",
+        "WM_Indoor_Location_L04_C02_2F_002",
+        "WM_Indoor_Location_L04_C02_2F_003",
+        "WM_Indoor_Location_L04_C02_2F_004",
+        "WM_NPC_L04_C02_Elite_01_003",
+        "WM_NPC_L04_C02_Elite_02_002"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 83,
+      "key": "Open_Dungeon_L04_C02_3",
+      "name_key": "Open_Dungeon_L04_C02_3_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_Indoor_Upstairs_L04_C02_B1_001",
+        "WM_Indoor_Upstairs_L04_C02_B1_002",
+        "WM_Indoor_Upstairs_L04_C02_B1_101",
+        "WM_Indoor_Location_L04_C02_B1_001",
+        "WM_Indoor_Location_L04_C02_B1_002",
+        "WM_Indoor_Location_L04_C02_B1_003",
+        "WM_Indoor_Location_L04_C02_B1_004",
+        "WM_Indoor_Location_L04_C02_B1_005",
+        "WM_NPC_L04_C02_Elite_01_004",
+        "WM_NPC_L04_C02_Elite_02_003"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 84,
+      "key": "Open_Field_L04_C03_WP",
+      "name_key": "Open_Field_L04_C03_WP_OpenRegionName",
+      "fog_ids": [
+        40
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 85,
+      "key": "Open_Dungeon_L04_C03_1",
+      "name_key": "Open_Dungeon_L04_C03_1_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 86,
+      "key": "Open_Dungeon_L04_C03_2",
+      "name_key": "Open_Dungeon_L04_C03_2_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 87,
+      "key": "Open_Dungeon_L04_C03_3",
+      "name_key": "Open_Dungeon_L04_C03_3_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 88,
+      "key": "Open_Dungeon_GD_C01_B5",
+      "name_key": "Open_Dungeon_GD_C01_B5_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 89,
+      "key": "Open_Dungeon_GD_C01_B6",
+      "name_key": "Open_Dungeon_GD_C01_B6_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 90,
+      "key": "Open_CodexIns_WD_A02_1",
+      "name_key": "Open_CodexIns_WD_A02_1_OpenRegionName",
+      "fog_ids": [
+        19
+      ],
+      "map_icon_keys": [
+        "WM_Indoor_Entrance_WD_A02_B1_001",
+        "WM_Indoor_Entrance_WD_A02_B1_002",
+        "WM_Indoor_Entrance_WD_A02_B1_003",
+        "WM_Indoor_Entrance_WD_A02_B1_004",
+        "WM_Indoor_Entrance_WD_A02_B1_005",
+        "WM_Indoor_Entrance_WD_A02_B1_006",
+        "WM_Indoor_Entrance_WD_A02_B1_007",
+        "WM_Indoor_Location_WD_A02_001",
+        "WM_Indoor_Location_WD_A02_002",
+        "WM_Indoor_Location_WD_A02_003",
+        "WM_Indoor_Location_WD_A02_004"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 91,
+      "key": "Open_PortalArea_L04_A01",
+      "name_key": "Open_PortalArea_L04_A01_OpenRegionName",
+      "fog_ids": [
+        45
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 92,
+      "key": "Open_PortalArea_L04_A02",
+      "name_key": "Open_PortalArea_L04_A02_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 93,
+      "key": "Open_PortalArea_L04_A03",
+      "name_key": "Open_PortalArea_L04_A03_OpenRegionName",
+      "fog_ids": [
+        43
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 94,
+      "key": "Open_PortalArea_L04_A04",
+      "name_key": "Open_PortalArea_L04_A04_OpenRegionName",
+      "fog_ids": [
+        38
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 95,
+      "key": "Open_PortalArea_L04_A05",
+      "name_key": "Open_PortalArea_L04_A05_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 96,
+      "key": "Open_PortalArea_L04_A06",
+      "name_key": "Open_PortalArea_L04_A06_OpenRegionName",
+      "fog_ids": [
+        39
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 97,
+      "key": "Open_PortalArea_WD_A10",
+      "name_key": "Open_PortalArea_WD_A10_OpenRegionName",
+      "fog_ids": [
+        19
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 98,
+      "key": "Open_PortalArea_WD_A01",
+      "name_key": "Open_PortalArea_WD_A01_OpenRegionName",
+      "fog_ids": [
+        18
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 99,
+      "key": "Open_CodexIns_WD_B01",
+      "name_key": "Open_CodexIns_WD_B01_OpenRegionName",
+      "fog_ids": [
+        17
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 100,
+      "key": "Open_CodexIns_WD_D01",
+      "name_key": "Open_CodexIns_WD_D01_OpenRegionName",
+      "fog_ids": [
+        21
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 101,
+      "key": "Open_CodexIns_WD_C03_B1",
+      "name_key": "Open_CodexIns_WD_C03_B1_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 102,
+      "key": "Open_GuildRaid_GD_C01_B5",
+      "name_key": "Open_GuildRaid_GD_C01_B5_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 103,
+      "key": "Open_GuildRaid_GD_C01_B6",
+      "name_key": "Open_GuildRaid_GD_C01_B6_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 104,
+      "key": "Open_UnUseTerritoryFog_00",
+      "name_key": "Open_UnUseTerritoryFog_00_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 105,
+      "key": "Open_GuildRaid_WD_C01",
+      "name_key": "Open_GuildRaid_WD_C01_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 106,
+      "key": "Open_GuildRaid_WD_C02",
+      "name_key": "Open_GuildRaid_WD_C02_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 107,
+      "key": "Open_GuildRaid_GD_C09_F1",
+      "name_key": "Open_GuildRaid_GD_C09_F1_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 108,
+      "key": "Open_GuildRaid_GD_C01_B3",
+      "name_key": "Open_GuildRaid_GD_C01_B3_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 109,
+      "key": "Open_CodexIns_WD_A05_1",
+      "name_key": "Open_CodexIns_WD_A05_1_OpenRegionName",
+      "fog_ids": [
+        23
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 110,
+      "key": "Open_CodexIns_WD_B03_1",
+      "name_key": "Open_CodexIns_WD_B03_1_OpenRegionName",
+      "fog_ids": [
+        31
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 111,
+      "key": "Open_CodexIns_GD_B03_1",
+      "name_key": "TEXT_MAP_NAME_L02_B03",
+      "fog_ids": [
+        13
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 112,
+      "key": "Open_CodexIns_WI_B01_1",
+      "name_key": "Open_CodexIns_WI_B01_1_OpenRegionName",
+      "fog_ids": [
+        34
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 113,
+      "key": "Open_PartyDungeon_P01",
+      "name_key": "Open_PartyDungeon_P01_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 114,
+      "key": "Open_PartyDungeon_P02",
+      "name_key": "Open_PartyDungeon_P02_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 115,
+      "key": "Open_PartyDungeon_P03",
+      "name_key": "Open_PartyDungeon_P03_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 116,
+      "key": "Open_PartyDungeon_P09",
+      "name_key": "Open_PartyDungeon_P09_OpenRegionName",
+      "fog_ids": [
+        33
+      ],
+      "map_icon_keys": [
+        "WM_Indoor_Location_WD_C04_001",
+        "WM_Indoor_Location_WD_C04_002",
+        "WM_Indoor_Location_WD_C04_003",
+        "WM_Indoor_Location_WD_C04_004",
+        "WM_Indoor_Upstairs_WD_C04_1F_001"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 117,
+      "key": "Open_PartyDungeon_P07",
+      "name_key": "Open_PartyDungeon_P07_OpenRegionName",
+      "fog_ids": [
+        28
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 118,
+      "key": "Open_PartyDungeon_P08",
+      "name_key": "Open_PartyDungeon_P08_OpenRegionName",
+      "fog_ids": [
+        29
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 119,
+      "key": "Open_GuildRaid_GD_A01",
+      "name_key": "Open_GuildRaid_GD_A01_OpenRegionName",
+      "fog_ids": [
+        7
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 120,
+      "key": "Open_GuildRaid_GD_A02",
+      "name_key": "Open_GuildRaid_GD_A02_OpenRegionName",
+      "fog_ids": [
+        15
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 121,
+      "key": "Open_GuildRaid_GD_A03",
+      "name_key": "Open_GuildRaid_GD_A03_OpenRegionName",
+      "fog_ids": [
+        11
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 122,
+      "key": "Open_GuildRaid_GD_A08",
+      "name_key": "Open_GuildRaid_GD_A08_OpenRegionName",
+      "fog_ids": [
+        9,
+        13
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 123,
+      "key": "Open_GuildRaid_WD_A04",
+      "name_key": "Open_GuildRaid_WD_A04_OpenRegionName",
+      "fog_ids": [
+        22
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 124,
+      "key": "Open_GuildRaid_WD_A05",
+      "name_key": "Open_GuildRaid_WD_A05_OpenRegionName",
+      "fog_ids": [
+        23
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 125,
+      "key": "Open_GuildRaid_WD_A07",
+      "name_key": "Open_GuildRaid_WD_A07_OpenRegionName",
+      "fog_ids": [
+        28
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 126,
+      "key": "Open_GuildRaid_WD_A09",
+      "name_key": "Open_GuildRaid_WD_A09_OpenRegionName",
+      "fog_ids": [
+        24
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 127,
+      "key": "Open_GuildRaid_WD_A01",
+      "name_key": "Open_GuildRaid_WD_A01_OpenRegionName",
+      "fog_ids": [
+        18
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 128,
+      "key": "Open_PartyDungeon_P10",
+      "name_key": "Open_PartyDungeon_P10_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 129,
+      "key": "Open_PartyDungeon_P11",
+      "name_key": "Open_PartyDungeon_P11_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 130,
+      "key": "Open_Field_WD_C04_B1",
+      "name_key": "Open_Field_WD_C04_B1_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_Indoor_Location_WD_C04_001",
+        "WM_Indoor_Location_WD_C04_002",
+        "WM_Indoor_Location_WD_C04_003",
+        "WM_Indoor_Location_WD_C04_004",
+        "WM_Indoor_Upstairs_WD_C04_1F_001"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 131,
+      "key": "Open_PartyDungeon_P15",
+      "name_key": "Open_PartyDungeon_P15_OpenRegionName",
+      "fog_ids": [
+        41
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 132,
+      "key": "Open_PartyDungeon_P16",
+      "name_key": "Open_PartyDungeon_P16_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 133,
+      "key": "Open_PartyDungeon_P17",
+      "name_key": "Open_PartyDungeon_P17_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 134,
+      "key": "Open_PartyDungeon_P18",
+      "name_key": "Open_PartyDungeon_P18_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 135,
+      "key": "Open_PartyDungeon_P19",
+      "name_key": "Open_PartyDungeon_P19_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 136,
+      "key": "Open_CodexIns_L04_A01_01",
+      "name_key": "Open_CodexIns_L04_A01_01_OpenRegionName",
+      "fog_ids": [
+        45
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 137,
+      "key": "Open_CodexIns_L04_B01_01",
+      "name_key": "TEXT_RES_CODEX_MAP_NAME_HERBA",
+      "fog_ids": [
+        42
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 138,
+      "key": "Open_CodexIns_L04_A06_01",
+      "name_key": "Open_CodexIns_L04_A06_01_OpenRegionName",
+      "fog_ids": [
+        39
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 139,
+      "key": "Open_CodexIns_L03_ALL_01",
+      "name_key": "Open_CodexIns_L03_ALL_01_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 140,
+      "key": "Open_CodexIns_L03_A06_01",
+      "name_key": "Open_CodexIns_L03_A06_01_OpenRegionName",
+      "fog_ids": [
+        29
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 141,
+      "key": "Open_CodexIns_L02_A05_01",
+      "name_key": "Open_CodexIns_L02_A05_01_OpenRegionName",
+      "fog_ids": [
+        1
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 142,
+      "key": "Open_GuildRaid_L04_A01",
+      "name_key": "Open_GuildRaid_L04_A01_OpenRegionName",
+      "fog_ids": [
+        45
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 143,
+      "key": "Open_GuildRaid_L04_A03",
+      "name_key": "Open_GuildRaid_L04_A03_OpenRegionName",
+      "fog_ids": [
+        43
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 144,
+      "key": "Open_GuildRaid_L04_A04",
+      "name_key": "Open_GuildRaid_L04_A04_OpenRegionName",
+      "fog_ids": [
+        38
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 145,
+      "key": "Open_GuildRaid_L04_A06",
+      "name_key": "Open_GuildRaid_L04_A06_OpenRegionName",
+      "fog_ids": [
+        39
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 149,
+      "key": "Open_Dungeon_L04_C03_4",
+      "name_key": "Open_Dungeon_L04_C03_4_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 150,
+      "key": "Open_PartyDungeon_P20",
+      "name_key": "Open_PartyDungeon_P20_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 152,
+      "key": "Open_CodexIns_L04_A02",
+      "name_key": "Open_CodexIns_L04_A02_OpenRegionName",
+      "fog_ids": [
+        41
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 153,
+      "key": "Open_CodexIns_L04_A03",
+      "name_key": "Open_CodexIns_L04_A03_OpenRegionName",
+      "fog_ids": [
+        43
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 154,
+      "key": "Open_CodexIns_L04_A04",
+      "name_key": "Open_CodexIns_L04_A04_OpenRegionName",
+      "fog_ids": [
+        38
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 155,
+      "key": "Open_CodexIns_L04_A05",
+      "name_key": "Open_CodexIns_L04_A05_OpenRegionName",
+      "fog_ids": [
+        36
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 156,
+      "key": "Open_CodexIns_L04_C02",
+      "name_key": "Open_CodexIns_L04_C02_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 157,
+      "key": "Open_CodexIns_L04_C03",
+      "name_key": "Open_CodexIns_L04_C03_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 158,
+      "key": "Open_ChallengeSingleDungeon_A01",
+      "name_key": "Open_ChallengeSingleDungeon_A01_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 159,
+      "key": "Open_PartyDungeon_P21",
+      "name_key": "TEXT_RES_PARTY_DUNGEON_021_TITLE",
+      "fog_ids": [
+        45
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 160,
+      "key": "Open_Codex_WD_A05",
+      "name_key": "TEXT_RES_CODEX_MAP_NAME_GREYCLAWFOREST",
+      "fog_ids": [
+        23
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 161,
+      "key": "Open_Codex_WD_C02",
+      "name_key": "TEXT_RES_CODEX_MAP_NAME_SANCTUMOFDESIRE",
+      "fog_ids": [],
+      "map_icon_keys": [
+        "WM_Dungeon_Entrance_WD_C02",
+        "WM_Indoor_Location_WD_C02_001",
+        "WM_Indoor_Location_WD_C02_002",
+        "WM_Indoor_Location_WD_C02_003",
+        "WM_Indoor_Location_WD_C02_004",
+        "WM_Indoor_Location_WD_C02_005",
+        "WM_Indoor_Downstairs_WD_C02_B1_001",
+        "WM_Indoor_Upstairs_WD_C02_B2_001",
+        "WM_Indoor_Location_WD_C02_006",
+        "WM_Indoor_Location_WD_C02_008",
+        "WM_Indoor_Location_WD_C02_007"
+      ],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 162,
+      "key": "Open_Codex_GD_B01",
+      "name_key": "TEXT_RES_CODEX_MAP_NAME_CASTLER",
+      "fog_ids": [
+        2
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 163,
+      "key": "Open_Codex_L04_B01",
+      "name_key": "TEXT_RES_CODEX_MAP_NAME_HERBA",
+      "fog_ids": [
+        42
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 164,
+      "key": "Open_MagicPortal_A01",
+      "name_key": "TEXT_MAGICPORTAL_MAP_TITLE",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 165,
+      "key": "Open_PartyDungeon_P23",
+      "name_key": "TEXT_RES_PARTY_DUNGEON_023_TITLE",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 166,
+      "key": "Open_Codex_SE_P21",
+      "name_key": "TEXT_RES_PARTY_DUNGEON_021_TITLE",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 167,
+      "key": "Open_Raid_L11_P01_01",
+      "name_key": "TEXT_CONTENTS_RAID_001_MAINTITLE",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 168,
+      "key": "Open_Codex_L10_Vineyard",
+      "name_key": "Open_Codex_L10_Vineyard_01_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 169,
+      "key": "Open_Codex_L10_ElfTown",
+      "name_key": "L10_Orb_ElfTown_02_UIName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 170,
+      "key": "Open_Codex_L10_AltarOfResurrection",
+      "name_key": "TEXT_CONTENTS_RAID_001_A03",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 171,
+      "key": "Open_Codex_L10_HerbaVillage_Infirmary",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 172,
+      "key": "Open_Codex_L10_CastlerL",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 173,
+      "key": "Open_Codex_L10_CastlerM",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 174,
+      "key": "Open_Codex_L10_CastlerU",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 175,
+      "key": "Open_Codex_L10_VientaL",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 176,
+      "key": "Open_BattleGround_TitanTown",
+      "name_key": "W_Battleground_Region_01_UIName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 177,
+      "key": "Open_Codex_IM2_All",
+      "name_key": "WM_Dungeon_L04_C02_UIName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 178,
+      "key": "Open_BattleGround_ElfRuin",
+      "name_key": "W_Battleground_Region_02_UIName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 179,
+      "key": "Open_Base_L13_B01",
+      "name_key": "WM_Region_L13_B01_UIName",
+      "fog_ids": [
+        201
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 180,
+      "key": "Open_PartyDungeon_P27",
+      "name_key": "Open_PartyDungeon_P27_OpenRegionName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 181,
+      "key": "Open_BattleGround_FrigidFrostFortress",
+      "name_key": "15002_MapName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 182,
+      "key": "Open_Codex_P2_C02_HerbaVillage_MagicianInn",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 183,
+      "key": "Open_Codex_P2_C02_DawnBeach_SealedSanctum",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 184,
+      "key": "Open_Codex_P2_C05_Nix_ShadowDistrict",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 185,
+      "key": "Open_Codex_P2_C05_Nix_ShermirTower",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 186,
+      "key": "Open_PartyDungeon_P26",
+      "name_key": "11126_MapName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 187,
+      "key": "Open_Codex_P2_C00_CrimsonManor_ResistanceCamp",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 188,
+      "key": "Open_Codex_P2_C01_Lasian_WindhillShores_Lighthouse",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 189,
+      "key": "Open_Codex_P2_C01_Lasian_CastlerTown_CastlerApothecary",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 190,
+      "key": "Open_Codex_P2_C01_Laslan_TowerOfPurification",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 191,
+      "key": "Open_Codex_P2_C01_Talland_MythologistHouse",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 192,
+      "key": "Open_Codex_P2_C02_Talland_HerbaVillage_MagicianInn",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 193,
+      "key": "Open_Codex_P2_C04_Nix_LandOfSnowlight",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 194,
+      "key": "Open_Codex_P2_C04_Nix_UnderBorderDistrict",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 195,
+      "key": "Open_Codex_P2_C04_Nix_TumgirRuins",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 196,
+      "key": "Open_Codex_P2_C02_Talland_SwampOfSilence_BerryCave",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 197,
+      "key": "Open_IN_All_Nix",
+      "name_key": "",
+      "fog_ids": [
+        201
+      ],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 198,
+      "key": "Open_Codex_P2_C03_Nix_Etherion",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 199,
+      "key": "Open_Base_L13_B02",
+      "name_key": "WM_Region_L13_B02_UIName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 200,
+      "key": "Open_Field_L13_A01",
+      "name_key": "WM_Region_L13_A01_UIName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 201,
+      "key": "Open_Field_L13_A02",
+      "name_key": "WM_Region_L13_A02_UIName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 202,
+      "key": "Open_Field_L13_A03",
+      "name_key": "WM_Region_L13_A03_UIName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 203,
+      "key": "Open_Field_L13_A04",
+      "name_key": "WM_Region_L13_A04_UIName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 204,
+      "key": "Open_Field_L13_A05",
+      "name_key": "WM_Region_L13_A05_UIName",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 205,
+      "key": "Open_TreHeim_L15",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Elmoreden"
+    },
+    {
+      "uid": 206,
+      "key": "Open_Codex_Nix_SageRoom",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    },
+    {
+      "uid": 207,
+      "key": "Open_Codex_Nix_TombOfTumgir",
+      "name_key": "",
+      "fog_ids": [],
+      "map_icon_keys": [],
+      "world_type": "ETLMapWorldType::Nix"
+    }
+  ]
+}

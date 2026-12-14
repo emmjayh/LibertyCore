@@ -158,6 +158,7 @@ public sealed class WorldSimulationEngine(
         lock (session.SyncRoot)
         {
             StepPendingEscapeWarp(session, outboundWriter, now);
+            WorldPacketRouter.StepKastletonFountainLocked(session, outboundWriter, now);
             StepSessionAbnormals(session, now);
             StepPendingPlayerHits(session, outboundWriter, now);
             StepSessionRespawns(session, outboundWriter, now);

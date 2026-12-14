@@ -51,6 +51,373 @@ internal static class Program
             return 0;
         }
 
+        if (args.Length >= 2 && string.Equals(args[0], "--audit-chat", StringComparison.OrdinalIgnoreCase))
+        {
+            var all = PcapNgWorldStreamReader.ReadPort11000Frames(args[1]);
+            Console.WriteLine($"Total frames in {Path.GetFileName(args[1])}: {all.Count}");
+            var chatCandidates = new Dictionary<uint, List<(int Seq, int Len, string Hex, string Text)>>();
+            foreach (var f in all)
+            {
+                if (f.Direction != PacketDirection.S2C) continue;
+                if (f.Opcode is 0x12347A78u or 0x12346F68u or 0x12346F69u or 0x12346F77u or 0x12347179u or 0x12344A7Bu or 0x12344A7Cu or 0x12344A7Du or 0x12344A7Fu or 0x12344474u or 0x1234446Eu or 0x12347A7Bu or 0x12346E77u or 0x12344C79u or 0x12347F79u or 0x12344271u or 0x1234686Cu) continue;
+                string utf8 = System.Text.Encoding.UTF8.GetString(f.Payload);
+                // Look for messages containing spaces + letters or Hangul (chat messages)
+                bool hasChatText = false;
+                int run = 0, spaces = 0;
+                foreach (char c in utf8)
+                {
+                    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '\uAC00' && c <= '\uD7A3') || c == ' ')
+                    {
+                        run++;
+                        if (c == ' ') spaces++;
+                        if (run >= 10 && spaces >= 2) { hasChatText = true; break; }
+                    }
+                    else { run = 0; spaces = 0; }
+                }
+                if (hasChatText)
+                {
+                    if (!chatCandidates.TryGetValue(f.Opcode, out var list)) chatCandidates[f.Opcode] = list = [];
+                    if (list.Count < 3)
+                    {
+                        string clean = new string(utf8.Select(c => c >= 32 && c != 127 ? c : '.').ToArray());
+                        list.Add((f.SequenceIndex, f.Payload.Length, Convert.ToHexString(f.Payload.AsSpan(0, Math.Min(64, f.Payload.Length))), clean[..Math.Min(clean.Length, 100)]));
+                    }
+                }
+            }
+            Console.WriteLine($"S2C opcodes with chat-like text ({chatCandidates.Count}):");
+            foreach (var kv in chatCandidates.OrderByDescending(k => k.Value.Count))
+            {
+                Console.WriteLine($"  0x{kv.Key:X8}:");
+                foreach (var item in kv.Value)
+                    Console.WriteLine($"    [{item.Seq,5}] ({item.Len,3}B) {item.Hex} | {item.Text}");
+            }
+            return 0;
+        }
+
+        if (args.Length >= 2 && string.Equals(args[0], "--audit-interact", StringComparison.OrdinalIgnoreCase))
+        {
+            var all = PcapNgWorldStreamReader.ReadPort11000Frames(args[1]);
+            var cat = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader().LoadWorldCatalogAsync(CancellationToken.None).GetAwaiter().GetResult();
+            var npcByEid = new Dictionary<ulong, (int WireId, int CatId, string Name, int Seq)>();
+            foreach (var f in all)
+            {
+                if (f.Direction == PacketDirection.S2C && f.Opcode == WorldOpcodes.ZoneNpcSpawnNotifyS2C)
+                {
+                    var sp = ZoneNpcSpawnNotify.Parser.ParseFrom(f.Payload);
+                    int wid = sp.NpcTemplateId > 0 ? sp.NpcTemplateId : sp.ZoneNpcId;
+                    int cid = wid >> 1;
+                    cat.Npcs.TryGetValue(cid, out var t);
+                    npcByEid[sp.EntityId] = (wid, cid, t?.DisplayName ?? t?.NameKey ?? $"#{cid}", f.SequenceIndex);
+                }
+            }
+
+            Console.WriteLine("=== 1. Unique S2C 0x12347179 (PropInteract1S2C) targets ===");
+            var seen7179 = new HashSet<ulong>();
+            foreach (var f in all.Where(x => x.Direction == PacketDirection.S2C && x.Opcode == 0x12347179u))
+            {
+                var cis = new CodedInputStream(f.Payload);
+                ulong eid = 0;
+                uint tag;
+                while ((tag = cis.ReadTag()) != 0)
+                {
+                    if (WireFormat.GetTagFieldNumber(tag) == 2 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.Varint) eid = cis.ReadUInt64();
+                    else cis.SkipLastField();
+                }
+                if (seen7179.Add(eid))
+                {
+                    string who = npcByEid.TryGetValue(eid, out var n) ? $"NPC:{n.Name}(cat={n.CatId})" : "PROP";
+                    Console.WriteLine($"  [{f.SequenceIndex,5}] EID={eid,-10} {who,-40} ({f.Payload.Length}B) {Convert.ToHexString(f.Payload)}");
+                }
+            }
+
+            Console.WriteLine("\n=== 2. Frames containing ASCII 'Waypoint' or 'GD_B01' or 'Castler' (non-0x12346F77) ===");
+            foreach (var f in all.Where(x => x.Direction == PacketDirection.S2C && x.Opcode != 0x12346F77u))
+            {
+                string ascii = System.Text.Encoding.ASCII.GetString(f.Payload);
+                if (ascii.Contains("Waypoint") || ascii.Contains("GD_B01") || ascii.Contains("GD_A06") || ascii.Contains("Castler"))
+                {
+                    string preview = new string(f.Payload.Take(80).Select(b => b >= 32 && b < 127 ? (char)b : '.').ToArray());
+                    Console.WriteLine($"  [{f.SequenceIndex,5}] 0x{f.Opcode:X8} ({f.Payload.Length,4}B) {preview}");
+                }
+            }
+
+            Console.WriteLine("\n=== 3. First 2 Merchant/Storage/Shop NPC spawns + 0x12346F69 ===");
+            int shownM = 0;
+            foreach (var f in all.Where(x => x.Direction == PacketDirection.S2C && x.Opcode == WorldOpcodes.ZoneNpcSpawnNotifyS2C))
+            {
+                var sp = ZoneNpcSpawnNotify.Parser.ParseFrom(f.Payload);
+                int wid = sp.NpcTemplateId > 0 ? sp.NpcTemplateId : sp.ZoneNpcId;
+                int cid = wid >> 1;
+                if (!cat.Npcs.TryGetValue(cid, out var t)) continue;
+                string nm = t.DisplayName ?? t.NameKey ?? "";
+                if (!nm.Contains("Merchant", StringComparison.OrdinalIgnoreCase) && !nm.Contains("Storage", StringComparison.OrdinalIgnoreCase) && !nm.Contains("Manager", StringComparison.OrdinalIgnoreCase)) continue;
+                if (nm.Contains("Remote", StringComparison.OrdinalIgnoreCase)) continue;
+                if (++shownM > 2) break;
+                Console.WriteLine($"  MERCHANT [{f.SequenceIndex}] EID={sp.EntityId} Cat={cid} Name={nm} ({f.Payload.Length}B):");
+                var cis = new CodedInputStream(f.Payload);
+                uint tag;
+                while ((tag = cis.ReadTag()) != 0)
+                {
+                    int fn = WireFormat.GetTagFieldNumber(tag);
+                    var wt = WireFormat.GetTagWireType(tag);
+                    string val = wt switch
+                    {
+                        WireFormat.WireType.Varint => cis.ReadUInt64().ToString(),
+                        WireFormat.WireType.Fixed32 => BitConverter.Int32BitsToSingle((int)cis.ReadFixed32()).ToString("F2"),
+                        WireFormat.WireType.LengthDelimited => Convert.ToHexString(cis.ReadBytes().ToByteArray()),
+                        _ => "skip"
+                    };
+                    if (val == "skip") cis.SkipLastField();
+                    Console.WriteLine($"    #{fn,2} ({wt,-15}): {val}");
+                }
+            }
+
+            Console.WriteLine("\n=== 4. Fountain (60648) & Waypoints (58834/118802/5706) 0x12346F69 frames ===");
+            foreach (var f in all.Where(x => x.Direction == PacketDirection.S2C && x.Opcode == 0x12346F69u))
+            {
+                var cis = new CodedInputStream(f.Payload);
+                if (cis.ReadTag() == 0x08)
+                {
+                    ulong eid = cis.ReadUInt64();
+                    if (eid is 60648UL or 58834UL or 118802UL or 5706UL or 154244UL or 21464UL or 12684UL or 13294UL)
+                    {
+                        Console.WriteLine($"  [{f.SequenceIndex,5}] 0x12346F69 EID={eid,-8} ({f.Payload.Length,2}B) {Convert.ToHexString(f.Payload)}");
+                    }
+                }
+            }
+
+            Console.WriteLine("\n=== 5. Top-level fields of ZonePlayerLoadResponse (0x12347F79) ===");
+            var loadFrame = all.FirstOrDefault(x => x.Direction == PacketDirection.S2C && x.Opcode == 0x12347F79u);
+            if (loadFrame is not null)
+            {
+                var cis = new CodedInputStream(loadFrame.Payload);
+                uint tag;
+                var fieldSummary = new Dictionary<int, (int Count, int TotalBytes, string Sample)>();
+                while ((tag = cis.ReadTag()) != 0)
+                {
+                    int fn = WireFormat.GetTagFieldNumber(tag);
+                    var wt = WireFormat.GetTagWireType(tag);
+                    string sample;
+                    int sz = 0;
+                    if (wt == WireFormat.WireType.Varint) { sample = cis.ReadUInt64().ToString(); sz = 8; }
+                    else if (wt == WireFormat.WireType.LengthDelimited)
+                    {
+                        byte[] b = cis.ReadBytes().ToByteArray();
+                        sz = b.Length;
+                        sample = Convert.ToHexString(b.AsSpan(0, Math.Min(24, b.Length)));
+                        if (fn is 85 or 137 or 176) Console.WriteLine($"  FULL #{fn} ({b.Length}B): {Convert.ToHexString(b)}");
+                    }
+                    else { cis.SkipLastField(); sample = wt.ToString(); sz = 4; }
+                    if (fieldSummary.TryGetValue(fn, out var cur)) fieldSummary[fn] = (cur.Count + 1, cur.TotalBytes + sz, cur.Sample);
+                    else fieldSummary[fn] = (1, sz, sample);
+                }
+                foreach (var kv in fieldSummary.OrderBy(k => k.Key))
+                {
+                    Console.WriteLine($"  #{kv.Key,3}: count={kv.Value.Count,4} bytes={kv.Value.TotalBytes,6} sample={kv.Value.Sample}");
+                }
+            }
+            var c0168 = all.FirstOrDefault(x => x.Direction == PacketDirection.S2C && x.Opcode == 0x12340168u);
+            if (c0168 is not null)
+            {
+                var cis = new CodedInputStream(c0168.Payload);
+                var guids = new List<ulong>();
+                uint tag;
+                while ((tag = cis.ReadTag()) != 0)
+                {
+                    if (WireFormat.GetTagFieldNumber(tag) == 1 && WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
+                    {
+                        byte[] entry = cis.ReadBytes().ToByteArray();
+                        var ecis = new CodedInputStream(entry);
+                        uint etag;
+                        while ((etag = ecis.ReadTag()) != 0)
+                        {
+                            if (WireFormat.GetTagFieldNumber(etag) == 1 && WireFormat.GetTagWireType(etag) == WireFormat.WireType.Varint)
+                                guids.Add(ecis.ReadUInt64());
+                            else ecis.SkipLastField();
+                        }
+                    }
+                    else cis.SkipLastField();
+                }
+                Console.WriteLine($"0x12340168 GUID count: {guids.Count}");
+                Console.WriteLine("GUIDS: " + string.Join(", ", guids.Select(g => $"0x{g:X16}UL")));
+            }
+            return 0;
+        }
+
+        if (args.Length >= 2 && string.Equals(args[0], "--audit-npc-movement", StringComparison.OrdinalIgnoreCase))
+        {
+            var all = PcapNgWorldStreamReader.ReadPort11000Frames(args[1]);
+            var cat = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader().LoadWorldCatalogAsync(CancellationToken.None).GetAwaiter().GetResult();
+            var friendlyEids = new Dictionary<ulong, (int WireId, int CatId, string Name)>();
+            var hostileEids = new HashSet<ulong>();
+            var f69Eids = new Dictionary<ulong, string>();
+            var moveLog = new Dictionary<ulong, List<(int Seq, double T, uint Op, float X, float Y, float Z, uint Heading, int Vx, int Vy, int Vz, uint Speed, uint Mode, uint U6)>>();
+
+            foreach (var f in all)
+            {
+                if (f.Direction != PacketDirection.S2C) continue;
+                if (f.Opcode == WorldOpcodes.ZoneNpcSpawnNotifyS2C)
+                {
+                    var sp = ZoneNpcSpawnNotify.Parser.ParseFrom(f.Payload);
+                    int wid = sp.NpcTemplateId > 0 ? sp.NpcTemplateId : sp.ZoneNpcId;
+                    int cid = wid >> 1;
+                    bool isH = cat.Npcs.TryGetValue(cid, out var t) && t.IsHostile && t.MaxHp < 1_000_000;
+                    if (isH) hostileEids.Add(sp.EntityId);
+                    else friendlyEids[sp.EntityId] = (wid, cid, t?.DisplayName ?? t?.NameKey ?? $"#{cid}");
+                }
+                else if (f.Opcode == 0x12346F69u)
+                {
+                    var cis = new CodedInputStream(f.Payload);
+                    if (cis.ReadTag() == 0x08)
+                    {
+                        ulong eid = cis.ReadUInt64();
+                        f69Eids[eid] = Convert.ToHexString(f.Payload);
+                    }
+                }
+                else if (f.Opcode == WorldOpcodes.ZoneMoveSyncS2C)
+                {
+                    var m = ZoneMoveSyncBroadcast.Parser.ParseFrom(f.Payload);
+                    if (m.State?.Position is not null && friendlyEids.ContainsKey(m.EntityId))
+                    {
+                        if (!moveLog.TryGetValue(m.EntityId, out var list)) moveLog[m.EntityId] = list = [];
+                        list.Add((f.SequenceIndex, f.TimestampMs, f.Opcode, m.State.Position.X, m.State.Position.Y, m.State.Position.Z, m.State.Heading, m.State.Velocity?.X ?? 0, m.State.Velocity?.Y ?? 0, m.State.Velocity?.Z ?? 0, m.Speed, m.MoveMode, unchecked((uint)m.UnknownField6)));
+                    }
+                }
+                else if (f.Opcode == WorldOpcodes.ZoneNpcMoveToNotifyS2C)
+                {
+                    var m = ZoneNpcMoveToNotify.Parser.ParseFrom(f.Payload);
+                    if (m.Transform?.Position is not null && friendlyEids.ContainsKey(m.EntityId))
+                    {
+                        if (!moveLog.TryGetValue(m.EntityId, out var list)) moveLog[m.EntityId] = list = [];
+                        list.Add((f.SequenceIndex, f.TimestampMs, f.Opcode, m.Transform.Position.X, m.Transform.Position.Y, m.Transform.Position.Z, m.Transform.Heading, 0, 0, 0, 0, 0, 0));
+                    }
+                }
+                else if (f.Opcode == WorldOpcodes.ZoneEntityStopS2C)
+                {
+                    var m = ZoneEntityStopBroadcast.Parser.ParseFrom(f.Payload);
+                    if (m.Transform?.Position is not null && friendlyEids.ContainsKey(m.EntityId))
+                    {
+                        if (!moveLog.TryGetValue(m.EntityId, out var list)) moveLog[m.EntityId] = list = [];
+                        list.Add((f.SequenceIndex, f.TimestampMs, f.Opcode, m.Transform.Position.X, m.Transform.Position.Y, m.Transform.Position.Z, m.Transform.Heading, 0, 0, 0, 0, m.Sequence, 0));
+                    }
+                }
+            }
+
+            Console.WriteLine($"Friendly NPCs: {friendlyEids.Count}, Hostile NPCs: {hostileEids.Count}");
+            int f69Friendly = f69Eids.Keys.Count(k => friendlyEids.ContainsKey(k));
+            int f69Hostile = f69Eids.Keys.Count(k => hostileEids.Contains(k));
+            int f69Other = f69Eids.Count - f69Friendly - f69Hostile;
+            Console.WriteLine($"0x12346F69 unique entities: total={f69Eids.Count}, friendly={f69Friendly}, hostile={f69Hostile}, other={f69Other}");
+
+            foreach (var kv in moveLog.Where(x => x.Value.Count >= 5).Take(4))
+            {
+                var info = friendlyEids[kv.Key];
+                Console.WriteLine($"\n=== Moving Friendly EID={kv.Key} ({info.Name}, Cat={info.CatId}) events={kv.Value.Count} ===");
+                (float px, float py) prev = (0, 0);
+                foreach (var e in kv.Value.Take(10))
+                {
+                    string dirStr = "";
+                    if (prev.px != 0)
+                    {
+                        float dx = e.X - prev.px, dy = e.Y - prev.py;
+                        if (dx * dx + dy * dy > 1.0f)
+                        {
+                            double deg = Math.Atan2(dy, dx) * 180.0 / Math.PI;
+                            uint computed = unchecked((uint)((((int)Math.Round(Math.Atan2(dy, dx) * 65536.0 / Math.PI) % 131072) + 131072) % 131072));
+                            int zigzagHeading = (int)((e.Heading >> 1) ^ (uint)(-(int)(e.Heading & 1)));
+                            double hDegUnsigned = (e.Heading * 180.0) / 65536.0;
+                            double hDegZigzag = (zigzagHeading * 180.0) / 32768.0;
+                            dirStr = $" | dx={dx:F1},dy={dy:F1} atan2={deg:F1}deg compH={computed} wireH={e.Heading}(u={hDegUnsigned:F1}deg, zz={zigzagHeading}={hDegZigzag:F1}deg)";
+                        }
+                    }
+                    Console.WriteLine($"  [{e.Seq,5}] t={e.T,9:F0} 0x{e.Op:X8} pos=({e.X:F1},{e.Y:F1},{e.Z:F1}) H={e.Heading} V=({e.Vx},{e.Vy},{e.Vz}) spd={e.Speed} mode={e.Mode} u6={e.U6}{dirStr}");
+                    prev = (e.X, e.Y);
+                }
+            }
+            return 0;
+        }
+
+        if (args.Length >= 2 && string.Equals(args[0], "--diff-npc-spawn", StringComparison.OrdinalIgnoreCase))
+        {
+            var all = PcapNgWorldStreamReader.ReadPort11000Frames(args[1]);
+            var cat = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader().LoadWorldCatalogAsync(CancellationToken.None).GetAwaiter().GetResult();
+            int shownF = 0, shownH = 0;
+            for (int i = 0; i < all.Count && (shownF < 3 || shownH < 3); i++)
+            {
+                var f = all[i];
+                if (f.Direction != PacketDirection.S2C || f.Opcode != WorldOpcodes.ZoneNpcSpawnNotifyS2C) continue;
+                var sp = ZoneNpcSpawnNotify.Parser.ParseFrom(f.Payload);
+                int cid = (sp.NpcTemplateId > 0 ? sp.NpcTemplateId : sp.ZoneNpcId) >> 1;
+                bool isH = cat.Npcs.TryGetValue(cid, out var tmpl) && tmpl.IsHostile;
+                if (isH && shownH >= 3) continue;
+                if (!isH && shownF >= 3) continue;
+                if (isH) shownH++; else shownF++;
+                Console.WriteLine($"=== {(isH ? "HOSTILE" : "FRIENDLY")} [{f.SequenceIndex}] EID={sp.EntityId} WireTpl={sp.NpcTemplateId} CatId={cid} Name={tmpl?.DisplayName} ({f.Payload.Length}B) ===");
+                var cis = new CodedInputStream(f.Payload);
+                uint tag;
+                while ((tag = cis.ReadTag()) != 0)
+                {
+                    int fn = WireFormat.GetTagFieldNumber(tag);
+                    var wt = WireFormat.GetTagWireType(tag);
+                    string val = wt switch
+                    {
+                        WireFormat.WireType.Varint => cis.ReadUInt64().ToString(),
+                        WireFormat.WireType.Fixed32 => BitConverter.Int32BitsToSingle((int)cis.ReadFixed32()).ToString("F2"),
+                        WireFormat.WireType.LengthDelimited => Convert.ToHexString(cis.ReadBytes().ToByteArray()),
+                        _ => "skip"
+                    };
+                    if (val == "skip") cis.SkipLastField();
+                    Console.WriteLine($"  #{fn,2} ({wt,-15}): {val}");
+                }
+                // Check next 5 frames for 0x12346F69 or 0x12347A78 on same entity
+                for (int j = i + 1; j < Math.Min(all.Count, i + 10); j++)
+                {
+                    if (all[j].Opcode is 0x12346F69u or 0x12347A78u or 0x12347A53u)
+                    {
+                        var cis2 = new CodedInputStream(all[j].Payload);
+                        if (cis2.ReadTag() == 0x08 && cis2.ReadUInt64() == sp.EntityId)
+                        {
+                            Console.WriteLine($"  FOLLOW [{all[j].SequenceIndex}] 0x{all[j].Opcode:X8} ({all[j].Payload.Length}B): {Convert.ToHexString(all[j].Payload)}");
+                        }
+                    }
+                }
+            }
+            return 0;
+        }
+
+        if (args.Length >= 3 && string.Equals(args[0], "--dump-op", StringComparison.OrdinalIgnoreCase))
+        {
+            uint targetOp = Convert.ToUInt32(args[1].Replace("0x", "", StringComparison.OrdinalIgnoreCase), 16);
+            string targetPcap = args[2];
+            IReadOnlyList<CapturedWorldFrame> all = PcapNgWorldStreamReader.ReadPort11000Frames(targetPcap);
+            for (int i = 0; i < all.Count; i++)
+            {
+                if (all[i].Opcode != targetOp) continue;
+                Console.WriteLine($"=== Match [{all[i].SequenceIndex}] {all[i].Direction} 0x{all[i].Opcode:X8} ({all[i].Payload.Length}B) ===");
+                for (int j = Math.Max(0, i - 2); j <= Math.Min(all.Count - 1, i + 10); j++)
+                {
+                    var f = all[j];
+                    if (f.Opcode is 0x12347A78u or 0x12347A53u or 0x12344C78u or 0x12344C79u) continue;
+                    string hex = f.Payload.Length <= 64 ? Convert.ToHexString(f.Payload) : Convert.ToHexString(f.Payload.AsSpan(0, 64)) + "...";
+                    string ascii = new string(f.Payload.Select(b => b >= 32 && b < 127 ? (char)b : '.').ToArray());
+                    Console.WriteLine($"  [{f.SequenceIndex,5}] t={f.TimestampMs,12:F1} {f.Direction,-3} 0x{f.Opcode:X8} ({f.Payload.Length,3}B) {hex} | {ascii[..Math.Min(ascii.Length, 48)]}");
+                }
+            }
+            return 0;
+        }
+
+        if (args.Length >= 3 && string.Equals(args[0], "--extract-npcs", StringComparison.OrdinalIgnoreCase))
+        {
+            ExtractNpcsFromPcap(args[1], args[2]);
+            return 0;
+        }
+
+        if (args.Length >= 2 && string.Equals(args[0], "--dump-interactions", StringComparison.OrdinalIgnoreCase))
+        {
+            DumpInteractionsFromPcap(args[1]);
+            return 0;
+        }
+
         if (args.Contains("--diff-skillset", StringComparer.OrdinalIgnoreCase))
         {
             await DiffRetailSkillSetAsync(pcapPath);
@@ -712,10 +1079,10 @@ internal static class Program
                 simNow = simNow.AddMilliseconds(300);
                 aiEngine.StepTutorialNpcAi(session, floorGrid, outbound.Writer, simNow);
                 IReadOnlyList<RawPacketFrame> emitted = DrainUnpacked(outbound);
-                totalMovePackets += emitted.Count(f => f.Opcode == WorldOpcodes.ZoneNpcMoveToNotifyS2C);
+                totalMovePackets += emitted.Count(f => f.Opcode == WorldOpcodes.ZoneMoveSyncS2C);
             }
 
-            Assert(totalMovePackets > 0, "Idle patrol NPC must emit [S2C] 0x12347A53 ZoneNpcMoveToNotifyS2C packets");
+            Assert(totalMovePackets > 0, "Idle patrol NPC must emit [S2C] 0x12347A78 ZoneMoveSyncS2C packets");
             Assert(MathF.Abs(patrolNpc.X - startX) > 10f || MathF.Abs(patrolNpc.Y - startY) > 10f,
                 "Patrol NPC position must advance smoothly along extracted retail waypoints");
         });
@@ -1434,7 +1801,7 @@ internal static class Program
             RawPacketFrame mapEnterFrame = transFrames.FirstOrDefault(f => f.Opcode == WorldOpcodes.ZoneMapEnterNotifyS2C);
             Assert(mapEnterFrame.Opcode == WorldOpcodes.ZoneMapEnterNotifyS2C, "TriggerMapTransitionAsync must emit ZoneMapEnterNotifyS2C");
             var mapEnter = ZoneMapEnterNotify.Parser.ParseFrom(mapEnterFrame.Payload.Span);
-            Assert(mapEnter.ZoneId == WorldPacketRouter.OpenWorldZoneId, $"Expected ZoneId 20212, got {mapEnter.ZoneId}");
+            Assert(mapEnter.ZoneId == WorldPacketRouter.SolisiumWireMapId, $"Expected Solisium wire MapId 20000, got {mapEnter.ZoneId}");
             Assert(MathF.Abs(mapEnter.Position.X - kX) < 0.1f && MathF.Abs(mapEnter.Position.Y - kY) < 0.1f && MathF.Abs(mapEnter.Position.Z - kZ) < 0.1f,
                 "ZoneMapEnterNotifyS2C must carry direct Kastleton override coordinates");
             Assert(charRepo.SavedPositions.Any(p => p.ZoneId == 20212 && MathF.Abs(p.X - kX) < 0.1f && MathF.Abs(p.Y - kY) < 0.1f),
@@ -2659,7 +3026,8 @@ internal static class Program
             // 1. Proximity streaming at Kastleton spawns both Kastleton Town (4) and nearby Kastleton Harbor (3) non-hostile NPCs
             List<RawPacketFrame> kastletonBatch = [];
             int kSpawned = WorldPacketRouter.TryStreamNearbyOpenWorldHubsLocked(session, embeddedRepo, kastletonBatch);
-            Assert(kSpawned == 7, $"Kastleton + nearby Harbor proximity stream must spawn 7 friendly NPCs, got {kSpawned}");
+            Assert(kSpawned >= 7 && session.SpawnedNpcs.Values.Any(n => n.IsWireEncodedNpcId),
+                $"Kastleton + nearby Harbor proximity stream must spawn retail Kastleton NPCs + hub NPCs (>= 7), got {kSpawned}");
             NpcRuntimeState merchant = session.SpawnedNpcs.Values.First(n => n.NpcTemplateId == 2010063);
             Assert(!merchant.IsHostile && session.SpawnedNpcs.Values.Any(n => n.NpcTemplateId == 2020704),
                 "Kastleton Merchant (2010063) and Harbor DockKeeper (2020704) must both be spawned non-hostile");
@@ -2703,8 +3071,8 @@ internal static class Program
             session.Z = WorldPacketRouter.GoldenRyeFarmHubCenter.Z;
             List<RawPacketFrame> ryeBatch = [];
             int ryeSpawned = WorldPacketRouter.TryStreamNearbyOpenWorldHubsLocked(session, embeddedRepo, ryeBatch);
-            Assert(ryeSpawned == 3 && session.SpawnedNpcs.Values.Any(n => n.NpcTemplateId == 1000019 && n.IsHostile),
-                $"Golden Rye Pastures stream must spawn 3 hostile mobs, got {ryeSpawned}");
+            Assert(ryeSpawned >= 3 && session.SpawnedNpcs.Values.Any(n => n.NpcTemplateId == 1000019 && n.IsHostile),
+                $"Golden Rye Pastures stream must spawn >= 3 hostile mobs, got {ryeSpawned}");
 
             // Simulate killing 1000019 (moved to RespawningNpcs) -> proximity streamer must NOT prematurely respawn it
             NpcRuntimeState deadBoar = session.SpawnedNpcs.Values.First(n => n.NpcTemplateId == 1000019);
@@ -2720,8 +3088,8 @@ internal static class Program
             session.Z = WorldPacketRouter.WindhillShoresHubCenter.Z;
             List<RawPacketFrame> shoreBatch = [];
             int shoreSpawned = WorldPacketRouter.TryStreamNearbyOpenWorldHubsLocked(session, embeddedRepo, shoreBatch);
-            Assert(shoreSpawned == 3 && session.SpawnedNpcs.Values.Any(n => n.NpcTemplateId == 1000008 && n.IsHostile),
-                $"Windhill Shores stream must spawn 3 hostile coastal mobs, got {shoreSpawned}");
+            Assert(shoreSpawned >= 3 && session.SpawnedNpcs.Values.Any(n => n.NpcTemplateId == 1000008 && n.IsHostile),
+                $"Windhill Shores stream must spawn >= 3 hostile coastal mobs, got {shoreSpawned}");
         });
 
         await RunTestAsync("40. Open World (20212) Kastleton Encrypted SplineMove Does Not Drift Anchor Toward Distant Whispering Island", async () =>
@@ -3137,8 +3505,8 @@ internal static class Program
             DateTimeOffset now = DateTimeOffset.UtcNow;
             InvokeStepTutorialNpcAi(sim, wolfSession, outbound.Writer, now);
             IReadOnlyList<RawPacketFrame> patrolFrames = DrainUnpacked(outbound);
-            Assert(patrolFrames.Any(f => f.Opcode == WorldOpcodes.ZoneNpcMoveToNotifyS2C),
-                "Un-aggroed Blackhowl wildlife must patrol via ZoneNpcMoveToNotifyS2C (0x12347A53)");
+            Assert(patrolFrames.Any(f => f.Opcode == WorldOpcodes.ZoneMoveSyncS2C),
+                "Un-aggroed Blackhowl wildlife must patrol via ZoneMoveSyncS2C (0x12347A78)");
 
             // 2. Damaged wolf in NpcAiState.Evade returning within 90cm of Home resets CurrentHp == MaxHp and AiState == Idle
             wolf.CurrentHp = 500;
@@ -3676,6 +4044,549 @@ internal static class Program
                 "Explicit IsWireEncodedNpcId=true NPC must not be double-encoded");
         });
 
+        await RunTestAsync("53. Kastleton Fountain (Prop=60648) Spawn & Both Retail Interactive Actions (kastleton.pcapng)", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+
+            var session = new WorldSessionState(Guid.NewGuid(), 11000)
+            {
+                EntityId = 20000099UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                KeyExchangeCompleted = true,
+                CutsceneCompleted = true,
+                PostSpawnUnlocked = true,
+                HasPlaintextPosition = true,
+                X = WorldPacketRouter.KastletonFountainPos.X + 200.0f,
+                Y = WorldPacketRouter.KastletonFountainPos.Y,
+                Z = WorldPacketRouter.KastletonFountainPos.Z
+            };
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+
+            // 1. Proximity streaming spawns Fountain prop 60648 via 0x12346F77 (155B)
+            List<RawPacketFrame> streamBatch = [];
+            WorldPacketRouter.TryStreamNearbyOpenWorldHubsLocked(session, embeddedRepo, streamBatch);
+            Assert(session.KastletonFountainSpawned &&
+                   streamBatch.Any(f => f.Opcode == WorldOpcodes.ZonePropSpawnNotifyS2C && f.Payload.Length == 155),
+                "Kastleton proximity streaming must emit the verified 155B 0x12346F77 Fountain spawn");
+
+            // 2. C2S 0x12347178 & 0x1234717A advertise both interactive actions (1000028 + 1000027)
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZonePropInteract1C2S, new byte[4]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> p1 = DrainUnpacked(outbound);
+            Assert(p1.Any(f => f.Opcode == WorldOpcodes.ZonePropInteract1S2C && f.Payload.Length == 32),
+                "0x12347178 near Fountain must return 32B 0x12347179 advertising both actions");
+
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZonePropInteract2C2S, new byte[4]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> p2 = DrainUnpacked(outbound);
+            Assert(p2.Any(f => f.Opcode == WorldOpcodes.ZonePropInteract2S2C && f.Payload.Length >= 32),
+                "0x1234717A near Fountain must return 0x1234717B with both actions");
+
+            // 3. Action 1 (1000027 -> SkillHash 1935621388u, TimerA=10000, 5.0s channel -> kOn -> 3.0s -> kOff)
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZonePropInteract3C2S, new byte[] { 1 }), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> a1Start = DrainUnpacked(outbound);
+            ZoneEntityCombatStateNotify a1Cast = ZoneEntityCombatStateNotify.Parser.ParseFrom(
+                a1Start.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C).Payload.Span);
+            Assert(a1Cast.StateHash == WorldPacketRouter.FountainAction1SkillHash && a1Cast.TimerA == 10000 &&
+                   a1Start.Any(f => f.Opcode == WorldOpcodes.ZonePropChannelStartS2C),
+                "Fountain Action 1 must start SkillHash=1935621388u (TimerA=10000) + 0x12344462 channel");
+
+            DateTimeOffset tComplete1 = session.KastletonFountainChannelCompleteAtUtc!.Value.AddMilliseconds(50);
+            WorldPacketRouter.StepKastletonFountainLocked(session, outbound.Writer, tComplete1);
+            IReadOnlyList<RawPacketFrame> a1Done = DrainUnpacked(outbound);
+            Assert(session.KastletonFountainActive &&
+                   a1Done.Any(f => f.Opcode == WorldOpcodes.ZonePropChannelCompleteS2C) &&
+                   a1Done.Any(f => f.Opcode == WorldOpcodes.ZonePropStateNotifyS2C &&
+                       ZonePropStateNotify.Parser.ParseFrom(f.Payload.Span).StateName == "FOS_Toggle_Fountain_001_kOn"),
+                "Completing Fountain Action 1 must emit 0x12344463 + FOS_Toggle_Fountain_001_kOn");
+
+            DateTimeOffset tReset1 = session.KastletonFountainResetOffAtUtc!.Value.AddMilliseconds(50);
+            WorldPacketRouter.StepKastletonFountainLocked(session, outbound.Writer, tReset1);
+            IReadOnlyList<RawPacketFrame> a1Off = DrainUnpacked(outbound);
+            Assert(!session.KastletonFountainActive &&
+                   a1Off.Any(f => f.Opcode == WorldOpcodes.ZonePropStateNotifyS2C &&
+                       ZonePropStateNotify.Parser.ParseFrom(f.Payload.Span).StateName == "FOS_Toggle_Fountain_001_kOff"),
+                "Fountain must reset to FOS_Toggle_Fountain_001_kOff after 3.0s");
+
+            // 4. Action 2 (1000028 -> SkillHash 1935293958u, TimerA=6000, 3.0s channel -> kOn -> 3.0s -> kOff)
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZonePropInteract3C2S, new byte[] { 2 }), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> a2Start = DrainUnpacked(outbound);
+            ZoneEntityCombatStateNotify a2Cast = ZoneEntityCombatStateNotify.Parser.ParseFrom(
+                a2Start.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C).Payload.Span);
+            Assert(a2Cast.StateHash == WorldPacketRouter.FountainAction2SkillHash && a2Cast.TimerA == 6000 &&
+                   a2Start.Any(f => f.Opcode == WorldOpcodes.ZonePropChannelStartS2C),
+                "Fountain Action 2 must start SkillHash=1935293958u (TimerA=6000) + 0x12344462 channel");
+
+            DateTimeOffset tComplete2 = session.KastletonFountainChannelCompleteAtUtc!.Value.AddMilliseconds(50);
+            WorldPacketRouter.StepKastletonFountainLocked(session, outbound.Writer, tComplete2);
+            IReadOnlyList<RawPacketFrame> a2Done = DrainUnpacked(outbound);
+            Assert(session.KastletonFountainActive &&
+                   a2Done.Any(f => f.Opcode == WorldOpcodes.ZonePropChannelCompleteS2C) &&
+                   a2Done.Any(f => f.Opcode == WorldOpcodes.ZonePropStateNotifyS2C &&
+                       ZonePropStateNotify.Parser.ParseFrom(f.Payload.Span).StateName == "FOS_Toggle_Fountain_001_kOn"),
+                "Completing Fountain Action 2 must emit 0x12344463 + FOS_Toggle_Fountain_001_kOn");
+        });
+
+        await RunTestAsync("54. Kastleton Blue Teleporters (Waypoints GD_B01/GD_A06, TSP_Portal & Blue Grapple Pitons)", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+
+            // 1. Enter Kastleton Town near Waypoint Stone GD_B01 (-463530, 570140, -50030)
+            var session = new WorldSessionState(Guid.NewGuid(), 11000)
+            {
+                EntityId = 20000100UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                KeyExchangeCompleted = true,
+                CutsceneCompleted = true,
+                ActiveCutsceneName = string.Empty,
+                PostSpawnUnlocked = true,
+                HasPlaintextPosition = true,
+                X = -463530.0f,
+                Y = 570140.0f,
+                Z = -50030.0f
+            };
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+
+            List<RawPacketFrame> spawnBatch = [];
+            WorldPacketRouter.TryStreamNearbyOpenWorldHubsLocked(session, embeddedRepo, spawnBatch);
+            Assert(session.SpawnedKastletonProps.Contains(WorldPacketRouter.KastletonWaypointTownEntityId),
+                "Kastleton Town Blue Waypoint Stone (Prop=58834, GD_B01) must stream in Zone 20212");
+            Assert(session.SpawnedNpcs.Count >= 100,
+                $"Expected >= 100 Kastleton NPCs/mobs streamed near Kastleton Town, got {session.SpawnedNpcs.Count}");
+            Assert(spawnBatch.Any(f => f.Opcode == WorldOpcodes.ZonePropSpawnNotifyS2C),
+                "Must emit 0x12346F77 prop spawn frames for Kastleton blue teleporters & hooks");
+
+            // 2. Interact with Kastleton Town Waypoint (0x12347178 -> 7A -> 7C) -> teleports to Blackhowl Plains Waypoint GD_A06
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZonePropInteract1C2S, new byte[4]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> wp1 = DrainUnpacked(outbound);
+            Assert(wp1.Any(f => f.Opcode == WorldOpcodes.ZonePropInteract1S2C &&
+                                System.Text.Encoding.ASCII.GetString(f.Payload.Span).Contains("Open_Base_GD_B01")),
+                "Waypoint GD_B01 0x12347178 must return retail 0x12347179 prompt with Open_Base_GD_B01");
+
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZonePropInteract2C2S, new byte[4]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> wp2 = DrainUnpacked(outbound);
+            Assert(wp2.Any(f => f.Opcode == WorldOpcodes.ZonePropInteract2S2C &&
+                                System.Text.Encoding.ASCII.GetString(f.Payload.Span).Contains("Open_Base_GD_B01")),
+                "Waypoint GD_B01 0x1234717A must return 0x1234717B with Open_Base_GD_B01");
+
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZonePropInteract3C2S, new byte[8]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> wp3 = DrainUnpacked(outbound);
+            Assert(session.UnlockedKastletonWaypoints.Contains(WorldPacketRouter.KastletonWaypointTownEntityId),
+                "Completing Waypoint interaction must record GD_B01 in UnlockedKastletonWaypoints");
+            Assert(wp3.Any(f => f.Opcode == WorldOpcodes.ZonePropInteract3S2C) &&
+                   wp3.Any(f => f.Opcode == WorldOpcodes.ZoneEntityWarpNotifyS2C) &&
+                   wp3.Any(f => f.Opcode == WorldOpcodes.ZoneEscapeWarpNotifyS2C) &&
+                   wp3.Any(f => f.Opcode == WorldOpcodes.ZoneEscapeTeleportTriggerS2C),
+                "Waypoint teleport must emit 0x1234717D + 0x12347A31 + 0x12347A6C + 0x12344432");
+            Assert(MathF.Abs(session.X - (-431991.1f)) < 1.0f && MathF.Abs(session.Y - 565476.9f) < 1.0f,
+                $"Waypoint GD_B01 must teleport player to GD_A06 (-431991.1, 565476.9), got ({session.X:F1}, {session.Y:F1})");
+            Assert(session.SpawnedKastletonProps.Contains(WorldPacketRouter.KastletonWaypointEastEntityId) &&
+                   session.SpawnedKastletonProps.Contains(WorldPacketRouter.KastletonBluePortalEntityId),
+                "Arriving at GD_A06 must immediately stream Waypoint GD_A06 (118802) and Blue Portal TSP_Portal (5706)");
+
+            // 3. Interact with Blue Portal (Prop=5706, FOS_ShiftGear_TSP_Portal_kStateA) -> teleports back to Kastleton Town
+            session.CurrentTargetEntityId = WorldPacketRouter.KastletonBluePortalEntityId;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZonePropInteract3C2S, new byte[8]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> portalFrames = DrainUnpacked(outbound);
+            Assert(portalFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityWarpNotifyS2C) &&
+                   MathF.Abs(session.X - (-463530.0f)) < 1.0f && MathF.Abs(session.Y - 570140.0f) < 1.0f,
+                $"Blue Portal 5706 must teleport player back to Kastleton Town (-463530, 570140), got ({session.X:F1}, {session.Y:F1})");
+
+            // 4. Press F (0x12347173 ZoneHookInteractC2S) on Blue Grapple Piton (Prop=73312, FOS_Hook_higher) -> zips to perch
+            session.X = -459231.7f;
+            session.Y = 562697.8f;
+            session.Z = -48850.0f;
+            session.CurrentTargetEntityId = 73312UL;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneHookInteractC2S, new byte[4]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> hookFrames = DrainUnpacked(outbound);
+            Assert(hookFrames.Any(f => f.Opcode == WorldOpcodes.ZonePropInteract3S2C) &&
+                   hookFrames.Any(f => f.Opcode == WorldOpcodes.ZonePropChannelStartS2C) &&
+                   hookFrames.Any(f => f.Opcode == WorldOpcodes.ZoneSkillExecSyncNotifyS2C),
+                "Blue Grapple Piton 0x12347173 must emit 0x1234717D + 0x12344462 + 0x1234446E");
+            ZoneEntityCombatStateNotify hookCast = ZoneEntityCombatStateNotify.Parser.ParseFrom(
+                hookFrames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C).Payload.Span);
+            Assert(hookCast.StateHash == WorldPacketRouter.HookHigherSkillHash &&
+                   MathF.Abs(session.Z - (-48350.6f + 120.0f)) < 1.0f,
+                $"FOS_Hook_higher must cast SkillHash={WorldPacketRouter.HookHigherSkillHash} and zip player to Z={-48350.6f + 120.0f:F1} (got {session.Z:F1})");
+        });
+
+        await RunTestAsync("55. Talandre (Herba Village) NPCs, Waypoint L04_B01 & 3 Pairs of Blue Teleporters (talandre.pcapng)", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+
+            // 1. Spawn in Herba Village near Waypoint L04_B01 (-267882.7, 365414.2, -26865.0)
+            var session = new WorldSessionState(Guid.NewGuid(), 11000)
+            {
+                EntityId = 20000101UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                KeyExchangeCompleted = true,
+                CutsceneCompleted = true,
+                PostSpawnUnlocked = true,
+                HasPlaintextPosition = true,
+                X = -267882.7f,
+                Y = 365414.2f,
+                Z = -26865.0f
+            };
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+
+            List<RawPacketFrame> spawnBatch = [];
+            WorldPacketRouter.TryStreamNearbyOpenWorldHubsLocked(session, embeddedRepo, spawnBatch);
+            Assert(session.SpawnedNpcs.Count >= 200,
+                $"Expected >= 200 Talandre/Herba NPCs & monsters streamed from world_npcs.json, got {session.SpawnedNpcs.Count}");
+            Assert(session.SpawnedKastletonProps.Contains(WorldPacketRouter.TalandreWaypointHerbaEntityId) &&
+                   session.SpawnedKastletonProps.Contains(WorldPacketRouter.HerbaTeleporter001UpperEntityId) &&
+                   session.SpawnedKastletonProps.Contains(WorldPacketRouter.HerbaTeleporter001LowerEntityId) &&
+                   session.SpawnedKastletonProps.Contains(WorldPacketRouter.HerbaTeleporter002UpperEntityId) &&
+                   session.SpawnedKastletonProps.Contains(WorldPacketRouter.HerbaTeleporter002LowerEntityId) &&
+                   session.SpawnedKastletonProps.Contains(WorldPacketRouter.HerbaTeleporter003NorthEntityId) &&
+                   session.SpawnedKastletonProps.Contains(WorldPacketRouter.HerbaTeleporter003WestEntityId),
+                "Herba Village streaming must spawn Waypoint L04_B01 (101244) and all 6 Herba Blue Teleporters (001/002/003_WP)");
+
+            // 2. Use Herba Blue Teleporter Pair 2 Upper (100640) -> verifies exact retail 18B 0x12347179 & teleports to 100824
+            session.CurrentTargetEntityId = WorldPacketRouter.HerbaTeleporter002UpperEntityId;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZonePropInteract1C2S, new byte[4]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> tp1 = DrainUnpacked(outbound);
+            string tp1Hex = Convert.ToHexString(tp1.First(f => f.Opcode == WorldOpcodes.ZonePropInteract1S2C).Payload.Span);
+            Assert(tp1Hex == "10A092062A0C08E19F4910DEF59982071A00",
+                $"Herba Blue Teleporter 100640 0x12347179 must match retail [5844] hex, got {tp1Hex}");
+
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZonePropInteract2C2S, new byte[4]), outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZonePropInteract3C2S, new byte[9]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> tp3 = DrainUnpacked(outbound);
+            ZoneEscapeWarpNotify warpNotify = ZoneEscapeWarpNotify.Parser.ParseFrom(
+                tp3.First(f => f.Opcode == WorldOpcodes.ZoneEscapeWarpNotifyS2C).Payload.Span);
+            Assert(warpNotify.Reason == 11u &&
+                   MathF.Abs(session.X - (-284973.1f)) < 1.0f && MathF.Abs(session.Y - 371358.7f) < 1.0f,
+                $"Herba Teleporter 100640 must warp with Reason=11 to 100824 (-284973.1, 371358.7), got Reason={warpNotify.Reason} ({session.X:F1}, {session.Y:F1})");
+
+            // 3. Use Herba Waypoint Stone L04_B01 (101244) -> verifies Open_Base_L04_B01 & teleports to Kastleton Town
+            session.CurrentTargetEntityId = WorldPacketRouter.TalandreWaypointHerbaEntityId;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZonePropInteract1C2S, new byte[4]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> wp1 = DrainUnpacked(outbound);
+            Assert(wp1.Any(f => f.Opcode == WorldOpcodes.ZonePropInteract1S2C &&
+                                System.Text.Encoding.ASCII.GetString(f.Payload.Span).Contains("Open_Base_L04_B01")),
+                "Herba Waypoint L04_B01 must return retail 0x12347179 prompt with Open_Base_L04_B01");
+
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZonePropInteract3C2S, new byte[8]), outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            Assert(MathF.Abs(session.X - (-463530.0f)) < 1.0f && MathF.Abs(session.Y - 570140.0f) < 1.0f,
+                $"Herba Waypoint L04_B01 must teleport player to Kastleton Town (-463530, 570140), got ({session.X:F1}, {session.Y:F1})");
+        });
+
+        await RunTestAsync("56. Flying / Glide Morph (Jump + Shift 0x12347A54 -> 6FD6/6F36/7A55, Flight Sync 7A57 & Land 7A34)", async () =>
+        {
+            (WorldPacketRouter router, _, WorldSessionState session, Channel<RawPacketFrame> outbound, _) =
+                await CreateEnteredTutorialSessionAsync();
+
+            session.ZoneId = WorldPacketRouter.OpenWorldZoneId;
+            session.X = -267882.7f;
+            session.Y = 365414.2f;
+            session.Z = -26865.0f;
+            session.HasPlaintextPosition = true;
+
+            // 1. Activate Dash Morph first, then jump off a high ledge and press Shift (C2S 0x12347A54)
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneMorphActivateC2S, new byte[21]), outbound.Writer, CancellationToken.None);
+            Assert(session.IsMorphed && !session.IsGlideMorphed, "Dash Morph must set IsMorphed=true, IsGlideMorphed=false");
+            DrainUnpacked(outbound);
+
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneGlideStartC2S, new byte[45]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> takeoff = DrainUnpacked(outbound);
+            Assert(session.IsGlideMorphed && session.IsMorphed && MathF.Abs(session.MoveSpeed - 650.0f) < 0.1f,
+                $"Glide Morph takeoff must set IsGlideMorphed=true and MoveSpeed=650 (got {session.MoveSpeed})");
+            Assert(takeoff.Any(f => f.Opcode == WorldOpcodes.ZoneGlidePhysicsNotifyS2C && f.Payload.Length == 38),
+                "Glide takeoff must emit 38B 0x12346FD6 glide physics notify");
+            Assert(takeoff.Any(f => f.Opcode == WorldOpcodes.ZoneGlideStartAckS2C && f.Payload.Length >= 70),
+                "Glide takeoff must emit 0x12347A55 glide start ack");
+            RawPacketFrame xformFrame = takeoff.First(f => f.Opcode == WorldOpcodes.ZoneMorphTransformNotifyS2C);
+            ZoneMorphTransformNotify xform = ZoneMorphTransformNotify.Parser.ParseFrom(xformFrame.Payload.Span);
+            Assert(xform.MorphId == 1000402u && xform.Flag6 == 1,
+                $"Glide takeoff 0x12346F36 must use EquippedGlideMorphId=1000402u, got {xform.MorphId}");
+
+            // 2. Mid-air flight movement sync (C2S 0x12347A57) must succeed cleanly without cancelling glide
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneGlideMoveSyncC2S, new byte[45]), outbound.Writer, CancellationToken.None);
+            Assert(session.IsGlideMorphed && DrainUnpacked(outbound).Count == 0,
+                "Mid-air 0x12347A57 must keep IsGlideMorphed=true and not echo back");
+
+            // 3. Landing (C2S 0x12347A34) must emit 0x12347A4A + 0x12346F72 (6008) + 0x12346FD6 (0B) + 0x12346F36 (Human=2)
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneGlideLandC2S, new byte[85]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> land = DrainUnpacked(outbound);
+            Assert(!session.IsGlideMorphed && !session.IsMorphed && MathF.Abs(session.MoveSpeed - 600.0f) < 0.1f,
+                "Glide landing must reset IsGlideMorphed/IsMorphed to false and MoveSpeed to 600");
+            Assert(land.Any(f => f.Opcode == WorldOpcodes.ZoneGlideEndNotifyS2C) &&
+                   land.Any(f => f.Opcode == WorldOpcodes.ZoneGlidePhysicsNotifyS2C && f.Payload.Length == 0) &&
+                   land.Any(f => f.Opcode == WorldOpcodes.ZoneFeatureUnlockNotifyS2C &&
+                       ZoneTutorialFeatureUnlockNotify.Parser.ParseFrom(f.Payload.Span).Entries.Any(e => e.FeatureId == 6008)) &&
+                   land.Any(f => f.Opcode == WorldOpcodes.ZoneMorphTransformNotifyS2C &&
+                       ZoneMorphTransformNotify.Parser.ParseFrom(f.Payload.Span).MorphId == 2u),
+                "Glide landing must emit 0x12347A4A + FeatureId=6008 cooldown + 0B 0x12346FD6 + Human 0x12346F36");
+
+            // 4. Mid-air manual cancel via 0x12344441 must also cleanly exit Glide Morph
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneGlideStartC2S, new byte[45]), outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneMorphCancelC2S, new byte[21]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> cancel = DrainUnpacked(outbound);
+            Assert(!session.IsGlideMorphed &&
+                   cancel.Any(f => f.Opcode == WorldOpcodes.ZoneMorphCancelAckS2C) &&
+                   cancel.Any(f => f.Opcode == WorldOpcodes.ZoneGlideEndNotifyS2C) &&
+                   cancel.Any(f => f.Opcode == WorldOpcodes.ZoneGlidePhysicsNotifyS2C && f.Payload.Length == 0),
+                "Mid-air 0x12344441 cancel must emit 0x12344442 + 0x12347A4A + 0B 0x12346FD6");
+        });
+
+        await RunTestAsync("57. Kastleton Friendly vs Hostile NPC Separation & Retail Patrol AI (kastleton.pcapng)", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var cmdChannel = new WorldCommandChannel();
+            IOptions<WorldOptions> worldOptions = Options.Create(new WorldOptions());
+            var aoiGrid = new AoiGrid(worldOptions);
+            var sessions = new WorldSessionRegistry();
+            var sim = new WorldSimulationEngine(
+                NullLogger<WorldSimulationEngine>.Instance,
+                worldOptions,
+                cmdChannel,
+                aoiGrid,
+                sessions,
+                embeddedRepo);
+
+            // 1. Kastleton Town: verify friendly NPCs patrol smoothly without ever aggroing, and training dummies are non-hostile
+            var townSession = new WorldSessionState(Guid.NewGuid(), 11000)
+            {
+                EntityId = 20000102UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                KeyExchangeCompleted = true,
+                CutsceneCompleted = true,
+                ActiveCutsceneName = string.Empty,
+                PostSpawnUnlocked = true,
+                HasPlaintextPosition = true,
+                X = -463530.0f,
+                Y = 570140.0f,
+                Z = -50030.0f
+            };
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            List<RawPacketFrame> townBatch = [];
+            WorldPacketRouter.TryStreamNearbyOpenWorldHubsLocked(townSession, embeddedRepo, townBatch);
+
+            List<NpcRuntimeState> friendlyPatrollers = townSession.SpawnedNpcs.Values
+                .Where(n => !n.IsHostile && n.PatrolWaypoints.Count >= 2)
+                .ToList();
+            Assert(friendlyPatrollers.Count >= 30,
+                $"Expected >= 30 friendly Kastleton NPCs with retail patrol paths, got {friendlyPatrollers.Count}");
+            Assert(townSession.SpawnedNpcs.Values.Where(n => n.MaxHp >= 1_000_000).All(n => !n.IsHostile),
+                "Kastleton training dummies (MaxHp >= 1,000,000) must be non-hostile and never aggro");
+            Assert(townSession.SpawnedNpcs.Values.All(n => n.NpcTemplateId is not (20020102 or 20020104 or 20020106)),
+                "Temporary player-summoned Solia remote NPCs (10010051/10010052/10010053) must not be baked into static Kastleton spawns");
+            ZoneNpcSpawnNotify friendlySpawnPkt = WorldPacketRouter.BuildNpcSpawnNotify(friendlyPatrollers[0]);
+            Assert(friendlySpawnPkt.Level == 88 && friendlySpawnPkt.UnknownField36 == 1 && friendlySpawnPkt.ActorStates19.Count == 2 &&
+                   townBatch.Any(f => f.Opcode == WorldOpcodes.ZonePropStateFlagsNotifyS2C) &&
+                   !townBatch.Any(f => f.Opcode == WorldOpcodes.ZonePropInteract1S2C),
+                $"Friendly Kastleton NPC spawn must set #27=88 (Friendly), #36=1, 2 peaceful #19 states & 0x12346F69 flags without spamming 0x12347179 on spawn (got #27={friendlySpawnPkt.Level}, #36={friendlySpawnPkt.UnknownField36}, #19={friendlySpawnPkt.ActorStates19.Count})");
+            Assert(LibertyCore.World.Handlers.TutorialDirector.BuildOpenWorldContentsOpenSnapshot().Payload.Length >= 2700 &&
+                   WorldPacketRouter.BuildPlayerFlagsNotify(townSession.EntityId).Length >= 14 &&
+                   WorldPacketRouter.BuildFriendlyNpcInteract1Payload(friendlyPatrollers[0].EntityId, null) is { Length: > 10 },
+                "Open World TLContentsOpen snapshot (0x12340168), player 0x12346F69 faction flags, and on-demand friendly NPC 0x12347179 prompt must be valid");
+            Assert(townSession.KastletonFountainSpawned &&
+                   townSession.SpawnedKastletonProps.Contains(WorldPacketRouter.KastletonWaypointTownEntityId) &&
+                   townSession.SpawnedKastletonProps.Contains(WorldPacketRouter.KastletonWaypointEastEntityId) &&
+                   townSession.SpawnedKastletonProps.Contains(WorldPacketRouter.KastletonBluePortalEntityId),
+                "Kastleton town spawn must stream Fountain (60648) and all Kastleton blue teleporters (GD_B01, GD_A06, TSP_Portal) within 600m");
+
+            // Stand right next to a patrolling friendly NPC and tick AI -> must walk with 0x12347A78 only (even ZigZag Heading & Speed) and NEVER aggro
+            NpcRuntimeState friendlyNpc = friendlyPatrollers[0];
+            townSession.X = friendlyNpc.X + 80.0f;
+            townSession.Y = friendlyNpc.Y;
+            townSession.Z = friendlyNpc.Z;
+            float startX = friendlyNpc.X, startY = friendlyNpc.Y;
+            DateTimeOffset t = DateTimeOffset.UtcNow;
+            for (int step = 0; step < 4; step++)
+            {
+                t = t.AddMilliseconds(550);
+                InvokeStepTutorialNpcAi(sim, townSession, outbound.Writer, t);
+            }
+            IReadOnlyList<RawPacketFrame> friendlyFrames = DrainUnpacked(outbound);
+            float friendlyMoved = MathF.Sqrt(((friendlyNpc.X - startX) * (friendlyNpc.X - startX)) + ((friendlyNpc.Y - startY) * (friendlyNpc.Y - startY)));
+            List<ZoneMoveSyncBroadcast> friendlyMoveSyncs = friendlyFrames
+                .Where(f => f.Opcode == WorldOpcodes.ZoneMoveSyncS2C)
+                .Select(f => ZoneMoveSyncBroadcast.Parser.ParseFrom(f.Payload.Span))
+                .Where(m => m.EntityId == friendlyNpc.EntityId)
+                .ToList();
+            Assert(friendlyMoved > 50.0f &&
+                   friendlyMoveSyncs.Count >= 2 &&
+                   !friendlyFrames.Any(f => f.Opcode == WorldOpcodes.ZoneNpcMoveToNotifyS2C) &&
+                   friendlyMoveSyncs.All(m => (m.State.Heading & 1u) == 0u && (m.Speed & 1u) == 0u),
+                $"Friendly Kastleton NPC {friendlyNpc.EntityId} must walk via 0x12347A78 only with even ZigZag Heading & Speed (moved={friendlyMoved:F1}cm, syncs={friendlyMoveSyncs.Count})");
+            Assert(!friendlyNpc.IsAggroed && friendlyNpc.AiState == NpcAiState.Idle,
+                "Friendly Kastleton NPC must NEVER aggro or enter combat even when player stands 80cm away");
+
+            // 2. Kastleton Outskirts (GD_A06): verify hostile monsters patrol when distant and aggro when approached
+            var fieldSession = new WorldSessionState(Guid.NewGuid(), 11000)
+            {
+                EntityId = 20000103UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                KeyExchangeCompleted = true,
+                CutsceneCompleted = true,
+                ActiveCutsceneName = string.Empty,
+                PostSpawnUnlocked = true,
+                HasPlaintextPosition = true,
+                X = -431991.1f,
+                Y = 565476.9f,
+                Z = -48696.8f
+            };
+            List<RawPacketFrame> fieldBatch = [];
+            WorldPacketRouter.TryStreamNearbyOpenWorldHubsLocked(fieldSession, embeddedRepo, fieldBatch);
+
+            List<NpcRuntimeState> hostilePatrollers = fieldSession.SpawnedNpcs.Values
+                .Where(n => n.IsHostile && n.PatrolWaypoints.Count >= 2)
+                .ToList();
+            Assert(hostilePatrollers.Count >= 50,
+                $"Expected >= 50 hostile Kastleton monsters with retail patrol paths, got {hostilePatrollers.Count}");
+
+            NpcRuntimeState hostileMob = hostilePatrollers[0];
+            ZoneNpcSpawnNotify hostileSpawnPkt = WorldPacketRouter.BuildNpcSpawnNotify(hostileMob);
+            Assert(hostileSpawnPkt.Level == 116 && hostileSpawnPkt.ActorStates19.Count == 1,
+                $"Hostile Kastleton monster spawn must set #27=116 (Hostile) & 1 combat #19 state (got #27={hostileSpawnPkt.Level}, #19={hostileSpawnPkt.ActorStates19.Count})");
+            // Place player outside aggro range (3000cm) but within 150m patrol AoI -> must patrol without aggroing
+            fieldSession.X = hostileMob.X + 3000.0f;
+            fieldSession.Y = hostileMob.Y;
+            fieldSession.Z = hostileMob.Z;
+            float mobStartX = hostileMob.X, mobStartY = hostileMob.Y;
+            for (int step = 0; step < 4; step++)
+            {
+                t = t.AddMilliseconds(550);
+                InvokeStepTutorialNpcAi(sim, fieldSession, outbound.Writer, t);
+            }
+            DrainUnpacked(outbound);
+            float mobPatrolMoved = MathF.Sqrt(((hostileMob.X - mobStartX) * (hostileMob.X - mobStartX)) + ((hostileMob.Y - mobStartY) * (hostileMob.Y - mobStartY)));
+            Assert(mobPatrolMoved > 40.0f && !hostileMob.IsAggroed,
+                $"Hostile Kastleton monster {hostileMob.EntityId} must patrol when player is outside aggro range (moved={mobPatrolMoved:F1}cm)");
+
+            // Move player into aggro range (400cm) -> hostile monster must aggro & emit 0x12346F2E
+            fieldSession.X = hostileMob.X + 400.0f;
+            fieldSession.Y = hostileMob.Y;
+            fieldSession.Z = hostileMob.Z;
+            t = t.AddMilliseconds(300);
+            InvokeStepTutorialNpcAi(sim, fieldSession, outbound.Writer, t);
+            IReadOnlyList<RawPacketFrame> aggroFrames = DrainUnpacked(outbound);
+            Assert(hostileMob.IsAggroed && aggroFrames.Any(f => f.Opcode == WorldOpcodes.ZoneTargetSelectNotifyS2C),
+                "Hostile Kastleton monster must aggro and emit 0x12346F2E when player enters aggro range");
+        });
+
+        await RunTestAsync("58. Talandre (Herba Village) Friendly NPC Spawn Flags & Retail Patrol AI (talandre.pcapng)", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var cmdChannel = new WorldCommandChannel();
+            IOptions<WorldOptions> worldOptions = Options.Create(new WorldOptions());
+            var aoiGrid = new AoiGrid(worldOptions);
+            var sessions = new WorldSessionRegistry();
+            var sim = new WorldSimulationEngine(
+                NullLogger<WorldSimulationEngine>.Instance,
+                worldOptions,
+                cmdChannel,
+                aoiGrid,
+                sessions,
+                embeddedRepo);
+
+            var herbaSession = new WorldSessionState(Guid.NewGuid(), 11000)
+            {
+                EntityId = 20000104UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                KeyExchangeCompleted = true,
+                CutsceneCompleted = true,
+                ActiveCutsceneName = string.Empty,
+                PostSpawnUnlocked = true,
+                HasPlaintextPosition = true,
+                X = -267882.7f,
+                Y = 365414.2f,
+                Z = -26865.0f
+            };
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            List<RawPacketFrame> herbaBatch = [];
+            WorldPacketRouter.TryStreamNearbyOpenWorldHubsLocked(herbaSession, embeddedRepo, herbaBatch);
+
+            List<NpcRuntimeState> herbaPatrollers = herbaSession.SpawnedNpcs.Values
+                .Where(n => !n.IsHostile && n.PatrolWaypoints.Count >= 2)
+                .ToList();
+            Assert(herbaSession.SpawnedNpcs.Values.All(n => !n.IsHostile),
+                "All Talandre Herba Village NPCs must spawn as friendly (IsHostile=false)");
+            Assert(herbaSession.SpawnedNpcs.Values.All(n => n.NpcTemplateId is not (20020102 or 20020104 or 20020106)),
+                "Temporary player-summoned Solia remote NPCs must not be baked into static Talandre spawns");
+            Assert(herbaPatrollers.Count >= 100,
+                $"Expected >= 100 friendly Talandre NPCs with retail patrol paths, got {herbaPatrollers.Count}");
+            ZoneNpcSpawnNotify herbaSpawnPkt = WorldPacketRouter.BuildNpcSpawnNotify(herbaPatrollers[0]);
+            Assert(herbaSpawnPkt.Level == 88 && herbaSpawnPkt.ActorStates19.Count == 2 &&
+                   herbaBatch.Any(f => f.Opcode == WorldOpcodes.ZonePropStateFlagsNotifyS2C &&
+                       Convert.ToHexString(f.Payload.Span).Contains("28E202")),
+                "Talandre Herba friendly NPC spawn must set #27=88, 2 peaceful #19 states & Talandre 0x12346F69 (#5=354) flags");
+
+            // Stand right next to a patrolling Herba NPC and tick AI -> must walk via 0x12347A78 only (even ZigZag Heading & Speed) and NEVER aggro
+            NpcRuntimeState herbaNpc = herbaPatrollers[0];
+            herbaSession.X = herbaNpc.X + 80.0f;
+            herbaSession.Y = herbaNpc.Y;
+            herbaSession.Z = herbaNpc.Z;
+            float startX = herbaNpc.X, startY = herbaNpc.Y;
+            DateTimeOffset t = DateTimeOffset.UtcNow;
+            for (int step = 0; step < 4; step++)
+            {
+                t = t.AddMilliseconds(550);
+                InvokeStepTutorialNpcAi(sim, herbaSession, outbound.Writer, t);
+            }
+            IReadOnlyList<RawPacketFrame> herbaFrames = DrainUnpacked(outbound);
+            float moved = MathF.Sqrt(((herbaNpc.X - startX) * (herbaNpc.X - startX)) + ((herbaNpc.Y - startY) * (herbaNpc.Y - startY)));
+            List<ZoneMoveSyncBroadcast> herbaMoveSyncs = herbaFrames
+                .Where(f => f.Opcode == WorldOpcodes.ZoneMoveSyncS2C)
+                .Select(f => ZoneMoveSyncBroadcast.Parser.ParseFrom(f.Payload.Span))
+                .Where(m => m.EntityId == herbaNpc.EntityId)
+                .ToList();
+            Assert(moved > 50.0f &&
+                   herbaMoveSyncs.Count >= 2 &&
+                   !herbaFrames.Any(f => f.Opcode == WorldOpcodes.ZoneNpcMoveToNotifyS2C) &&
+                   herbaMoveSyncs.All(m => (m.State.Heading & 1u) == 0u && (m.Speed & 1u) == 0u),
+                $"Talandre Herba NPC {herbaNpc.EntityId} must walk via 0x12347A78 only with even ZigZag Heading & Speed (moved={moved:F1}cm, syncs={herbaMoveSyncs.Count})");
+            Assert(!herbaNpc.IsAggroed && herbaNpc.AiState == NpcAiState.Idle,
+                "Talandre Herba friendly NPC must NEVER aggro or enter combat");
+        });
+
+        await RunTestAsync("59. Minimap Icons, TLTerritoryFog Exploration Bitfield & Solisium MapId 20000", async () =>
+        {
+            await Task.CompletedTask;
+            var mapCat = LibertyCore.World.OpenWorld.MapExplorationCatalog.Instance;
+            Assert(mapCat.SolisiumMapId == 10000 && mapCat.SolisiumWireMapId == 20000u,
+                $"Expected SolisiumMapId=10000 / Wire=20000, got {mapCat.SolisiumMapId}/{mapCat.SolisiumWireMapId}");
+            Assert(mapCat.RegionsByUid.Count >= 200 && mapCat.WaypointCount >= 190 && mapCat.MapIconTotal >= 2500,
+                $"Expected >=200 TLTerritoryFog regions, >=190 waypoints, >=2500 TLMapIcon entries (got {mapCat.RegionsByUid.Count}/{mapCat.WaypointCount}/{mapCat.MapIconTotal})");
+
+            // Verify ResolveWireMapId maps Solisium Mainland (Kastleton/Herba) to 20000 (TLMap[10000]) and Whispering Island to 20212 (TLMap[10106])
+            Assert(WorldPacketRouter.ResolveWireMapId(WorldPacketRouter.OpenWorldZoneId, -463530.0f) == 20000u,
+                "Kastleton (-463530) must resolve to Solisium wire MapId 20000 (TLMap[10000])");
+            Assert(WorldPacketRouter.ResolveWireMapId(WorldPacketRouter.OpenWorldZoneId, -267882.7f) == 20000u,
+                "Talandre Herba Village (-267882.7) must resolve to Solisium wire MapId 20000 (TLMap[10000])");
+            Assert(WorldPacketRouter.ResolveWireMapId(WorldPacketRouter.OpenWorldZoneId, -881360.25f) == 20212u,
+                "Whispering Island (-881360.25) must stay on wire MapId 20212 (TLMap[10106])");
+
+            // Verify #85 exploration bitfield reveals Kastleton (UID=15), Golden Rye (UID=6), and Herba Village (UID=69)
+            Assert(mapCat.RegionsByKey.TryGetValue("Open_Base_GD_B01", out var kastletonFog) && kastletonFog.Uid == 15,
+                "Open_Base_GD_B01 (Kastleton) must exist in map_exploration.json with UID=15");
+            Assert(mapCat.RegionsByKey.TryGetValue("Open_Base_L04_B01", out var herbaFog) && herbaFog.Uid == 69,
+                "Open_Base_L04_B01 (Herba Village) must exist in map_exploration.json with UID=69");
+            byte[] bits85 = mapCat.BuildExplorationBitfield();
+            Assert(bits85.Length == 128 &&
+                   LibertyCore.World.OpenWorld.MapExplorationCatalog.IsFogBitSet(bits85, 15) &&
+                   LibertyCore.World.OpenWorld.MapExplorationCatalog.IsFogBitSet(bits85, 6) &&
+                   LibertyCore.World.OpenWorld.MapExplorationCatalog.IsFogBitSet(bits85, 69),
+                "Exploration bitfield #85 must be 128B with Kastleton (15), Golden Rye (6), and Herba Village (69) revealed");
+        });
+
         Console.WriteLine("======================================================================");
         Console.WriteLine($" Result: {_passed} passed, {_skipped} skipped (missing fixture), {_failed} failed");
         Console.WriteLine("======================================================================");
@@ -4151,6 +5062,336 @@ internal static class Program
         }
 
         list.Add((x, y, z, yaw, tsMs));
+    }
+
+    private static void ExtractNpcsFromPcap(string pcapPath, string outJsonPath)
+    {
+        IReadOnlyList<CapturedWorldFrame> frames = PcapNgWorldStreamReader.ReadPort11000Frames(pcapPath);
+        Console.WriteLine($"Read {frames.Count} frames from {pcapPath}");
+
+        var catalog = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader()
+            .LoadWorldCatalogAsync(CancellationToken.None)
+            .GetAwaiter()
+            .GetResult();
+
+        uint currentZoneId = 20212u;
+        var spawnsByEntity = new Dictionary<ulong, (uint ZoneId, int WireNpcId, float X, float Y, float Z, uint Yaw, int MaxHp, int Level, int Faction22, int Flag10, int Flag21)>();
+        var waypointsByEntity = new Dictionary<ulong, List<(float X, float Y, float Z, uint Yaw, double TsMs)>>();
+        var combatEntities = new HashSet<ulong>();
+
+        foreach (CapturedWorldFrame f in frames)
+        {
+            if (f.Direction != PacketDirection.S2C)
+            {
+                continue;
+            }
+
+            if (f.Opcode == 0x12347A7Du)
+            {
+                try
+                {
+                    var ml = ZoneMapEnterNotify.Parser.ParseFrom(f.Payload);
+                    if (ml.ZoneId > 0)
+                    {
+                        currentZoneId = ml.ZoneId;
+                    }
+                }
+                catch { }
+            }
+            else if (f.Opcode == WorldOpcodes.ZoneNpcSpawnNotifyS2C)
+            {
+                try
+                {
+                    var sp = ZoneNpcSpawnNotify.Parser.ParseFrom(f.Payload);
+                    if (sp.EntityId == 0 || sp.Transform?.Position is null)
+                    {
+                        continue;
+                    }
+
+                    int wireNpcId = sp.NpcTemplateId > 0 ? sp.NpcTemplateId : sp.ZoneNpcId;
+                    if (wireNpcId <= 0)
+                    {
+                        continue;
+                    }
+
+                    int maxHp = sp.Group6?.TabId > 0 ? sp.Group6.TabId : (sp.CurrentHp > 0 ? sp.CurrentHp : 2600);
+                    int level = sp.Level > 0 ? sp.Level : 1;
+                    if (!spawnsByEntity.ContainsKey(sp.EntityId))
+                    {
+                        spawnsByEntity[sp.EntityId] = (
+                            currentZoneId,
+                            wireNpcId,
+                            sp.Transform.Position.X,
+                            sp.Transform.Position.Y,
+                            sp.Transform.Position.Z,
+                            sp.Transform.Heading,
+                            maxHp,
+                            level,
+                            sp.UnknownField22,
+                            sp.Flag10?.TabId ?? 0,
+                            sp.Flag21?.TabId ?? 0);
+                    }
+                }
+                catch { }
+            }
+            else if (f.Opcode == WorldOpcodes.ZoneNpcMoveToNotifyS2C)
+            {
+                try
+                {
+                    var mv = ZoneNpcMoveToNotify.Parser.ParseFrom(f.Payload);
+                    if (mv.EntityId != 0 && mv.Transform?.Position is { } p)
+                    {
+                        AddWaypoint(waypointsByEntity, mv.EntityId, p.X, p.Y, p.Z, mv.Transform.Heading, f.TimestampMs);
+                    }
+                }
+                catch { }
+            }
+            else if (f.Opcode == WorldOpcodes.ZoneMoveSyncS2C)
+            {
+                try
+                {
+                    var mv = ZoneMoveSyncBroadcast.Parser.ParseFrom(f.Payload);
+                    if (mv.EntityId != 0 && mv.State?.Position is { } p)
+                    {
+                        AddWaypoint(waypointsByEntity, mv.EntityId, p.X, p.Y, p.Z, mv.State.Heading, f.TimestampMs);
+                    }
+                }
+                catch { }
+            }
+            else if (f.Opcode == WorldOpcodes.ZoneEntityStopS2C)
+            {
+                try
+                {
+                    var st = ZoneEntityStopBroadcast.Parser.ParseFrom(f.Payload);
+                    if (st.EntityId != 0 && st.Transform?.Position is { } p)
+                    {
+                        AddWaypoint(waypointsByEntity, st.EntityId, p.X, p.Y, p.Z, st.Transform.Heading, f.TimestampMs);
+                    }
+                }
+                catch { }
+            }
+            else if (f.Opcode == WorldOpcodes.ZoneSkillHitEffectNotifyS2C)
+            {
+                try
+                {
+                    var hit = ZoneSkillHitEffectNotify.Parser.ParseFrom(f.Payload);
+                    if (hit.TargetEntityId != 0) combatEntities.Add(hit.TargetEntityId);
+                    if (hit.AttackerEntityId != 0) combatEntities.Add(hit.AttackerEntityId);
+                }
+                catch { }
+            }
+        }
+
+        var records = new List<object>(spawnsByEntity.Count);
+        int hostileCount = 0;
+        int friendlyCount = 0;
+        int hostileWithWaypoints = 0;
+        int friendlyWithWaypoints = 0;
+        var hostileFactions = new Dictionary<int, int>();
+        var friendlyFactions = new Dictionary<int, int>();
+
+        foreach (var kv in spawnsByEntity.OrderBy(k => k.Key))
+        {
+            ulong eid = kv.Key;
+            var s = kv.Value;
+            int catalogId = s.WireNpcId >> 1;
+            NpcTemplateEntity? tmpl = null;
+            if (!catalog.Npcs.TryGetValue(catalogId, out tmpl))
+            {
+                catalog.Npcs.TryGetValue(s.WireNpcId, out tmpl);
+            }
+
+            // Distinguish true hostile monsters from friendly NPCs & non-aggressive training dummies (MaxHp >= 1,000,000).
+            bool isTrainingDummy = s.MaxHp >= 1_000_000;
+            bool isHostile = !isTrainingDummy && ((tmpl?.IsHostile ?? false) || (tmpl is null && combatEntities.Contains(eid)));
+            if (isHostile)
+            {
+                hostileCount++;
+                hostileFactions[s.Faction22] = hostileFactions.GetValueOrDefault(s.Faction22) + 1;
+            }
+            else
+            {
+                friendlyCount++;
+                friendlyFactions[s.Faction22] = friendlyFactions.GetValueOrDefault(s.Faction22) + 1;
+            }
+
+            int maxHp = s.MaxHp > 0 ? s.MaxHp : (tmpl?.MaxHp > 0 ? tmpl.MaxHp : 2600);
+            int level = tmpl is { Level: > 0 } ? tmpl.Level : (s.Level > 0 ? s.Level : 1);
+
+            var wpList = new List<object>();
+            float estimatedRunSpeed = 400.0f;
+            if (waypointsByEntity.TryGetValue(eid, out var rawWps) && rawWps.Count > 0)
+            {
+                float lastX = s.X, lastY = s.Y, lastZ = s.Z;
+                double lastTs = rawWps[0].TsMs;
+                wpList.Add(new { pos_x = MathF.Round(s.X, 2), pos_y = MathF.Round(s.Y, 2), pos_z = MathF.Round(s.Z, 2) });
+                var speeds = new List<float>();
+                foreach (var w in rawWps)
+                {
+                    if (wpList.Count >= 32) break;
+                    float dx = w.X - lastX;
+                    float dy = w.Y - lastY;
+                    float dist = MathF.Sqrt((dx * dx) + (dy * dy));
+                    double dtSec = (w.TsMs - lastTs) / 1000.0;
+                    if (dist >= 120.0f && dist <= 1800.0f)
+                    {
+                        if (dtSec is >= 0.08 and <= 4.0)
+                        {
+                            float spd = (float)(dist / dtSec);
+                            if (spd is >= 120.0f and <= 750.0f) speeds.Add(spd);
+                        }
+                        wpList.Add(new { pos_x = MathF.Round(w.X, 2), pos_y = MathF.Round(w.Y, 2), pos_z = MathF.Round(w.Z, 2) });
+                        lastX = w.X; lastY = w.Y; lastZ = w.Z; lastTs = w.TsMs;
+                    }
+                }
+                if (speeds.Count > 0)
+                {
+                    speeds.Sort();
+                    estimatedRunSpeed = MathF.Round(speeds[speeds.Count / 2], 1);
+                }
+                if (wpList.Count >= 2)
+                {
+                    if (isHostile) hostileWithWaypoints++; else friendlyWithWaypoints++;
+                }
+            }
+
+            float walkSpeed = MathF.Round(Math.Clamp(estimatedRunSpeed * 0.55f, 160.0f, 260.0f), 1);
+            records.Add(new
+            {
+                entity_id = eid,
+                npc_id = s.WireNpcId,
+                zone_id = s.ZoneId,
+                pos_x = MathF.Round(s.X, 2),
+                pos_y = MathF.Round(s.Y, 2),
+                pos_z = MathF.Round(s.Z, 2),
+                yaw = s.Yaw,
+                max_hp = maxHp,
+                level,
+                is_hostile = isHostile,
+                walk_speed = walkSpeed,
+                run_speed = estimatedRunSpeed,
+                patrol_waypoints = wpList
+            });
+        }
+
+        string? outDir = Path.GetDirectoryName(outJsonPath);
+        if (!string.IsNullOrEmpty(outDir)) Directory.CreateDirectory(outDir);
+        var payload = new
+        {
+            table = "world_npcs_kastleton",
+            schema_version = 1,
+            source = Path.GetFileName(pcapPath),
+            count = records.Count,
+            records
+        };
+        File.WriteAllText(outJsonPath, System.Text.Json.JsonSerializer.Serialize(payload, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+        Console.WriteLine($"Extracted {records.Count} unique NPCs/monsters from {Path.GetFileName(pcapPath)} (Hostile={hostileCount} [WithPatrol={hostileWithWaypoints}], Friendly={friendlyCount} [WithPatrol={friendlyWithWaypoints}]) -> {outJsonPath}");
+        Console.WriteLine($"  Hostile UnknownField22 counts : {string.Join(", ", hostileFactions.OrderByDescending(k => k.Value).Select(k => $"{k.Key}={k.Value}"))}");
+        Console.WriteLine($"  Friendly UnknownField22 counts: {string.Join(", ", friendlyFactions.OrderByDescending(k => k.Value).Select(k => $"{k.Key}={k.Value}"))}");
+        foreach (var grp in spawnsByEntity.Values.GroupBy(v => v.ZoneId))
+        {
+            Console.WriteLine($"  Zone {grp.Key}: {grp.Count()} spawns, {grp.Select(x => x.WireNpcId).Distinct().Count()} unique templates");
+        }
+    }
+
+    private static void DumpInteractionsFromPcap(string pcapPath)
+    {
+        IReadOnlyList<CapturedWorldFrame> frames = PcapNgWorldStreamReader.ReadPort11000Frames(pcapPath);
+        Console.WriteLine($"Total frames in {Path.GetFileName(pcapPath)}: {frames.Count}");
+
+        // 0. List all C2S opcodes & counts
+        Console.WriteLine("=== C2S Opcodes Summary ===");
+        foreach (var grp in frames.Where(f => f.Direction == PacketDirection.C2S).GroupBy(f => f.Opcode).OrderByDescending(g => g.Count()))
+        {
+            Console.WriteLine($"  C2S 0x{grp.Key:X8}: {grp.Count(),5} frames (sizes: {string.Join(",", grp.Select(x => x.Payload.Length).Distinct().Order().Take(6))})");
+        }
+
+        // 1. Decode all unique S2C 0x12346F77 props
+        Console.WriteLine("=== Unique S2C 0x12346F77 Props ===");
+        var uniqueProps = new Dictionary<ulong, (int Seq, ulong TemplateId, float X, float Y, float Z, string State, byte[] Payload)>();
+        foreach (var f in frames)
+        {
+            if (f.Direction != PacketDirection.S2C || f.Opcode != 0x12346F77u) continue;
+            ulong eid = 0, tid = 0;
+            float x = 0, y = 0, z = 0;
+            string state = "";
+            try
+            {
+                var cis = new CodedInputStream(f.Payload);
+                uint tag;
+                while ((tag = cis.ReadTag()) != 0)
+                {
+                    int fn = WireFormat.GetTagFieldNumber(tag);
+                    var wt = WireFormat.GetTagWireType(tag);
+                    if (fn == 4 && wt == WireFormat.WireType.Varint) eid = cis.ReadUInt64();
+                    else if (fn == 5 && wt == WireFormat.WireType.Varint) tid = cis.ReadUInt64();
+                    else if (fn == 11 && wt == WireFormat.WireType.LengthDelimited)
+                    {
+                        byte[] sub = cis.ReadBytes().ToByteArray();
+                        var s1 = new CodedInputStream(sub);
+                        uint t1;
+                        while ((t1 = s1.ReadTag()) != 0)
+                        {
+                            if (WireFormat.GetTagFieldNumber(t1) == 1 && WireFormat.GetTagWireType(t1) == WireFormat.WireType.LengthDelimited)
+                            {
+                                byte[] posBytes = s1.ReadBytes().ToByteArray();
+                                var s2 = new CodedInputStream(posBytes);
+                                uint t2;
+                                while ((t2 = s2.ReadTag()) != 0)
+                                {
+                                    int pfn = WireFormat.GetTagFieldNumber(t2);
+                                    if (pfn == 1) x = s2.ReadFloat();
+                                    else if (pfn == 2) y = s2.ReadFloat();
+                                    else if (pfn == 3) z = s2.ReadFloat();
+                                    else s2.SkipLastField();
+                                }
+                            }
+                            else s1.SkipLastField();
+                        }
+                    }
+                    else if (fn == 15 && wt == WireFormat.WireType.LengthDelimited) state = cis.ReadString();
+                    else cis.SkipLastField();
+                }
+            }
+            catch { }
+
+            if (eid != 0 && !uniqueProps.ContainsKey(eid))
+            {
+                uniqueProps[eid] = (f.SequenceIndex, tid, x, y, z, state, f.Payload);
+            }
+        }
+
+        Console.WriteLine($"Total unique 0x12346F77 props: {uniqueProps.Count}");
+        foreach (var kv in uniqueProps.OrderBy(k => k.Value.State).ThenBy(k => k.Key))
+        {
+            var p = kv.Value;
+            bool isTele = p.State.Contains("Waypoint", StringComparison.OrdinalIgnoreCase) ||
+                          p.State.Contains("Portal", StringComparison.OrdinalIgnoreCase) ||
+                          p.State.Contains("ShiftGear", StringComparison.OrdinalIgnoreCase) ||
+                          p.State.Contains("Tele", StringComparison.OrdinalIgnoreCase) ||
+                          p.State.Contains("Warp", StringComparison.OrdinalIgnoreCase) ||
+                          p.State.Contains("RegionStone", StringComparison.OrdinalIgnoreCase) ||
+                          p.State.Contains("Jump", StringComparison.OrdinalIgnoreCase) ||
+                          p.State.Contains("Hook", StringComparison.OrdinalIgnoreCase);
+            Console.WriteLine($"  {(isTele ? "[TELE]" : "      ")} Prop={kv.Key,-8} Tpl={p.TemplateId,-10} Pos=({p.X,9:F1},{p.Y,9:F1},{p.Z,8:F1}) State='{p.State}' Len={p.Payload.Length}B [{p.Seq}]");
+            if (isTele)
+            {
+                Console.WriteLine($"         HEX: {Convert.ToHexString(p.Payload)}");
+            }
+        }
+
+        // 2. Print all S2C 0x12347179 / 0x1234717B / 0x1234717D / 0x12347A31 / 0x12344444 frames
+        Console.WriteLine("=== All S2C Interact / Grapple / Warp Frames ===");
+        foreach (var f in frames)
+        {
+            if (f.Opcode is 0x12347178u or 0x12347179u or 0x1234717Au or 0x1234717Bu or 0x1234717Cu or 0x1234717Du or
+                0x12347A30u or 0x12347A31u or 0x12344443u or 0x12344444u)
+            {
+                string hex = Convert.ToHexString(f.Payload.AsSpan(0, Math.Min(64, f.Payload.Length)));
+                string ascii = new string(f.Payload.Select(b => b >= 32 && b < 127 ? (char)b : '.').ToArray());
+                Console.WriteLine($"  [{f.SequenceIndex,5}] {f.Direction,-3} 0x{f.Opcode:X8} ({f.Payload.Length,3}B) {hex} | {ascii}");
+            }
+        }
     }
 
     private static string FindRepoRoot()

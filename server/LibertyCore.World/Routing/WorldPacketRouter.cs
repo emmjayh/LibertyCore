@@ -295,10 +295,24 @@ public sealed partial class WorldPacketRouter(
                 return true;
 
             case WorldOpcodes.ZoneGlideMorphEquipC2S:
+                if (session.EquippedGlideMorphId == 0)
+                {
+                    session.EquippedGlideMorphId = 1000402u;
+                }
+
                 outboundWriter.TryWrite(new RawPacketFrame(
                     WorldOpcodes.ZoneGlideMorphEquipAckS2C,
-                    new ZoneMorphAckNotify { MorphId = 1000402u }.ToByteArray()));
+                    new ZoneMorphAckNotify { MorphId = session.EquippedGlideMorphId }.ToByteArray()));
                 return true;
+
+            case WorldOpcodes.ZoneGlideStartC2S:
+                return HandleGlideStart(session, outboundWriter);
+
+            case WorldOpcodes.ZoneGlideMoveSyncC2S:
+                return HandleGlideMoveSync(session, frame.Payload);
+
+            case WorldOpcodes.ZoneGlideLandC2S:
+                return HandleGlideLand(session, outboundWriter);
 
             case WorldOpcodes.ZoneMorphActivateC2S:
                 return HandleMorphActivate(session, outboundWriter);
@@ -313,9 +327,39 @@ public sealed partial class WorldPacketRouter(
                 return HandleEntityWarpRequest(session, outboundWriter);
 
             case WorldOpcodes.ZonePropInteract1C2S:
+                if (IsInteractingWithKastletonFountain(session))
+                {
+                    return HandleKastletonFountainInteract1(session, outboundWriter);
+                }
+
+                if (TryHandleKastletonTeleporterInteract1(session, outboundWriter))
+                {
+                    return true;
+                }
+
                 if (session.ZoneId != TutorialZoneId)
                 {
                     ulong targetPropId = session.CurrentTargetEntityId > 1 ? session.CurrentTargetEntityId : 0UL;
+                    if (targetPropId != 0 &&
+                        session.SpawnedNpcs.TryGetValue(targetPropId, out NpcRuntimeState? targetNpc) &&
+                        !targetNpc.IsHostile)
+                    {
+                        int catId = targetNpc.IsWireEncodedNpcId ? (targetNpc.NpcTemplateId >> 1) : targetNpc.NpcTemplateId;
+                        NpcTemplateEntity? npcTmpl = null;
+                        gameDataRepository?.CachedCatalog?.Npcs.TryGetValue(catId, out npcTmpl);
+                        byte[]? npcInteract = BuildFriendlyNpcInteract1Payload(targetPropId, npcTmpl);
+                        if (npcInteract is not null)
+                        {
+                            outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.ZonePropInteract1S2C, npcInteract));
+                            return true;
+                        }
+                    }
+
+                    if (IsInteractingWithKastletonFountain(session, allowEncryptedWalkFallback: true))
+                    {
+                        return HandleKastletonFountainInteract1(session, outboundWriter);
+                    }
+
                     outboundWriter.TryWrite(new RawPacketFrame(
                         WorldOpcodes.ZonePropInteract1S2C,
                         new ZonePropInteractReply
@@ -336,6 +380,21 @@ public sealed partial class WorldPacketRouter(
                 return true;
 
             case WorldOpcodes.ZonePropInteract2C2S:
+                if (IsInteractingWithKastletonFountain(session))
+                {
+                    return HandleKastletonFountainInteract2(session, outboundWriter);
+                }
+
+                if (TryHandleKastletonTeleporterInteract2(session, outboundWriter))
+                {
+                    return true;
+                }
+
+                if (IsInteractingWithKastletonFountain(session, allowEncryptedWalkFallback: true))
+                {
+                    return HandleKastletonFountainInteract2(session, outboundWriter);
+                }
+
                 if (session.ZoneId != TutorialZoneId)
                 {
                     ulong targetPropId = session.CurrentTargetEntityId > 1 ? session.CurrentTargetEntityId : 0UL;
@@ -360,7 +419,28 @@ public sealed partial class WorldPacketRouter(
                 return true;
 
             case WorldOpcodes.ZonePropInteract3C2S:
+                if (IsInteractingWithKastletonFountain(session))
+                {
+                    return HandleKastletonFountainInteract3(session, frame.Payload, outboundWriter);
+                }
+
+                if (TryHandleKastletonTeleporterInteract3(session, outboundWriter))
+                {
+                    return true;
+                }
+
+                if (IsInteractingWithKastletonFountain(session, allowEncryptedWalkFallback: true))
+                {
+                    return HandleKastletonFountainInteract3(session, frame.Payload, outboundWriter);
+                }
+
                 return HandlePropInteractComplete(session, outboundWriter);
+
+            case WorldOpcodes.ZonePropInteract4C2S:
+                return HandlePropInteractClose(session, outboundWriter);
+
+            case WorldOpcodes.ZoneHookInteractC2S:
+                return HandleKastletonHookInteract(session, outboundWriter);
 
             case WorldOpcodes.ZoneNameCheckRequestC2S:
                 return await HandleZoneNameCheckAsync(session, frame.Payload, outboundWriter, cancellationToken).ConfigureAwait(false);

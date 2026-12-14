@@ -227,6 +227,7 @@ message ZonePlayerLoadResponse {
   int32 entity_index = 64;       // TODO: Unverified wire field — observed 182
   int32 unknown_field_69 = 69;   // TODO: Unverified wire field — observed 6
   int32 current_zone_id = 75;    // Verified: initial zone/subzone ID (observed: 1000402 / 20202)
+  bytes unlocked_waypoints_85 = 85; // Verified (kastleton.pcapng/talandre.pcapng): 128B unlocked World Map waypoints bitfield
   string server_label = 98;      // TODO: Unverified wire field — observed "992"
   GateTimestamp server_time = 99; // Verified: Unix seconds + nanos
   ZoneClientVersionInfo client_version = 100; // TODO: Unverified wire field
@@ -245,6 +246,7 @@ message ZonePlayerLoadResponse {
   ZoneBytePayloadWrapper tutorial_flags_156 = 156; // TODO: Unverified wire field — 64B bitfield
   bytes tutorial_flags_167 = 167; // TODO: Unverified wire field — 128B bitfield
   bytes tutorial_flags_168 = 168; // TODO: Unverified wire field — 128B bitfield
+  bytes unlocked_regions_176 = 176; // Verified (kastleton.pcapng/talandre.pcapng): packed varint unlocked World Map region/waypoint IDs
   ZoneSkillVariantTable skill_variants = 177;    // Verified: starter active skill specialization table
   ZoneUnlockedPresetsInfo unlocked_presets_181 = 181; // TODO: Unverified wire field
 }
@@ -753,6 +755,7 @@ message ZoneNpcSpawnNotify {
   float scale_or_yaw = 14;
   int32 current_hp = 15;
   ZoneNpcSpawnSub18 sub_18 = 18;   // TODO: Unverified wire field — observed {1:2, 4:1}
+  repeated bytes actor_states_19 = 19; // Verified (kastleton.pcapng): Friendly=1887214272+1905336214, Hostile=1905467286
   ZoneSlotTabEntry flag_21 = 21;  // TODO: Unverified wire field — observed {1:1}
   int32 unknown_field_22 = 22;    // TODO: Unverified wire field — observed 148
   int32 unknown_field_26 = 26;    // TODO: Unverified wire field — observed 1
@@ -760,6 +763,7 @@ message ZoneNpcSpawnNotify {
   int32 unknown_field_29 = 29;
   int32 unknown_field_30 = 30;
   int32 zone_npc_id = 32;
+  int32 unknown_field_36 = 36;    // Verified (kastleton.pcapng): 1 on friendly/interactable town NPCs
   int32 flag_46 = 46;
   int32 hp_percent = 47;
 }

@@ -80,13 +80,59 @@ def load_verified_spawns(repo_root: Path) -> tuple[list[dict[str, Any]], list[di
     return [], DEFAULT_SAFE_POINTS
 
 
+def load_transient_summon_npc_ids(repo_root: Path) -> set[int]:
+    """Return catalog NPC IDs for temporary player-summoned remote NPCs (e.g., Solia) that should not be baked as static spawns."""
+    transient: set[int] = {10010051, 10010052, 10010053}
+    npcs_data = load_json(repo_root / "tools" / "data" / "npcs.json")
+    if isinstance(npcs_data, dict) and isinstance(npcs_data.get("records"), list):
+        for row in npcs_data["records"]:
+            name = str(row.get("display_name") or row.get("name_key") or "")
+            if "Common_Remote" in name:
+                nid = int(row.get("npc_id") or 0)
+                if nid > 0:
+                    transient.add(nid)
+    return transient
+
+
 def build_world_npcs(repo_root: Path) -> int:
     out_dir = repo_root / "tools" / "data"
     records, safe_points = load_verified_spawns(repo_root)
+    transient_ids = load_transient_summon_npc_ids(repo_root)
+
+    def is_transient_summon(row: dict[str, Any]) -> bool:
+        raw_id = int(row.get("npc_id", 0))
+        return raw_id in transient_ids or (raw_id >> 1) in transient_ids
+
+    # Merge any extracted open-world capture spawns (e.g., data/probe_out/world/spawns_kastleton.json)
+    by_entity: dict[int, dict[str, Any]] = {}
+    for row in records:
+        eid = int(row.get("entity_id", 0))
+        if eid > 0 and not is_transient_summon(row):
+            by_entity[eid] = row
+
+    probe_world_dir = repo_root / "data" / "probe_out" / "world"
+    if probe_world_dir.is_dir():
+        for extra_path in sorted(probe_world_dir.glob("spawns_*.json")):
+            if extra_path.name == "spawns_20212.json":
+                continue
+            extra = load_json(extra_path)
+            if not isinstance(extra, dict) or not isinstance(extra.get("records"), list):
+                continue
+            for row in extra["records"]:
+                eid = int(row.get("entity_id", 0))
+                if eid <= 0 or is_transient_summon(row):
+                    continue
+                normalized = dict(row)
+                # Retail Solisium open-world captures use Zone 20000; map onto emulator OpenWorldZoneId (20212).
+                if int(normalized.get("zone_id", 0)) == 20000:
+                    normalized["zone_id"] = 20212
+                by_entity[eid] = normalized
+
+    merged = list(by_entity.values())
     return write_json_table(
         out_dir / "world_npcs.json",
         "world_npcs",
-        records,
+        merged,
         sort_key="entity_id",
         extra_meta={"safe_points": safe_points},
     )
