@@ -63,6 +63,7 @@ public sealed class EmbeddedJsonCatalogLoader : IGameDataRepository
     public FrozenDictionary<int, ZoneTemplateRecord> Zones { get; private set; } = FrozenDictionary<int, ZoneTemplateRecord>.Empty;
     public FrozenDictionary<ulong, WorldObjectRecord> WorldObjects { get; private set; } = FrozenDictionary<ulong, WorldObjectRecord>.Empty;
     public FrozenDictionary<int, AbnormalTemplateRecord> Abnormals { get; private set; } = FrozenDictionary<int, AbnormalTemplateRecord>.Empty;
+    public FrozenDictionary<string, AbnormalTemplateRecord> AbnormalsByName { get; private set; } = FrozenDictionary<string, AbnormalTemplateRecord>.Empty;
     public FrozenDictionary<int, CraftRecipeRecord> Crafts { get; private set; } = FrozenDictionary<int, CraftRecipeRecord>.Empty;
     public FrozenDictionary<int, AchievementTemplateRecord> Achievements { get; private set; } = FrozenDictionary<int, AchievementTemplateRecord>.Empty;
     public FrozenDictionary<int, TeleportTemplateRecord> Teleports { get; private set; } = FrozenDictionary<int, TeleportTemplateRecord>.Empty;
@@ -321,6 +322,10 @@ public sealed class EmbeddedJsonCatalogLoader : IGameDataRepository
         Zones = zonesTask.Result;
         WorldObjects = worldObjectsTask.Result;
         Abnormals = abnormalsTask.Result;
+        AbnormalsByName = Abnormals.Values
+            .Where(a => !string.IsNullOrWhiteSpace(a.NameKey))
+            .GroupBy(a => a.NameKey, StringComparer.OrdinalIgnoreCase)
+            .ToFrozenDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
         Crafts = craftsTask.Result;
         Achievements = achievementsTask.Result;
         Teleports = teleportsTask.Result;
@@ -354,7 +359,7 @@ public sealed class EmbeddedJsonCatalogLoader : IGameDataRepository
             $"Abnormals={Abnormals.Count}, Crafts={Crafts.Count}, Achievements={Achievements.Count}, Teleports={Teleports.Count}, Levels={Levels.Count}, Social={Social.Count}, NavCells={navCells}, WorldSpawns={spawnsByEntity.Count}, " +
             $"SafePoints={safePoints.Count}, TutorialSteps={tutorialSteps.Count} (localization disk-only).");
 
-        return new WorldTemplateCatalog(
+        var catalog = new WorldTemplateCatalog(
             Skills: skills,
             Items: items,
             Npcs: npcs,
@@ -379,7 +384,17 @@ public sealed class EmbeddedJsonCatalogLoader : IGameDataRepository
             Achievements: Achievements,
             Teleports: Teleports,
             Levels: Levels,
-            Social: Social);
+            Social: Social,
+            AbnormalsByName: AbnormalsByName);
+
+        // Hydrate the shared runtime skill registry from the embedded catalog once so open-world casts
+        // resolve real effect descriptors (stun/bind/heal/buff/DoT) and timings without a hard-coded table.
+        (int hydratedSkills, int hydratedBindings, int hydratedCombos) =
+            LibertyCore.World.Combat.SkillDefinitionRegistry.Default.HydrateFromCatalog(catalog);
+        _infoLogger?.Invoke(
+            $"SkillDefinitionRegistry hydrated from catalog: Skills={hydratedSkills}, WeaponBindings={hydratedBindings}, ComboLinks={hydratedCombos}.");
+
+        return catalog;
     }
 
     private Stream? OpenCatalogStream(string fileName)
@@ -438,8 +453,28 @@ public sealed class EmbeddedJsonCatalogLoader : IGameDataRepository
                 DisplayName = GetString(r, "display_name"),
                 WeaponType = GetString(r, "weapon_type"),
                 ManaCost = GetInt(r, "mana_cost"),
+                StaminaCost = GetInt(r, "stamina_cost"),
                 CooldownMs = cooldownMs,
+                GlobalCooldownMs = gcdMs,
                 RangeCm = GetInt(r, "range_cm", 350),
+                MinRangeCm = GetInt(r, "min_range_cm"),
+                AreaRangeCm = GetInt(r, "area_range_cm"),
+                CastTimeMs = castMs,
+                HitFrameMs = hitFrameMs,
+                AnimationDurationMs = animMs,
+                TimerAMs = timerAMs,
+                HitTimeMs = hitTimeMs,
+                SkillCategory = GetString(r, "skill_category"),
+                DamageType = GetString(r, "damage_type"),
+                AttackSide = GetString(r, "attack_side"),
+                TargetBase = GetString(r, "target_base"),
+                PrimaryDamageFormula = GetString(r, "primary_damage_formula"),
+                ConeAngleDeg = GetFloat(r, "cone_angle_deg"),
+                ProjectileSpeed = GetFloat(r, "projectile_speed"),
+                HeightMinCm = GetInt(r, "height_min_cm"),
+                HeightMaxCm = GetInt(r, "height_max_cm"),
+                CanMoveDuringSkill = GetBool(r, "can_move_during_skill"),
+                IsPcSkill = GetBool(r, "is_pc_skill"),
                 RawPropertiesJson = BuildNormalizedTimingJson(skillDelaySec, hitDelaySec, castMs, hitFrameMs, animMs, timerAMs, hitTimeMs, gcdMs)
             };
         }
@@ -474,11 +509,40 @@ public sealed class EmbeddedJsonCatalogLoader : IGameDataRepository
 
             int gcdMs = Math.Max(200, GetInt(r, "global_cooldown_ms", 400));
 
+            List<SkillEffectDescriptor> descriptors = [];
+            if (r.TryGetProperty("effects", out JsonElement effectsEl) && effectsEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement e in effectsEl.EnumerateArray())
+                {
+                    if (e.ValueKind != JsonValueKind.Object) continue;
+                    string key = GetString(e, "key");
+                    if (string.IsNullOrEmpty(key)) continue;
+                    descriptors.Add(new SkillEffectDescriptor(
+                        Key: key,
+                        Uid: GetInt(e, "uid"),
+                        Group: GetString(e, "group"),
+                        Abnormal: GetString(e, "abnormal"),
+                        FormulaKey: GetString(e, "formula_key"),
+                        FormulaType: GetString(e, "formula_type"),
+                        Potency: GetFloat(e, "potency"),
+                        FlatAmount: GetFloat(e, "flat_amount"),
+                        Min: GetFloat(e, "min"),
+                        Max: GetFloat(e, "max"),
+                        Mul: GetFloat(e, "mul"),
+                        Mul2: GetFloat(e, "mul2"),
+                        Tooltip1: GetFloat(e, "tooltip1"),
+                        Tooltip2: GetFloat(e, "tooltip2"),
+                        AreaRangeCm: GetFloat(e, "area_cm"),
+                        ProjectileSpeed: GetFloat(e, "projectile_speed")));
+                }
+            }
+
             dict[skillId] = new SkillEffectEntity
             {
                 SkillId = skillId,
                 EffectType = GetString(r, "effect_type", "damage"),
                 TargetType = GetString(r, "target_type", "single_enemy"),
+                WeaponType = GetString(r, "weapon_type"),
                 MpCost = GetInt(r, "mana_cost"),
                 StaminaCost = GetInt(r, "stamina_cost"),
                 MinRangeCm = GetInt(r, "min_range_cm"),
@@ -489,7 +553,12 @@ public sealed class EmbeddedJsonCatalogLoader : IGameDataRepository
                 DamageMultiplier = GetFloat(r, "damage_multiplier", 1.0f),
                 DashDistanceCm = GetInt(r, "dash_distance_cm"),
                 StopOffsetCm = GetInt(r, "stop_offset_cm", 180),
-                RawPropertiesJson = BuildNormalizedTimingJson(skillDelaySec, hitDelaySec, castMs, hitFrameMs, animMs, timerAMs, hitTimeMs, gcdMs)
+                DamageType = GetString(r, "damage_type"),
+                PrimaryEffectKey = GetString(r, "primary_effect_key"),
+                PrimaryFormulaType = GetString(r, "primary_formula_type"),
+                PrimaryFormulaKey = GetString(r, "primary_formula_key"),
+                RawPropertiesJson = BuildNormalizedTimingJson(skillDelaySec, hitDelaySec, castMs, hitFrameMs, animMs, timerAMs, hitTimeMs, gcdMs),
+                Effects = descriptors
             };
         }
 
@@ -911,7 +980,24 @@ public sealed class EmbeddedJsonCatalogLoader : IGameDataRepository
         {
             int id = GetInt(r, "abnormal_id");
             if (id <= 0) continue;
-            dict[id] = new AbnormalTemplateRecord(id, GetString(r, "name_key"), GetString(r, "good_or_bad"), GetBool(r, "is_debuff"), GetInt(r, "stack_cap", 1), GetInt(r, "priority"), GetBool(r, "disables_move"), GetBool(r, "disables_attack"), GetBool(r, "disables_defense"));
+            dict[id] = new AbnormalTemplateRecord(
+                id,
+                GetString(r, "name_key"),
+                GetString(r, "good_or_bad"),
+                GetBool(r, "is_debuff"),
+                GetInt(r, "stack_cap", 1),
+                GetInt(r, "priority"),
+                GetBool(r, "disables_move"),
+                GetBool(r, "disables_attack"),
+                GetBool(r, "disables_defense"),
+                ModifyGroup: GetString(r, "modify_group"),
+                DisablesMoveSkill: GetBool(r, "disables_move_skill"),
+                DisablesRotation: GetBool(r, "disables_rotation"),
+                DisablesJump: GetBool(r, "disables_jump"),
+                DisablesEquip: GetBool(r, "disables_equip"),
+                DisablesItem: GetBool(r, "disables_item"),
+                Stealth: GetBool(r, "stealth"),
+                PreventsTargeting: GetBool(r, "prevents_targeting"));
         }
         return dict.ToFrozenDictionary();
     }

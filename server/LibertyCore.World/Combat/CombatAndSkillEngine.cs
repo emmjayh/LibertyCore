@@ -112,6 +112,12 @@ public sealed class CombatAndSkillEngine(
                 SkillEffectProcessor.ApplyTargetHitEffects(targetNpc, hitDef.Effects, now);
             }
 
+            if (!killedTarget && !impact.IsEvaded)
+            {
+                // Catalog-driven hit effects (TLEffectProperty.Abnormal -> abnormals.json ModifyGroup/flags).
+                SkillEffectProcessor.ApplyCatalogHitEffects(targetNpc, gameDataRepository, impact.SkillHash, 0u, now);
+            }
+
             var hitEffect = new ZoneSkillHitEffectNotify
             {
                 EffectId = impact.EffectId,

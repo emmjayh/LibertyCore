@@ -57,7 +57,30 @@ public sealed record LootTemplateRecord(int LootId, string NameKey, string Sourc
 public sealed record MorphTemplateRecord(int MorphId, string NameKey, string DisplayName, string MorphType, float MoveSpeed);
 public sealed record ZoneTemplateRecord(int ZoneId, string NameKey, string DisplayName, string ZoneType, float PosX, float PosY, float PosZ, int Yaw, bool IsSafePoint);
 public sealed record WorldObjectRecord(ulong ObjectId, string GuidHex, string Category, string SourceTable);
-public sealed record AbnormalTemplateRecord(int AbnormalId, string NameKey, string GoodOrBad, bool IsDebuff, int StackCap, int Priority, bool DisablesMove, bool DisablesAttack, bool DisablesDefense);
+public sealed record AbnormalTemplateRecord(
+    int AbnormalId,
+    string NameKey,
+    string GoodOrBad,
+    bool IsDebuff,
+    int StackCap,
+    int Priority,
+    bool DisablesMove,
+    bool DisablesAttack,
+    bool DisablesDefense,
+    string ModifyGroup = "",
+    bool DisablesMoveSkill = false,
+    bool DisablesRotation = false,
+    bool DisablesJump = false,
+    bool DisablesEquip = false,
+    bool DisablesItem = false,
+    bool Stealth = false,
+    bool PreventsTargeting = false)
+{
+    /// <summary>True when the abnormal's <c>EModifyGroup</c> or name marks hard crowd control.</summary>
+    public bool IsHardCrowdControl =>
+        ModifyGroup is "kStun" or "kBind" or "kSleep" or "kPetrification" or "kSilence" or "kBlind" or "kCollide" or "kFear"
+        || DisablesMove || DisablesAttack;
+}
 public sealed record CraftRecipeRecord(int CraftId, string NameKey, string CraftType, string ResultItem, int MaxCount, float CriticalRate, float FailureRate);
 public sealed record AchievementTemplateRecord(int AchievementId, string GuidHex, string AchievementType, string RewardKey, int GoalPoint, bool IsHidden);
 public sealed record TeleportTemplateRecord(int TeleportId, string NameKey, int MapId, float PosX, float PosY, float PosZ);
@@ -92,7 +115,8 @@ public sealed record WorldTemplateCatalog(
     FrozenDictionary<int, AchievementTemplateRecord>? Achievements = null,
     FrozenDictionary<int, TeleportTemplateRecord>? Teleports = null,
     FrozenDictionary<int, LevelProgressionRecord>? Levels = null,
-    FrozenDictionary<int, SocialTemplateRecord>? Social = null);
+    FrozenDictionary<int, SocialTemplateRecord>? Social = null,
+    FrozenDictionary<string, AbnormalTemplateRecord>? AbnormalsByName = null);
 
 /// <summary>
 /// Read-only static game-data lookup service backed by embedded <c>tools/data/*.json</c> catalogs with verified fallback defaults.
@@ -112,6 +136,13 @@ public interface IGameDataRepository
     FrozenDictionary<ulong, WorldObjectRecord> WorldObjects => CachedCatalog?.WorldObjects ?? FrozenDictionary<ulong, WorldObjectRecord>.Empty;
 
     FrozenDictionary<int, AbnormalTemplateRecord> Abnormals => CachedCatalog?.Abnormals ?? FrozenDictionary<int, AbnormalTemplateRecord>.Empty;
+
+    FrozenDictionary<string, AbnormalTemplateRecord> AbnormalsByName =>
+        CachedCatalog?.AbnormalsByName ?? FrozenDictionary<string, AbnormalTemplateRecord>.Empty;
+
+    /// <summary>Resolves a <c>TLEffectProperty.Abnormal</c> row name (e.g. <c>abn_WP_SW2_Stun</c>) to its template record.</summary>
+    AbnormalTemplateRecord? ResolveAbnormalByName(string? nameKey) =>
+        !string.IsNullOrWhiteSpace(nameKey) && AbnormalsByName.TryGetValue(nameKey, out AbnormalTemplateRecord? found) ? found : null;
 
     FrozenDictionary<int, CraftRecipeRecord> Crafts => CachedCatalog?.Crafts ?? FrozenDictionary<int, CraftRecipeRecord>.Empty;
 

@@ -85,12 +85,9 @@ public static class SkillExecutionEngine
         int catalogCooldownMs = effect is { CooldownMs: > 0 }
             ? effect.CooldownMs
             : (tpl is { CooldownMs: > 0 } ? tpl.CooldownMs : 0);
-        // Never let TLSkill.json's short skill_delay (~500ms animation time) overwrite an active skill's real multi-second cooldown.
-        int cooldownMs = isBasic
-            ? (catalogCooldownMs > 0 ? catalogCooldownMs : fallbackCooldownMs)
-            : (fallbackCooldownMs >= 2000
-                ? Math.Max(catalogCooldownMs >= 2000 ? catalogCooldownMs : 0, fallbackCooldownMs)
-                : (catalogCooldownMs > 0 ? catalogCooldownMs : fallbackCooldownMs));
+        // tools/data/skills.json + skill_effects.json resolve real level-1 cooldowns from TLFormulaParameterNew
+        // (e.g. SW2_MainAttack_CoolDown=9000ms, SW2_StunAttack_CoolDown=24000ms); fall back to the profile only when absent.
+        int cooldownMs = catalogCooldownMs > 0 ? catalogCooldownMs : fallbackCooldownMs;
 
         int weaponSlot = fallbackWeaponSlot;
         string weaponType = !string.IsNullOrWhiteSpace(tpl?.WeaponType)
@@ -123,9 +120,28 @@ public static class SkillExecutionEngine
             }
         }
 
-        // Resolve normalized millisecond timings from data/server_data/skills.json & skill_effects.json.
+        // Resolve normalized millisecond timings from tools/data/skills.json & skill_effects.json.
         (int jsonTimerAMs, int jsonHitTimeMs, int jsonHitFrameMs, int jsonCastMs, int jsonAnimMs, bool timingHit, string timingSource) =
             ResolveUsmapTiming(effect, tpl);
+        // Prefer typed catalog timing fields when RawPropertiesJson was not populated.
+        if (!timingHit)
+        {
+            int typedTimerA = tpl is { TimerAMs: > 0 } ? tpl.TimerAMs : (effect?.CastTimeMs ?? 0);
+            int typedHitTime = tpl is { HitTimeMs: > 0 } ? tpl.HitTimeMs : 0;
+            int typedHitFrame = tpl is { HitFrameMs: > 0 } ? tpl.HitFrameMs : 0;
+            int typedCast = tpl is { CastTimeMs: > 0 } ? tpl.CastTimeMs : (effect?.CastTimeMs ?? 0);
+            int typedAnim = tpl is { AnimationDurationMs: > 0 } ? tpl.AnimationDurationMs : typedCast;
+            if (typedTimerA > 0 || typedHitTime > 0 || typedHitFrame > 0 || typedCast > 0)
+            {
+                jsonTimerAMs = typedTimerA;
+                jsonHitTimeMs = typedHitTime;
+                jsonHitFrameMs = typedHitFrame;
+                jsonCastMs = typedCast;
+                jsonAnimMs = typedAnim;
+                timingHit = true;
+                timingSource = "LibertyCore.Data.typed_catalog";
+            }
+        }
         int globalCooldownMs = effect is { GlobalCooldownMs: > 0 } ? Math.Max(700, effect.GlobalCooldownMs) : 750;
         bool catalogHit = timingHit || tpl is not null || effect is not null;
 

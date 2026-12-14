@@ -3733,6 +3733,114 @@ internal static class Program
                 "Explicit IsWireEncodedNpcId=true NPC must not be double-encoded");
         });
 
+        await RunTestAsync("53. Retail Combat Catalog: Formula Resolution, TLEffectProperty Graph & Abnormal ModifyGroups", async () =>
+        {
+            var repo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await repo.LoadWorldCatalogAsync(CancellationToken.None);
+
+            // 1. TLFormulaParameterNew resolves cost / cooldown and TLFormulaRangeNew resolves weapon-scaled range.
+            Assert(catalog.Skills.TryGetValue(967094537, out SkillTemplateEntity? gaiaCrash) &&
+                   gaiaCrash.ManaCost == 180 && gaiaCrash.CooldownMs == 24000 && gaiaCrash.RangeCm == 350 &&
+                   gaiaCrash.TimerAMs == 2700 && gaiaCrash.HitTimeMs == 2000 &&
+                   gaiaCrash.PrimaryDamageFormula == "SW2_GaiaCrash_DD",
+                "GaiaCrash (967094537) must resolve real 180 MP / 24000ms CD / 350cm range / 2700ms timer / SW2_GaiaCrash_DD");
+
+            Assert(catalog.SkillEffects is not null &&
+                   catalog.SkillEffects.TryGetValue(967094537, out SkillEffectEntity? gaiaEff) &&
+                   MathF.Abs(gaiaEff.DamageMultiplier - 2.55f) < 0.01f &&
+                   gaiaEff.PrimaryEffectKey == "WP_SW2_S_GaiaCrash_DD" &&
+                   gaiaEff.PrimaryFormulaType == "kAmountFromAttackPower" &&
+                   gaiaEff.Effects.Any(e => e.Key == "WP_SW2_S_GaiaCrash_DD" && e.Group == "Direct_Damage" && MathF.Abs(e.Potency - 2.55f) < 0.01f && MathF.Abs(e.FlatAmount - 37f) < 0.01f) &&
+                   gaiaEff.Effects.Any(e => e.Key == "WP_SW2_S_GaiaCrash_Pattern1" && e.Group == "Pattern" && MathF.Abs(e.AreaRangeCm - 400f) < 0.01f),
+                "GaiaCrash must link TLEffectProperty rows to its 255%+37 SW2_GaiaCrash_DD formula and 400cm Pattern1-4 rows");
+
+            Assert(catalog.SkillEffects!.TryGetValue(947954158, out SkillEffectEntity? basicEff) &&
+                   basicEff.PrimaryEffectKey == "WP_SW2_S_BasicAttack_1_DD" &&
+                   basicEff.PrimaryFormulaType == "kAmountFromAttackPowerForPrimeAttack" &&
+                   MathF.Abs(basicEff.DamageMultiplier - 1.0f) < 0.01f &&
+                   catalog.Skills[947954158].RangeCm == 350 && catalog.Skills[947954158].DamageType == "kMelee",
+                "Greatsword BasicAttack_1 must resolve SW2_PrimeAttack_DD 100% potency and 350cm melee range");
+
+            Assert(catalog.SkillEffects!.TryGetValue(955968982, out SkillEffectEntity? dashEff) &&
+                   catalog.Skills[955968982].CooldownMs == 15000 && catalog.Skills[955968982].ManaCost == 100 &&
+                   catalog.Skills[955968982].RangeCm == 903 && MathF.Abs(dashEff.DamageMultiplier - 1.1f) < 0.01f &&
+                   dashEff.PrimaryFormulaType == "kAmountFromAttackPowerMultiplyMoveDistance" &&
+                   dashEff.Effects.Any(e => e.Key == "WP_SW2_S_DashAttack_Bind" && e.Abnormal == "abn_WP_SW2_DashAttack_Bind"),
+                "DashAttack_Hero must resolve 2.58x 350cm=903cm range, 100 MP / 15000ms CD and the Bind effect row");
+
+            Assert(catalog.Skills.TryGetValue(962272451, out SkillTemplateEntity? strongShot) &&
+                   strongShot.ManaCost == 60 && strongShot.CooldownMs == 6000 && strongShot.RangeCm == 1600 &&
+                   catalog.SkillEffects!.TryGetValue(962272451, out SkillEffectEntity? strongEff) &&
+                   strongEff is { PrimaryFormulaKey: "BO_StrongShot_DD_from_Range" } &&
+                   MathF.Abs(strongEff.DamageMultiplier - 3.2f) < 0.01f,
+                "Longbow StrongShot_Hero must resolve 60 MP / 6000ms CD / 1600cm range and 320% range-scaled formula");
+
+            // 2. All TLAbnormalState_*.json tables merged with ModifyGroup + disable flags.
+            Assert(catalog.Abnormals is { Count: >= 10000 }, $"Expected merged abnormal states >=10000, got {catalog.Abnormals?.Count ?? 0}");
+            Assert(catalog.AbnormalsByName!.TryGetValue("abn_WP_SW2_Stun", out AbnormalTemplateRecord? stunAbn) &&
+                   stunAbn is { ModifyGroup: "kStun", DisablesMove: true, DisablesAttack: true, IsHardCrowdControl: true },
+                "abn_WP_SW2_Stun must expose kStun ModifyGroup with move+attack disable flags");
+            Assert(catalog.AbnormalsByName.TryGetValue("abn_WP_SW2_DashAttack_Bind", out AbnormalTemplateRecord? bindAbn) &&
+                   bindAbn is { ModifyGroup: "kBind", DisablesMove: true, DisablesAttack: false, IsHardCrowdControl: true },
+                "abn_WP_SW2_DashAttack_Bind must expose kBind ModifyGroup with move-only disable");
+            Assert(catalog.AbnormalsByName.TryGetValue("abn_WP_SW2_StunAttackArmorDebuff", out AbnormalTemplateRecord? armorDebuff) &&
+                   armorDebuff is { ModifyGroup: "kWeaken", IsDebuff: true },
+                "abn_WP_SW2_StunAttackArmorDebuff must resolve kWeaken debuff template");
+
+            // 3. Runtime registry hydrates real catalog metadata (non-tutorial Greatsword/Staff skills).
+            LibertyCore.World.Combat.SkillDefinition? gaiaDef = LibertyCore.World.Combat.SkillDefinitionRegistry.Default.TryGet(1934189074u);
+            Assert(gaiaDef is not null && gaiaDef.MpCost == 180 && gaiaDef.CooldownMs == 24000 && gaiaDef.RangeCm == 350,
+                $"Hydrated registry must expose GaiaCrash wire 1934189074 with real 180 MP / 24000ms / 350cm, got {gaiaDef?.MpCost}/{gaiaDef?.CooldownMs}/{gaiaDef?.RangeCm}");
+            LibertyCore.World.Combat.SkillDefinition? staffBasic = LibertyCore.World.Combat.SkillDefinitionRegistry.Default.TryGet(1896723514u);
+            Assert(staffBasic is not null && staffBasic.RangeCm == 1600 && staffBasic.CooldownMs == 1444 && staffBasic.PerHitDamage == 100,
+                $"Hydrated registry must expose Staff BasicAttack_1 wire 1896723514 with 1600cm range / 1444ms / 100 potency, got {staffBasic?.RangeCm}/{staffBasic?.CooldownMs}/{staffBasic?.PerHitDamage}");
+        });
+
+        await RunTestAsync("54. Catalog-Driven Combat Runtime: Real MP/Cooldown/Timings, Stun/Bind Application & Heal Casts", async () =>
+        {
+            var repo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await repo.LoadWorldCatalogAsync(CancellationToken.None);
+            var session = new WorldSessionState(Guid.NewGuid(), 11000) { MaxMp = 3000, CurrentMp = 3000, CurrentHp = 3000, MaxHp = 5562 };
+
+            // 1. SkillExecutionEngine resolves real cost / cooldown / range / timings / potency from the catalog.
+            ResolvedSkillExecution gaia = SkillExecutionEngine.Resolve(session, repo, 1934189074u, 0u, 50, 0, 350, 1000, 0);
+            Assert(gaia.CatalogHit && gaia.MpCost == 180 && gaia.CooldownMs == 24000 && gaia.MaxRangeCm == 350 &&
+                   gaia.TimerAMs == 2700 && gaia.HitTimeMs == 2000 && MathF.Abs(gaia.DamageMultiplier - 2.55f) < 0.01f,
+                $"GaiaCrash Resolve must return 180 MP / 24000ms CD / 350cm / TimerA 2700 / HitTime 2000 / 2.55x, got MP={gaia.MpCost} CD={gaia.CooldownMs} Range={gaia.MaxRangeCm} TimerA={gaia.TimerAMs} HitTime={gaia.HitTimeMs} Mult={gaia.DamageMultiplier}");
+
+            ResolvedSkillExecution staffHit = SkillExecutionEngine.Resolve(session, repo, 1896723514u, 0u, 10, 0, 350, 1000, 0);
+            Assert(staffHit.CatalogHit && staffHit.MaxRangeCm == 1600 && staffHit.TimerAMs == 1444 && staffHit.HitTimeMs == 999 &&
+                   staffHit.CooldownMs == 1444 && MathF.Abs(staffHit.DamageMultiplier - 1.0f) < 0.01f,
+                $"Staff BasicAttack_1 Resolve must return 1600cm / TimerA 1444 / HitTime 999 / CD 1444, got Range={staffHit.MaxRangeCm} TimerA={staffHit.TimerAMs} HitTime={staffHit.HitTimeMs} CD={staffHit.CooldownMs}");
+
+            // 2. Formula potency resolver uses linked TLEffectProperty descriptor (not fallback heuristics).
+            SkillPotency gaiaPotency = CombatDamageCalculator.ResolveSkillPotency(
+                catalog.Skills[967094537], catalog.SkillEffects![967094537], fallbackPerHitDamage: 116, DamageType.Melee, referenceBaseWeaponDamage: 105f);
+            Assert(MathF.Abs(gaiaPotency.PotencyMultiplier - 2.55f) < 0.01f && MathF.Abs(gaiaPotency.FlatSkillDamage - 37f) < 0.01f,
+                $"ResolveSkillPotency must use catalog GaiaCrash descriptor (2.55x + 37 flat), got {gaiaPotency.PotencyMultiplier}x + {gaiaPotency.FlatSkillDamage}");
+
+            // 3. Catalog hit effects apply Stun (kStun) / Bind (kBind) but ignore non-CC flag abnormals.
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            var stunTarget = new NpcRuntimeState { EntityId = 70001UL, NpcTemplateId = 2020018, MaxHp = 2600, CurrentHp = 2600, IsHostile = true };
+            int stunApplied = LibertyCore.World.Combat.SkillEffectProcessor.ApplyCatalogHitEffects(stunTarget, repo, 1911735536u, 0u, now);
+            Assert(stunApplied >= 1 && stunTarget.StunnedUntilUtc > now, $"StunAttack_Hero must apply Stun from abn_WP_SW2_Stun (applied={stunApplied})");
+
+            var bindTarget = new NpcRuntimeState { EntityId = 70002UL, NpcTemplateId = 2020018, MaxHp = 2600, CurrentHp = 2600, IsHostile = true };
+            int bindApplied = LibertyCore.World.Combat.SkillEffectProcessor.ApplyCatalogHitEffects(bindTarget, repo, 1911937964u, 0u, now);
+            Assert(bindApplied >= 1 && bindTarget.BoundUntilUtc > now && bindTarget.StunnedUntilUtc == DateTimeOffset.MinValue,
+                $"DashAttack_Hero must apply Bind (kBind) without Stun (applied={bindApplied})");
+
+            var flagTarget = new NpcRuntimeState { EntityId = 70003UL, NpcTemplateId = 2020018, MaxHp = 2600, CurrentHp = 2600, IsHostile = true };
+            LibertyCore.World.Combat.SkillEffectProcessor.ApplyCatalogHitEffects(flagTarget, repo, 1912351328u, 0u, now);
+            Assert(flagTarget.StunnedUntilUtc == DateTimeOffset.MinValue && flagTarget.BoundUntilUtc == DateTimeOffset.MinValue,
+                "MainAttack_Hero non-CC flag abnormal must not stun or bind the target");
+
+            // 4. Catalog self-cast heal applies Instant_Heal descriptor amount.
+            var healSession = new WorldSessionState(Guid.NewGuid(), 11000) { CurrentHp = 3000, MaxHp = 5562 };
+            int healed = LibertyCore.World.Combat.SkillEffectProcessor.ApplyCatalogCastEffects(healSession, repo, 1886292806u, 0u, now);
+            Assert(healed >= 1 && healSession.CurrentHp == 4200, $"Potion Normal_03 must heal 1200 HP (3000 -> 4200), got {healSession.CurrentHp} (applied={healed})");
+        });
+
         Console.WriteLine("======================================================================");
         Console.WriteLine($" Result: {_passed} passed, {_skipped} skipped (missing fixture), {_failed} failed");
         Console.WriteLine("======================================================================");

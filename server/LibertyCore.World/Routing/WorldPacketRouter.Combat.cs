@@ -432,13 +432,12 @@ public sealed partial class WorldPacketRouter
                     SkillCastProfile baseProfile = dmgType == DamageType.Melee
                         ? PrimaryRmbSkillProfile with { HitCount = 1 }
                         : SecondaryRmbSkillProfile;
-                    profile = baseProfile with
-                    {
-                        SkillHash = chargedHash,
-                        ParentSkillId = chargedHash,
-                        WeaponSlot = activeWeaponSlot,
-                        RangeCm = rangeCm
-                    };
+                    profile = BuildCatalogSkillProfile(
+                        chargedHash,
+                        chargedHash,
+                        activeWeaponSlot,
+                        activeWeaponSlot == 1 ? 152 : 120,
+                        baseProfile with { HitCount = 1, WeaponSlot = activeWeaponSlot, RangeCm = rangeCm });
                 }
                 else
                 {
@@ -867,6 +866,13 @@ public sealed partial class WorldPacketRouter
                     {
                         SkillChainTracker.OnActiveSkillCast(session, SkillDefinitionRegistry.Default, profile.SkillHash, now);
                     }
+                }
+
+                bool registryHandlesCastSelfEffects = registeredDef?.Effects.Any(e =>
+                    e.Kind is SkillEffectKind.HpHeal or SkillEffectKind.MpRestore or SkillEffectKind.AttackUp or SkillEffectKind.DefenseUp or SkillEffectKind.Shield) == true;
+                if (!registryHandlesCastSelfEffects)
+                {
+                    SkillEffectProcessor.ApplyCatalogCastEffects(session, gameDataRepository, profile.SkillHash, profile.ParentSkillId, now);
                 }
 
                 int animationLockMs = CombatMath.ComputeActionLockMs(
@@ -1445,11 +1451,21 @@ public sealed partial class WorldPacketRouter
             (_, _, uint defId) = _equipmentHandler.ResolveWeaponHotbarFromCatalog(equipped);
             if (defId != 0u)
             {
-                return BlockSkillProfile with
+                SkillCastProfile catalogBlock = BuildCatalogSkillProfile(
+                    defId,
+                    defId,
+                    session.ActiveWeaponSlot,
+                    118,
+                    BlockSkillProfile with { SkillHash = defId, ParentSkillId = defId, WeaponSlot = session.ActiveWeaponSlot });
+                return catalogBlock with
                 {
                     SkillHash = defId,
                     ParentSkillId = defId,
-                    WeaponSlot = session.ActiveWeaponSlot
+                    WeaponSlot = session.ActiveWeaponSlot,
+                    HitCount = 0,
+                    IsDefenseBlock = true,
+                    TimerB = 2000,
+                    TimerA = catalogBlock.TimerA > 0 ? catalogBlock.TimerA : BlockSkillProfile.TimerA
                 };
             }
         }
@@ -1565,7 +1581,12 @@ public sealed partial class WorldPacketRouter
 
         if (isLmbAutoAttack && primeId != 0u)
         {
-            return fallback with { SkillHash = primeId, ParentSkillId = primeId, WeaponSlot = activeWeaponSlot, RangeCm = rangeCm };
+            return BuildCatalogSkillProfile(
+                primeId,
+                primeId,
+                activeWeaponSlot,
+                activeWeaponSlot == 1 ? 152 : 120,
+                fallback with { SkillHash = primeId, ParentSkillId = primeId, WeaponSlot = activeWeaponSlot, RangeCm = rangeCm });
         }
 
         if (!isLmbAutoAttack && buttons.Count > 0)
@@ -1573,17 +1594,99 @@ public sealed partial class WorldPacketRouter
             SkillCastProfile baseProfile = dmgType == DamageType.Melee
                 ? PrimaryRmbSkillProfile with { HitCount = 1 }
                 : SecondaryRmbSkillProfile;
-            return baseProfile with
-            {
-                SkillHash = buttons[0],
-                ParentSkillId = buttons[0],
-                WeaponSlot = activeWeaponSlot,
-                RangeCm = rangeCm,
-                CooldownFeatureId = rmbFeatureId
-            };
+            return BuildCatalogSkillProfile(
+                buttons[0],
+                buttons[0],
+                activeWeaponSlot,
+                rmbFeatureId,
+                baseProfile with
+                {
+                    SkillHash = buttons[0],
+                    ParentSkillId = buttons[0],
+                    WeaponSlot = activeWeaponSlot,
+                    RangeCm = rangeCm,
+                    CooldownFeatureId = rmbFeatureId
+                });
         }
 
         return fallback;
+    }
+
+    /// <summary>
+    /// Builds a cast profile for any catalog skill from the hydrated <see cref="SkillDefinitionRegistry"/>,
+    /// embedded <c>skills.json</c> and <c>skill_effects.json</c> (real resolved cooldown / MP / stamina /
+    /// range / timings / formula potency / abnormal effects) instead of copying the Greatsword/Longbow
+    /// tutorial profiles. Verified tutorial profiles remain the fallback when the catalog has no row.
+    /// </summary>
+    private SkillCastProfile BuildCatalogSkillProfile(
+        uint skillHash,
+        uint parentSkillId,
+        int weaponSlot,
+        int cooldownFeatureId,
+        SkillCastProfile fallback)
+    {
+        SkillDefinition? def = SkillDefinitionRegistry.Default.TryGet(skillHash);
+        WorldTemplateCatalog? catalog = gameDataRepository?.CachedCatalog;
+        SkillTemplateEntity? tpl = null;
+        SkillEffectEntity? eff = null;
+        if (catalog is not null)
+        {
+            int key = unchecked((int)skillHash);
+            if (!catalog.Skills.TryGetValue(key, out tpl) && (skillHash & 1u) == 0u)
+            {
+                catalog.Skills.TryGetValue(unchecked((int)(skillHash >> 1)), out tpl);
+            }
+
+            if (catalog.SkillEffects is not null &&
+                !catalog.SkillEffects.TryGetValue(key, out eff) && (skillHash & 1u) == 0u)
+            {
+                catalog.SkillEffects.TryGetValue(unchecked((int)(skillHash >> 1)), out eff);
+            }
+        }
+
+        if (def is null && tpl is null && eff is null)
+        {
+            return fallback with { SkillHash = skillHash, ParentSkillId = parentSkillId != 0u ? parentSkillId : skillHash, WeaponSlot = weaponSlot, CooldownFeatureId = cooldownFeatureId };
+        }
+
+        int timerA = def is { TimerA: > 0 } ? def.TimerA : (tpl is { TimerAMs: > 0 } ? tpl.TimerAMs : fallback.TimerA);
+        int hitTimeMs = def is { HitTimeMs: > 0 } ? def.HitTimeMs : (tpl is { HitTimeMs: > 0 } ? tpl.HitTimeMs : fallback.HitTimeMs);
+        int impactDelayMs = def is { ImpactDelayMs: > 0 } ? def.ImpactDelayMs : (tpl is { HitFrameMs: > 0 } ? tpl.HitFrameMs : fallback.ImpactDelayMs);
+        int hitCount = def is { HitCount: > 0 } ? def.HitCount : Math.Max(1, fallback.HitCount);
+        if (def is { Category: SkillCategory.DefenseBlock })
+        {
+            hitCount = 0;
+        }
+        int perHitDamage = def is { PerHitDamage: > 0 } ? def.PerHitDamage : fallback.PerHitDamage;
+        int rangeCm = def is { RangeCm: > 0 } ? def.RangeCm : (tpl is { RangeCm: > 0 } ? tpl.RangeCm : fallback.RangeCm);
+        int mpCost = def is { MpCost: > 0 } ? def.MpCost : (eff is { MpCost: > 0 } ? eff.MpCost : fallback.MpCost);
+        int staminaCost = def is { StaminaCost: > 0 } ? def.StaminaCost : (eff is { StaminaCost: > 0 } ? eff.StaminaCost : fallback.StaminaCost);
+        int cooldownMs = def is { CooldownMs: > 0 } ? def.CooldownMs : (eff is { CooldownMs: > 0 } ? eff.CooldownMs : fallback.CooldownMs);
+        int animationLockMs = def is { AnimationLockMs: > 0 } ? def.AnimationLockMs : fallback.AnimationLockMs;
+        uint effectId = def is { EffectId: > 0 } ? def.EffectId : skillHash;
+        uint resolvedParent = parentSkillId != 0u ? parentSkillId : (def is { ParentSkillId: > 0 } ? def.ParentSkillId : skillHash);
+
+        return fallback with
+        {
+            SkillHash = skillHash,
+            EffectId = effectId,
+            TimerA = timerA,
+            TimerB = fallback.TimerB > 0 ? fallback.TimerB : 1350,
+            HitCount = hitCount,
+            PerHitDamage = perHitDamage,
+            HitTimeMs = hitTimeMs,
+            ReactionFlags = def is { ReactionFlags: > 0 } ? def.ReactionFlags : fallback.ReactionFlags,
+            MpCost = mpCost,
+            ImpactDelayMs = impactDelayMs,
+            RangeCm = rangeCm,
+            StaminaCost = staminaCost,
+            CooldownMs = cooldownMs,
+            WeaponSlot = weaponSlot,
+            ParentSkillId = resolvedParent,
+            CooldownFeatureId = cooldownFeatureId,
+            IsDefenseBlock = def?.IsDefenseBlock ?? fallback.IsDefenseBlock,
+            AnimationLockMs = animationLockMs
+        };
     }
 
     private SkillCastProfile[]? ResolveOpenWorldHotbarPool(WorldSessionState session, int activeWeaponSlot)
@@ -1630,14 +1733,19 @@ public sealed partial class WorldPacketRouter
             : SecondaryRmbSkillProfile;
 
         return buttons
-            .Select((btnId, idx) => baseProfile with
-            {
-                SkillHash = btnId,
-                ParentSkillId = btnId,
-                WeaponSlot = activeWeaponSlot,
-                RangeCm = rangeCm,
-                CooldownFeatureId = slotFeatureIds[idx % slotFeatureIds.Length]
-            })
+            .Select((btnId, idx) => BuildCatalogSkillProfile(
+                btnId,
+                btnId,
+                activeWeaponSlot,
+                slotFeatureIds[idx % slotFeatureIds.Length],
+                baseProfile with
+                {
+                    SkillHash = btnId,
+                    ParentSkillId = btnId,
+                    WeaponSlot = activeWeaponSlot,
+                    RangeCm = rangeCm,
+                    CooldownFeatureId = slotFeatureIds[idx % slotFeatureIds.Length]
+                }))
             .ToArray();
     }
 }
