@@ -313,6 +313,11 @@ public sealed partial class WorldPacketRouter(
                 return HandleEntityWarpRequest(session, outboundWriter);
 
             case WorldOpcodes.ZonePropInteract1C2S:
+                if (TryHandleNpcInteract(session, frame.Payload.Span, outboundWriter, logger))
+                {
+                    return true;
+                }
+
                 if (session.ZoneId != TutorialZoneId)
                 {
                     ulong targetPropId = session.CurrentTargetEntityId > 1 ? session.CurrentTargetEntityId : 0UL;

@@ -944,7 +944,7 @@ public sealed class DevAdminApiService(
                     new
                     {
                         ok = true,
-                        message = "Teleported to Open World (Zone 20212 / Kastleton)",
+                        message = $"Teleported to Open World (Zone {s.ZoneId} / Kastleton)",
                         zoneId = s.ZoneId,
                         x = WorldPacketRouter.KastletonTownHubCenter.X,
                         y = WorldPacketRouter.KastletonTownHubCenter.Y,
@@ -982,20 +982,46 @@ public sealed class DevAdminApiService(
 
         var pos = new WorldVector3 { X = x, Y = y, Z = z };
         var transform = new WorldTransform { Position = pos, Heading = s.Heading };
+
+        // The client ignores a plain position notify for its own character. Use the verified ESC -> Escape
+        // warp sequence instead (0x12344A7B state -> 0x12347A6C destination -> 0x12344432 trigger -> 0x12344A7C):
+        // it is the only confirmed path that moves the local player in retail captures.
         batch.Add(new RawPacketFrame(
-            WorldOpcodes.ZonePlayerUnlockPosNotifyS2C,
-            new ZonePlayerUnlockPosNotify
+            WorldOpcodes.ZoneActorStateNotifyS2C,
+            new ZoneActorStateNotify
             {
+                StateHash = 1804019852u,
                 EntityId = s.EntityId,
-                Position = pos,
-                Heading = s.Heading
+                SlotType = 52u,
+                TargetEntityId = s.EntityId,
+                StateFlagA = 1,
+                StateFlagB = 1,
+                LifeMode = 2,
+                Transform = transform,
+                Sequence = (int)++s.MoveSequence,
+                ActorFlags = 2
             }.ToByteArray()));
         batch.Add(new RawPacketFrame(
-            WorldOpcodes.ZoneEntityWarpNotifyS2C,
-            new ZoneEntityWarpNotify
+            WorldOpcodes.ZoneEscapeWarpNotifyS2C,
+            new ZoneEscapeWarpNotify
             {
+                Destination = pos,
+                ZoneGuid = 242411974899286249UL,
+                SubZoneGuid = 242411974899286249UL,
+                Reason = 13u,
+                Flag7 = 1u
+            }.ToByteArray()));
+        batch.Add(new RawPacketFrame(WorldOpcodes.ZoneEscapeTeleportTriggerS2C, ReadOnlyMemory<byte>.Empty));
+        batch.Add(new RawPacketFrame(
+            WorldOpcodes.ZoneActorStateRemoveNotifyS2C,
+            new ZoneActorStateRemoveNotify
+            {
+                StateHash = 1892989188u,
                 EntityId = s.EntityId,
-                Transform = transform
+                SlotType = 50u,
+                TargetEntityId = s.EntityId,
+                Sequence = (int)++s.MoveSequence,
+                Flag6 = 1
             }.ToByteArray()));
         batch.Add(new RawPacketFrame(
             WorldOpcodes.ZoneInputControlNotifyS2C,

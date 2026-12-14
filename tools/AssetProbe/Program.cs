@@ -9,6 +9,7 @@ string exportsDir = ProbeEnvironment.GetArgValue(args, "--exports")
     ?? Path.Combine(repoRoot, "data", "client_dump", "Exports");
 string outDir = Path.Combine(repoRoot, "data", "probe_out", "assets");
 bool skipPaks = args.Contains("--no-paks", StringComparer.OrdinalIgnoreCase);
+string? listPathsFilter = ProbeEnvironment.GetArgValue(args, "--list-paths");
 
 Directory.CreateDirectory(outDir);
 
@@ -17,6 +18,51 @@ Console.WriteLine($"  PaksPath   : {paksPath} (exists={Directory.Exists(paksPath
 Console.WriteLine($"  UsmapPath  : {usmapPath} (exists={File.Exists(usmapPath)})");
 Console.WriteLine($"  ExportsDir : {exportsDir} (exists={Directory.Exists(exportsDir)})");
 Console.WriteLine($"  OutputDir  : {outDir}");
+
+string? dumpPackageFilter = ProbeEnvironment.GetArgValue(args, "--dump-package");
+if (!string.IsNullOrWhiteSpace(dumpPackageFilter) && Directory.Exists(paksPath))
+{
+    string dumpOut = ProbeEnvironment.GetArgValue(args, "--dump-out")
+        ?? Path.Combine(outDir, "package_dump.json");
+    int dumpLimit = int.TryParse(ProbeEnvironment.GetArgValue(args, "--dump-limit"), out int parsedDumpLimit)
+        ? parsedDumpLimit
+        : 3;
+    LevelPlacementProbe.DumpPackages(paksPath, aesKey, usmapPath, dumpPackageFilter, dumpLimit, dumpOut);
+    return 0;
+}
+
+string? levelActorsFilter = ProbeEnvironment.GetArgValue(args, "--level-actors");
+if (!string.IsNullOrWhiteSpace(levelActorsFilter) && Directory.Exists(paksPath))
+{
+    string levelOut = ProbeEnvironment.GetArgValue(args, "--level-out")
+        ?? Path.Combine(outDir, "world", "level_actor_survey.json");
+    int levelLimit = int.TryParse(ProbeEnvironment.GetArgValue(args, "--level-limit"), out int parsedLevelLimit)
+        ? parsedLevelLimit
+        : 50;
+    LevelPlacementProbe.Survey(paksPath, aesKey, usmapPath, levelActorsFilter, levelLimit, levelOut);
+    return 0;
+}
+
+string? dumpPathsTo = ProbeEnvironment.GetArgValue(args, "--dump-paths");
+if (!string.IsNullOrWhiteSpace(dumpPathsTo) && Directory.Exists(paksPath))
+{
+    string resolved = Path.IsPathRooted(dumpPathsTo) ? dumpPathsTo : Path.GetFullPath(Path.Combine(repoRoot, dumpPathsTo));
+    Cue4ParsePakExtractor.ExportPackagePathManifest(paksPath, aesKey, resolved);
+    return 0;
+}
+
+if (!string.IsNullOrWhiteSpace(listPathsFilter) && Directory.Exists(paksPath))
+{
+    int listLimit = int.TryParse(ProbeEnvironment.GetArgValue(args, "--list-limit"), out int parsedLimit) ? parsedLimit : 200;
+    IReadOnlyList<string> matches = Cue4ParsePakExtractor.ListPackagePaths(paksPath, aesKey, listPathsFilter, listLimit);
+    Console.WriteLine($"  Package paths containing '{listPathsFilter}': {matches.Count}");
+    foreach (string match in matches)
+    {
+        Console.WriteLine($"    {match}");
+    }
+
+    return 0;
+}
 
 Cue4ParsePakExtractor.GameplayDumpSummary? pakSummary = null;
 if (!skipPaks && Directory.Exists(paksPath))

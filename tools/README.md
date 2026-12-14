@@ -6,6 +6,8 @@ All C# probe projects and Python 3 table builders live directly under `tools/` (
 - `tools/LibertyCore.ProbeCore` â€” Shared CUE4Parse / `.usmap` discovery (`research/local/tooling/mappings/*.usmap` -> `tools/mappings/` -> `data/client_dump/Mappings/` -> `data/mappings/`) and DataTable/XML readers.
 - `tools/TLClientProbe` â€” Inspects `TL.exe` to extract build version, framing constants (`0xB06C4A01`, `0x12345678`), and wire/internal opcode mappings into `research/local/tooling/opcodes.json` and `data/probe_out/client/client_metadata.json`.
 - `tools/AssetProbe` â€” Indexes `DataTable`, `CompositeDataTable`, `StringTable`, `ClientXml/SkillSet`, and FModel JSON exports into `data/probe_out/assets/`.
+- `tools/capture_zone.py` — One-command capture import: converts a pktmon capture, extracts `0x12347A7D` zone, `0x12346F68` spawns (with exact `spawn_hex`), `0x12346F69` state bytes and `0x12347179` talk keys, writes `data/probe_out/world/spawns_<zone>.json`, prints a 100 m coverage grid, and `--merge` updates `tools/data/world_npcs.json`.
+- `tools/AssetProbe --level-actors <filter>` — Loads level `.umap` packages and reports NPC-spawner actors; full MainGrid sweep found 0 NPC actors (props only), so NPC placements come from captures.
 - `tools/WorldProbe` â€” Inspects world/level spawner and map event sources into `data/probe_out/world/`.
 - `tools/TerrainProbe` â€” Samples `Landscape` heightmap floor grids into `data/probe_out/terrain/`.
 - `tools/NavProbe` â€” Extracts `RecastNavMesh` / `CollisionShape/ColCylinder*.json` collision bounds into `data/probe_out/nav/`.

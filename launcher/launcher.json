@@ -6,7 +6,7 @@
     11000,
     11003
   ],
-  "gameExePath": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Throne and Liberty\\TL\\Binaries\\Win64\\TL.exe",
+  "gameExePath": "D:\\SteamLibrary\\steamapps\\common\\Throne and Liberty\\TL\\Binaries\\Win64\\TL.exe",
   "steamAppId": 2429640,
   "launchViaSteamUri": true,
   "processSpawnTimeoutSeconds": 120,
@@ -38,6 +38,11 @@
     }
   ],
   "loopbackIpAliases": [
+    {
+      "ip": "193.203.4.14",
+      "description": "Throne and Liberty Gate Server (TCP 10000) - current live IP",
+      "enabled": true
+    },
     {
       "ip": "193.203.4.8",
       "description": "Throne and Liberty Gate Server (TCP 10000)",

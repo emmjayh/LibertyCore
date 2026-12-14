@@ -47,7 +47,10 @@ public sealed record NpcSpawnDefinition(
     bool IsHostile,
     float WalkSpeed,
     float RunSpeed,
-    IReadOnlyList<NpcPatrolWaypoint> PatrolWaypoints);
+    IReadOnlyList<NpcPatrolWaypoint> PatrolWaypoints,
+    string? SpawnHex = null,
+    string? StateHex = null,
+    string? InteractKey = null);
 
 public sealed record ShopTemplateRecord(int ShopId, string NameKey, string SourceTable, string ShopType, string CurrencyItem, int Price);
 public sealed record LootTemplateRecord(int LootId, string NameKey, string SourceTable, string ItemKey, int MinQuantity, int MaxQuantity, float DropRate);

@@ -121,6 +121,9 @@ public static class WorldOpcodes
     public const uint ZoneCutsceneFinishC2S = 0x12346F6Au;
     public const uint ZoneWorldTimeScheduleNotifyS2C = 0x12346D78u;
     public const uint ZoneNpcSpawnNotifyS2C = 0x12346F68u;
+    // TODO: Unverified name — 0x12346F69 follows every NPC spawn and repeats about once per second
+    // (capture 2026-12-14, Kastleton zone 20000): #1 entity_id, #2 {4:1, 5:60}.
+    public const uint ZoneNpcSpawnStateNotifyS2C = 0x12346F69u;
     public const uint ZoneTargetSelectC2S = 0x12346F23u;
     public const uint ZoneTargetSelectNotifyS2C = 0x12346F2Eu;
     public const uint ZoneTargetRelationNotifyS2C = 0x1234446Cu;

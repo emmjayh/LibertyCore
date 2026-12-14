@@ -1,0 +1,762 @@
+{
+  "table": "codex_story",
+  "schema_version": 1,
+  "count": 75,
+  "chapters": [
+    "L02_001",
+    "L02_002"
+  ],
+  "language": "en",
+  "records": [
+    {
+      "codex_id": "CC_Adventure_L02_001_000",
+      "chapter": "L02_001",
+      "kind": "codex",
+      "order": 0,
+      "title_key": "CC_Adventure_L02_001_000_TitleText",
+      "title": "The Beginning of an Adventure",
+      "text_key": "CC_Adventure_L02_001_000_PrologueText",
+      "text": "In order to prevent the overflow of Mauvessence in your body, you arrived at Kastleton in search of Martinay Casill. Will you be able to meet Martinay here and deal with the mana frenzy? You must first meet with the Storage Manager who knows the village well to determine Martinay's whereabouts."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_001_S01",
+      "chapter": "L02_001",
+      "kind": "codex",
+      "order": 0,
+      "title_key": "CC_Adventure_L02_001_S01_TitleText",
+      "title": "Clay's Achievement: Waypoint",
+      "text_key": "CC_Adventure_L02_001_S01_FragmentKnowledgeText",
+      "text": "The Einar Priestess, Grace, introduced Waypoints as a great integration of Venelux Magic. Teleportation was a rare skill that was only used by a few wizards. When the wizard Clay completed the schema for Waypoints, it enabled anyone to teleport freely."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_001_S02",
+      "chapter": "L02_001",
+      "kind": "codex",
+      "order": 0,
+      "title_key": "CC_Adventure_L02_001_S02_TitleText",
+      "title": "Appendix ▶ How to Use a Waypoint",
+      "text_key": "CC_Adventure_L02_001_S02_FragmentKnowledgeText",
+      "text": "Once you place your hand on a Waypoint, it will glow with blue light, activating the schema. If you open the Map and select an activated Waypoint, you can instantly travel to that location."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_001_S03",
+      "chapter": "L02_001",
+      "kind": "codex",
+      "order": 0,
+      "title_key": "CC_Adventure_L02_001_S03_TitleText",
+      "title": "Appendix ▶ Developing Weapons",
+      "text_key": "CC_Adventure_L02_001_S03_FragmentKnowledgeText",
+      "text": "Martinay warned that, even keeping the magic under control with Mana Calming Potions, it was still possible that Arkeum might still find out about the Star Fragment. So you got to work on a weapon to prepare for battle against Arkeum."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_001_001",
+      "chapter": "L02_001",
+      "kind": "codex",
+      "order": 1,
+      "title_key": "CC_Adventure_L02_001_001_TitleText",
+      "title": "Find Martinay",
+      "text_key": "CC_Adventure_L02_001_001_FragmentKnowledgeText",
+      "text": "At first, Melki pretended not to know anything about Martinay. It turns out, she had gone into hiding, fearing the Arkeum Legion. When you showed Clay's token to the villagers, they told you where to go and gave you the full password: \"The Light Fragment whispers.\""
+    },
+    {
+      "codex_id": "CC_Adventure_L02_001_002",
+      "chapter": "L02_001",
+      "kind": "codex",
+      "order": 2,
+      "title_key": "CC_Adventure_L02_001_002_TitleText",
+      "title": "The Locked Infirmary",
+      "text_key": "CC_Adventure_L02_001_002_FragmentKnowledgeText",
+      "text": "Kastleton Infirmary has been closed for some time due to rumors that the Arkeum Legion was hunting Martinay. It was to trick them into thinking that Martinay, who had worked as a healer there, had left. While in hiding, she is still researching a cure for her sister's Star Fragment's side effects."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_001_003",
+      "chapter": "L02_001",
+      "kind": "codex",
+      "order": 3,
+      "title_key": "CC_Adventure_L02_001_003_TitleText",
+      "title": "The Herbalist's Gloomy Apprentice",
+      "text_key": "CC_Adventure_L02_001_003_FragmentKnowledgeText",
+      "text": "In the apothecary at the Golden Rye Pastures works the always-gloomy Oliver, the herbalist's apprentice. Oliver has been an apprentice there for some time, though he has yet to gain the approval of his master. You've heard that the locals pitied the outstanding apprentice, a gifted student who suffered under his eccentric master."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_001_004",
+      "chapter": "L02_001",
+      "kind": "codex",
+      "order": 4,
+      "title_key": "CC_Adventure_L02_001_004_TitleText",
+      "title": "Recipe for Rancid Powder",
+      "text_key": "CC_Adventure_L02_001_004_FragmentKnowledgeText",
+      "text": "The main ingredients for Rancid Powder can be acquired from harvesters and insects in the Golden Rye Pastures. They are the decomposed Heart of a harvester, which controls magical power, a wasp stinger, which controls magical toxicity, and a contaminated scarab horn, which has a tonic effect. These ingredients are highly toxic on their own, but highly effective together."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_001_005",
+      "chapter": "L02_001",
+      "kind": "codex",
+      "order": 5,
+      "title_key": "CC_Adventure_L02_001_005_TitleText",
+      "title": "Poisonous Wasp Stinger",
+      "text_key": "CC_Adventure_L02_001_005_FragmentKnowledgeText",
+      "text": "The Wasp is a mysterious insect that can control the potency of its poison depending on the situation. The poison of their sting also helps control the toxicity within magic. Even poison can be used as medicine depending on who wields it."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_001_006",
+      "chapter": "L02_001",
+      "kind": "codex",
+      "order": 6,
+      "title_key": "CC_Adventure_L02_001_006_TitleText",
+      "title": "Contaminated Scarab Horn",
+      "text_key": "CC_Adventure_L02_001_006_FragmentKnowledgeText",
+      "text": "The Scarab's horn, where the creature's life essence gathers, is a highly effective medicinal ingredient. Contaminated Horns heal the parts of the body several times more than normal horns, but with an added risk of poisoning."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_001_007",
+      "chapter": "L02_001",
+      "kind": "codex",
+      "order": 7,
+      "title_key": "CC_Adventure_L02_001_007_TitleText",
+      "title": "The Herbalist's Explanation",
+      "text_key": "CC_Adventure_L02_001_007_FragmentKnowledgeText",
+      "text": "After acquiring the last ingredient from the Mandrake Farmstead, you were able to meet the herbalist, Wilson. He always entrusted the apothecary to his apprentice and collected herbs alone. He had to venture to all sorts of dangerous areas to get medicinal herbs, but his pupil was a coward who would flee at the sight of an ant."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_001_008",
+      "chapter": "L02_001",
+      "kind": "codex",
+      "order": 8,
+      "title_key": "CC_Adventure_L02_001_008_TitleText",
+      "title": "Mana Calming Potion",
+      "text_key": "CC_Adventure_L02_001_008_FragmentKnowledgeText",
+      "text": "The effect of the Mana Calming Potion that Martinay made was incredible. Soon after you drank the potion, you could feel your magic begin to settle down. Martinay, who had been researching a way to relieve her older sister, Adriana's pain, for so long, finally succeeded in creating a potion, more effective than her other attempts."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_001_009",
+      "chapter": "L02_001",
+      "kind": "codex",
+      "order": 9,
+      "title_key": "CC_Adventure_L02_001_009_TitleText",
+      "title": "News from Mina",
+      "text_key": "CC_Adventure_L02_001_009_FragmentKnowledgeText",
+      "text": "The news from Mina was unexpected. Zaroth's spies were closing in on Adriana's hideout, forcing her to flee. Martinay's potion was still not effective enough to control her mana completely, so she set out to find a way to quell her frenzied mana on her own."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_001_010",
+      "chapter": "L02_001",
+      "kind": "codex",
+      "order": 10,
+      "title_key": "CC_Adventure_L02_001_010_TitleText",
+      "title": "Clues Left by Adriana",
+      "text_key": "CC_Adventure_L02_001_010_FragmentKnowledgeText",
+      "text": "The Arkeum Legion attacked the lighthouse where Adriana had been hiding, seeking the power of her Star Fragment. Only after defeating them did you discover her research papers and a diary she had left behind. There, she had clearly recorded the difficult times she had been through."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_001_011",
+      "chapter": "L02_001",
+      "kind": "codex",
+      "order": 11,
+      "title_key": "CC_Adventure_L02_001_011_TitleText",
+      "title": "Janice's Advice",
+      "text_key": "CC_Adventure_L02_001_011_FragmentKnowledgeText",
+      "text": "You found a document which contained details about Janice Cartair, someone Adriana had met. Janice, recognizing the strength of the Star Fragment that Adriana had, advised her that the only way to be free from the Arkeum was to leave as soon as possible and find a way to control her power."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_001_012",
+      "chapter": "L02_001",
+      "kind": "codex",
+      "order": 12,
+      "title_key": "CC_Adventure_L02_001_012_TitleText",
+      "title": "The Records of that Night",
+      "text_key": "CC_Adventure_L02_001_012_FragmentKnowledgeText",
+      "text": "In the past, when Arkeum had taken Martinay hostage, Adriana had unleashed a cursed storm with her powers. When the Arkeum tried to dispose of Martinay, who had served her purpose to them, Adriana lost control of her Star Fragment. She has been suffering from the side effects of that mana frenzy ever since that day."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_001_013",
+      "chapter": "L02_001",
+      "kind": "codex",
+      "order": 13,
+      "title_key": "CC_Adventure_L02_001_013_TitleText",
+      "title": "Record of that night (Added)",
+      "text_key": "CC_Adventure_L02_001_013_FragmentKnowledgeText",
+      "text": "Though Martinay was already gone when you returned to the Kastleton Infirmary, Mina was able to pass on her letter. According to her note, Martiney fled town, afraid that the Arkeum Legion would find her. Someday, she hopes to meet you again."
+    },
+    {
+      "codex_id": "CCO_Explore_L02_001_A06_000",
+      "chapter": "L02_001",
+      "kind": "objective",
+      "order": 0,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_001_A06_000_ActionText",
+      "text": "Use the Golden Rye Pastures {0} to unlock the region"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_001_A06_001_01",
+      "chapter": "L02_001",
+      "kind": "objective",
+      "order": 1,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_001_A06_001_01_ActionText",
+      "text": "Talk to the Pastures Owner Beren who is in trouble"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_001_A06_002_01",
+      "chapter": "L02_001",
+      "kind": "objective",
+      "order": 1,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_001_A06_002_01_ActionText",
+      "text": "Speak to Herbalist's Apprentice Oliver"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_001_A06_003_01",
+      "chapter": "L02_001",
+      "kind": "objective",
+      "order": 1,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_001_A06_003_01_ActionText",
+      "text": "Talk to Contaminated Rain Researcher Liana"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_001_A06_004_01",
+      "chapter": "L02_001",
+      "kind": "objective",
+      "order": 1,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_001_A06_004_01_ActionText",
+      "text": "Collect a Collection Codex page at {0}"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_001_A06_005_01",
+      "chapter": "L02_001",
+      "kind": "objective",
+      "order": 1,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_001_A06_005_01_ActionText",
+      "text": "Set a Pile of Straw ablaze"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_001_A06_006_01",
+      "chapter": "L02_001",
+      "kind": "objective",
+      "order": 1,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_001_A06_006_01_ActionText",
+      "text": "Destroy the Malfunctioning Harvesters"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_001_A06_001_02",
+      "chapter": "L02_001",
+      "kind": "objective",
+      "order": 2,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_001_A06_001_02_ActionText",
+      "text": "Destroy Beehives all across the farm"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_001_A06_002_02",
+      "chapter": "L02_001",
+      "kind": "objective",
+      "order": 2,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_001_A06_002_02_ActionText",
+      "text": "Collect Herb Sacks from {0}"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_001_A06_003_02",
+      "chapter": "L02_001",
+      "kind": "objective",
+      "order": 2,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_001_A06_003_02_ActionText",
+      "text": "Obtain a Wooden Bucket with rainwater near {0}"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_001_A06_001_03",
+      "chapter": "L02_001",
+      "kind": "objective",
+      "order": 3,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_001_A06_001_03_ActionText",
+      "text": "Kill Wasps at the Beehive"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_001_A06_002_03",
+      "chapter": "L02_001",
+      "kind": "objective",
+      "order": 3,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_001_A06_002_03_ActionText",
+      "text": "Place the Herb Sacks at various places on the farm"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_001_A06_003_03",
+      "chapter": "L02_001",
+      "kind": "objective",
+      "order": 3,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_001_A06_003_03_ActionText",
+      "text": "Enter Liana's lab"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_001_A06_003_04",
+      "chapter": "L02_001",
+      "kind": "objective",
+      "order": 4,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_001_A06_003_04_ActionText",
+      "text": "Help Liana's experiment"
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_000",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 0,
+      "title_key": "CC_Adventure_L02_002_000_TitleText",
+      "title": "The Girl Who Remembers",
+      "text_key": "CC_Adventure_L02_002_000_PrologueText",
+      "text": "Ten years ago, a pack of wolves led by Iskale the Gray-Fanged took over the Blackhowl Plains and drove the town into a state of terror. What actually happened the night when the wicked wolf perished? Many people in Kastleton remember what happened back then. Among them is Soiri, a girl who looks to adventurers in the square for help."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_S00",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 0,
+      "title_key": "CC_Adventure_L02_002_S00_TitleText",
+      "title": "Appendix ▶ Equipment Upgrade",
+      "text_key": "CC_Adventure_L02_002_S00_FragmentKnowledgeText",
+      "text": "Melki the Storage Manager advised you to get ready for the battle against Arkeum, and taught you how to effectively upgrade your equipment. You can now own even stronger equipment by Upgrading it."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_S01",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 0,
+      "title_key": "CC_Adventure_L02_002_S01_TitleText",
+      "title": "Appendix ▶ The Hero of the Wolf Hunting Contest",
+      "text_key": "CC_Adventure_L02_002_S01_FragmentKnowledgeText",
+      "text": "The Wolf Hunting Contest is a tradition in Laslan, founded to honor the hero Henry and his defeat of Iskale. Thanks to the continuing support of Lord Hobs, a spectacular scene unfolds during the competition as hunters from all over the continent run through the plains, battling ferocious wolves."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_S02",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 0,
+      "title_key": "CC_Adventure_L02_002_S02_TitleText",
+      "title": "Appendix ▶ A Father's Heart",
+      "text_key": "CC_Adventure_L02_002_S02_FragmentKnowledgeText",
+      "text": "You got the chance to speak with Lord Hobs after participating in the Wolf Hunting Contest. He explained the origins of the contest and reminisced about his son Henry- not as the Lord of Laslan, but as a father."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_S03",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 0,
+      "title_key": "CC_Adventure_L02_002_S03_TitleText",
+      "title": "Appendix ▶ Accessories Crafter Marianne",
+      "text_key": "CC_Adventure_L02_002_S03_FragmentKnowledgeText",
+      "text": "At the urging of the Contract Manager Noss, you visited the Kastleton Accessories Crafter, Marianne. She explained that accessories can be crafted by gathering materials, and she gave you materials to make an accessory."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_S04",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 0,
+      "title_key": "CC_Adventure_L02_002_S04_TitleText",
+      "title": "Appendix ▶ Accessories Crafting",
+      "text_key": "CC_Adventure_L02_002_S04_FragmentKnowledgeText",
+      "text": "Marianne crafted an accessory for you. She said upgrading the accessory could make it even more powerful."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_S05",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 0,
+      "title_key": "CC_Adventure_L02_002_S05_TitleText",
+      "title": "Appendix ▶ Upgrading Accessories",
+      "text_key": "CC_Adventure_L02_002_S05_FragmentKnowledgeText",
+      "text": "With Marianne's guidance, you successfully upgraded the accessory. The accessory became more powerful, just as she said."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_S06",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 0,
+      "title_key": "CC_Adventure_L02_002_S06_TitleText",
+      "title": "Appendix ▶ A Mutually Beneficial Meeting",
+      "text_key": "CC_Adventure_L02_002_S06_FragmentKnowledgeText",
+      "text": "The Lord's Aide, Dave, introduced you an Armorsmith at Kastleton named Rachel. Rachel gave you some materials and told you to craft some armor."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_001",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 1,
+      "title_key": "CC_Adventure_L02_002_001_TitleText",
+      "title": "The Troubled Aide",
+      "text_key": "CC_Adventure_L02_002_001_FragmentKnowledgeText",
+      "text": "Dave, the lord's aide, was concerned that the bait he was using for the Wolf Hunting Contest wasn't effective enough. He decided to solve this problem by developing a new kind. To get a Keepsake for Soiri, you must first gather the ingredients for this new bait from Windhill Shores."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_002_001",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 1,
+      "title_key": "CC_Adventure_L02_002_002_001_TitleText",
+      "title": "Shipwreck Pincers",
+      "text_key": "CC_Adventure_L02_002_002_001_FragmentKnowledgeText",
+      "text": "Crustaceans called Crackels are often found in the wrecks near Windhill Shores. Crackels are as ferocious as they look and have a pungent smell. It's said that a hunter once won the Wolf Hunting Contest by secretly using Crackel meat as bait."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_005_001",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 1,
+      "title_key": "CC_Adventure_L02_002_005_001_TitleText",
+      "title": "Proof of Valor",
+      "text_key": "CC_Adventure_L02_002_005_001_FragmentKnowledgeText",
+      "text": "One of the materials for the Wolf Hunting Keepsake is a broken fang from one of the ferocious wolves that inhabit the Blackhowl Plains. Only intrepid hunters can acquire this material symbolizing the death of Iskale the Gray-Fanged."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_S07_01",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 1,
+      "title_key": "CC_Adventure_L02_002_S07_01_TitleText",
+      "title": "Appendix ▶ Developing Skills",
+      "text_key": "CC_Adventure_L02_002_S07_01_FragmentKnowledgeText",
+      "text": "Following Thomas's advice, you visited the Skills Researcher Adrian. Adrian taught you how to craft and use Skill Growth Books. Armed with this new knowledge, you now have the potential to become even stronger."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_S08_1",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 1,
+      "title_key": "CC_Adventure_L02_002_S08_1_TitleText",
+      "title": "Appendix ▶ Armor Crafter Rachel",
+      "text_key": "CC_Adventure_L02_002_S08_1_FragmentKnowledgeText",
+      "text": "The Lord's Aide, Dave, introduced you to an Armor Crafter at Kastleton named Rachel. Rachel gave you some materials and told you to craft some armor._x0009_"
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_002_002",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 2,
+      "title_key": "CC_Adventure_L02_002_002_002_TitleText",
+      "title": "Fisherman's Bait",
+      "text_key": "CC_Adventure_L02_002_002_002_FragmentKnowledgeText",
+      "text": "Unfortunate accidents often happen off the coast of Kastleton, when fishing boats are sunk by the perilous reefs. Chunks of the bait the anglers use are sometimes found in the chests that wash ashore from the wreckage. Their pungent smell is highly effective at luring in wolves."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_005_002",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 2,
+      "title_key": "CC_Adventure_L02_002_005_002_TitleText",
+      "title": "The Mystical Tomb of Hamel",
+      "text_key": "CC_Adventure_L02_002_005_002_FragmentKnowledgeText",
+      "text": "Another item required for the Wolf Hunting Keepsake is one of the antlers laid atop the tomb of Hamel, Iskale's archenemy. The antlers of the deer who sought their final rest there gleam and glow brightly with Hamel's mysterious powers."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_S07_02",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 2,
+      "title_key": "CC_Adventure_L02_002_S07_02_TitleText",
+      "title": "Appendix ▶ The Importance of Skill Development",
+      "text_key": "CC_Adventure_L02_002_S07_02_FragmentKnowledgeText",
+      "text": "You crafted a Skill Growth Book with Adrian's help. Adrian said if a skill reaches a certain level, an additional effect will be activated. Such power will be very helpful in the coming war."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_S08_2",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 2,
+      "title_key": "CC_Adventure_L02_002_S08_2_TitleText",
+      "title": "Appendix ▶ How to Craft Armor",
+      "text_key": "CC_Adventure_L02_002_S08_2_FragmentKnowledgeText",
+      "text": "You successfully crafted armor using Rachel's materials. You will bring more materials you find on the road to a crafter to make other types of armor._x0009_"
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_003",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 3,
+      "title_key": "CC_Adventure_L02_002_003_TitleText",
+      "title": "The Relieved Aide",
+      "text_key": "CC_Adventure_L02_002_003_FragmentKnowledgeText",
+      "text": "When you returned with the ingredients, the lord's aide was greatly relieved that he could proceed with the contest as intended. He asked you to deliver the new bait to the lord's brother, Chris, in Blackhowl Plains. He also is the Head of the Wolf Hunters Association, so you'll need to talk to him to acquire a Keepsake."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_S08_3",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 3,
+      "title_key": "CC_Adventure_L02_002_S08_3_TitleText",
+      "title": "Appendix ▶ Improving Armor Performance",
+      "text_key": "CC_Adventure_L02_002_S08_3_FragmentKnowledgeText",
+      "text": "Rachel told you to upgrade your armor to withstand higher impact attacks. You'll have to learn to craft better armor pieces and improve them to prepare for tougher fights ahead."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_004",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 4,
+      "title_key": "CC_Adventure_L02_002_004_TitleText",
+      "title": "Chris, Head of the Wolf Hunters Association",
+      "text_key": "CC_Adventure_L02_002_004_FragmentKnowledgeText",
+      "text": "Although no more Keepsakes were being provided for the Wolf Hunting Contest, Chris, the Head of the Wolf Hunters Association, told you the materials needed to make them and introduced you to a village craftsman. Chris harbored a strong hatred for Iskale, who wielded the Mauvessence and had taken the life of his nephew, Henry."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_006",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 6,
+      "title_key": "CC_Adventure_L02_002_006_TitleText",
+      "title": "The Help of a Likeable Artisan",
+      "text_key": "CC_Adventure_L02_002_006_FragmentKnowledgeText",
+      "text": "Thomas, a Kastleton craftsman, reminisced about the past and recreated the same kind of Wolf Hunting Keepsake he made in times long gone. He vividly remembered the days when Iskale raided his town, recalling that alongside young Henry, who bravely set out to rescue the children, was an unknown hero."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_007",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 7,
+      "title_key": "CC_Adventure_L02_002_007_TitleText",
+      "title": "A Girl's Gratitude",
+      "text_key": "CC_Adventure_L02_002_007_FragmentKnowledgeText",
+      "text": "After all the twists and turns, you finally gave Soiri the Wolf Hunting Keepsakes you've gathered. She was overjoyed, expressing her gratitude over and over again. Soiri hoped that people would continue to remember Henry for years to come, and told you the location of the abbey where he is buried."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_008",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 8,
+      "title_key": "CC_Adventure_L02_002_008_TitleText",
+      "title": "At Henry's Grave",
+      "text_key": "CC_Adventure_L02_002_008_FragmentKnowledgeText",
+      "text": "While you were standing over Henry's grave, the spirit of the Divine Beast Hamel appeared. As he used his mysterious power, a vision of the abbey where Henry and Iskale fought unfolded before your eyes. What was Hamel trying to tell you? If you are able to control the dangerous Astral Force, where will your path lead?"
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_009",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 9,
+      "title_key": "CC_Adventure_L02_002_009_TitleText",
+      "title": "A Hero's Last Fight",
+      "text_key": "CC_Adventure_L02_002_009_FragmentKnowledgeText",
+      "text": "Henry, the hero of Kastleton and the young girl's savior, chose to fight against a great evil rather than turn his back, even though he was a mere human. By giving his life to defeat the legendary wolf, Henry proved that anyone could overcome mere destiny with the power of their own will."
+    },
+    {
+      "codex_id": "CC_Adventure_L02_002_010",
+      "chapter": "L02_002",
+      "kind": "codex",
+      "order": 10,
+      "title_key": "CC_Adventure_L02_002_010_TitleText",
+      "title": "A Sincere, Warm Embrace",
+      "text_key": "CC_Adventure_L02_002_010_FragmentKnowledgeText",
+      "text": "Standing atop the coastal cliffs of Kastleton, Helpie spent a long while gazing silently towards Whisp Island. Finally, it spoke. It said, \"Farewell, until the day we meet again,\" and wished you well on the path ahead. You ruefully parted from the little friend who had been by your side from the beginning, continuing your journey alone."
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_000",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 0,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_000_ActionText",
+      "text": "Use the Windhill Shores {0} to unlock the region"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_001_01",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 1,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_001_01_ActionText",
+      "text": "Talk to Contamination Investigator Kaleum"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_002_01",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 1,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_002_01_ActionText",
+      "text": "Read the Letter in a Bottle near the wreck under {0}"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_003_01",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 1,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_003_01_ActionText",
+      "text": "Talk to the Windhill Shores Researcher at {0}"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_004_01",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 1,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_004_01_ActionText",
+      "text": "Check for traces of the Magic Circle"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_001_02",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 2,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_001_02_ActionText",
+      "text": "Defeat the Creatures in {0} to collect a Contaminated Creature Specimen"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_002_02",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 2,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_002_02_ActionText",
+      "text": "Find the Stranded Sailor who wrote this letter by boarding the Marind that regularly docks at {0} or by swimming"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_003_02",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 2,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_003_02_ActionText",
+      "text": "Acquire a Magical Reagent"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_004_02",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 2,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_004_02_ActionText",
+      "text": "Go to {0} and find more Suspicious Traces"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_001_03",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 3,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_001_03_ActionText",
+      "text": "Operate the Contamination Measuring Device to investigate the contamination level in {0}"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_002_03",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 3,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_002_03_ActionText",
+      "text": "Read the letter near the Stranded Sailor"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_003_03",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 3,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_003_03_ActionText",
+      "text": "Glide Morph and spray the Unidentified Contaminant on the east side of the Spiral Cliff, without touching the seawater, in under one minute"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_004_03",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 3,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_004_03_ActionText",
+      "text": "Talk to Kastleton Guard Jaydin"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_002_04",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 4,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_002_04_ActionText",
+      "text": "Examine the Shipwreck Treasure Chest near the shipwreck"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_003_04",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 4,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_003_04_ActionText",
+      "text": "Defeat a {0} that is Wet from rain or seawater"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_004_04",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 4,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_004_04_ActionText",
+      "text": "Follow Arkeum's trail"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_002_05",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 5,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_002_05_ActionText",
+      "text": "Ask Lord's Aide Dave at {1} of {0} about Harnie"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_004_05",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 5,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_004_05_ActionText",
+      "text": "Find the Arkeum Legion hiding in {0}"
+    },
+    {
+      "codex_id": "CCO_Explore_L02_002_A10_002_06",
+      "chapter": "L02_002",
+      "kind": "objective",
+      "order": 6,
+      "title_key": "",
+      "title": "",
+      "text_key": "CCO_Explore_L02_002_A10_002_06_ActionText",
+      "text": "Talk to Harnie at {1} of {0}"
+    }
+  ]
+}

@@ -742,7 +742,16 @@ public sealed class EmbeddedJsonCatalogLoader : IGameDataRepository
                     GetBool(el, "is_hostile"),
                     Math.Clamp(GetFloat(el, "walk_speed", 220f), 100f, 450f),
                     Math.Clamp(GetFloat(el, "run_speed", 400f), 150f, 750f),
-                    waypoints);
+                    waypoints,
+                    el.TryGetProperty("spawn_hex", out JsonElement spawnHexEl) && spawnHexEl.ValueKind == JsonValueKind.String
+                        ? spawnHexEl.GetString()
+                        : null,
+                    el.TryGetProperty("state_hex", out JsonElement stateHexEl) && stateHexEl.ValueKind == JsonValueKind.String
+                        ? stateHexEl.GetString()
+                        : null,
+                    el.TryGetProperty("interact_key", out JsonElement interactEl) && interactEl.ValueKind == JsonValueKind.String
+                        ? interactEl.GetString()
+                        : null);
 
                 staticSpawns.Add(new StaticNpcSpawnEntity
                 {
