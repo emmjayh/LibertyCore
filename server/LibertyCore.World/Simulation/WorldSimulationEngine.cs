@@ -158,6 +158,46 @@ public sealed class WorldSimulationEngine(
             }
 
             StepTutorialNpcAi(session, outboundWriter, now);
+            StepNpcStateRefresh(session, outboundWriter, now);
+        }
+    }
+
+    /// <summary>
+    /// Retail repeats the per-NPC 0x12346F69 body about once per second for NPCs near the player
+    /// (capture 2026-12-14, Kastleton zone 20000). The body is the captured bytes from <c>state_hex</c>.
+    /// </summary>
+    public void StepNpcStateRefresh(
+        WorldSessionState session,
+        ChannelWriter<RawPacketFrame> outboundWriter,
+        DateTimeOffset now)
+    {
+        List<RawPacketFrame> frames = [];
+        lock (session.SyncRoot)
+        {
+            foreach (NpcRuntimeState npc in session.SpawnedNpcs.Values)
+            {
+                if (string.IsNullOrEmpty(npc.StateHex) || now < npc.NextStateRefreshUtc)
+                {
+                    continue;
+                }
+
+                float dx = npc.X - session.X;
+                float dy = npc.Y - session.Y;
+                if ((dx * dx) + (dy * dy) > 3500f * 3500f)
+                {
+                    continue;
+                }
+
+                npc.NextStateRefreshUtc = now.AddSeconds(1);
+                frames.Add(new RawPacketFrame(
+                    WorldOpcodes.ZoneNpcSpawnStateNotifyS2C,
+                    Convert.FromHexString(npc.StateHex)));
+            }
+        }
+
+        if (frames.Count > 0)
+        {
+            outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.Lz4BatchS2C, Lz4BlockCodec.EncodeBatchedFrames(frames.ToArray())));
         }
     }
 

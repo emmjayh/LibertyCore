@@ -294,4 +294,15 @@ public sealed class NpcRuntimeState
     public int PendingDamage { get; set; }
     public int PendingHitTimeMs { get; set; }
     public DateTimeOffset? RespawnAtUtc { get; set; }
+
+    /// <summary>
+    /// Captured retail <c>0x12346F69</c> body for this NPC (catalog <c>state_hex</c>). Retail repeats it
+    /// about once per second while the NPC is near the player, so the server resends it at the same rate.
+    /// </summary>
+    public string? StateHex { get; set; }
+
+    public DateTimeOffset NextStateRefreshUtc { get; set; } = DateTimeOffset.MinValue;
+
+    /// <summary>Captured retail interaction key (catalog <c>interact_key</c>), echoed on NPC talk.</summary>
+    public string? InteractKey { get; init; }
 }

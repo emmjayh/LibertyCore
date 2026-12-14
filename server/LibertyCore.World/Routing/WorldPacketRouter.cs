@@ -31,7 +31,7 @@ public sealed partial class WorldPacketRouter(
         tutorialDirector ?? new TutorialDirector(NullLogger<TutorialDirector>.Instance, gameDataRepository);
     private readonly FloorElevationGrid _floorGrid = FloorElevationGrid.LoadFromCatalogOrDisk(gameDataRepository);
     public const uint TutorialZoneId = 20202;
-    public const uint OpenWorldZoneId = 20212;
+    public const uint OpenWorldZoneId = 20000;
 
     private static readonly (float X, float Y, float Z) TutorialSpawn = (-856133.625f, 630478.1875f, -51117.01171875f);
     private static readonly (float X, float Y, float Z) OpenWorldSpawn = (-881360.25f, 617221.8125f, -43119.6171875f);
@@ -278,6 +278,11 @@ public sealed partial class WorldPacketRouter(
                 return HandleEntityWarpRequest(session, outboundWriter);
 
             case WorldOpcodes.ZonePropInteract1C2S:
+                if (TryHandleNpcInteract(session, frame.Payload.Span, outboundWriter, logger))
+                {
+                    return true;
+                }
+
                 outboundWriter.TryWrite(new RawPacketFrame(
                     WorldOpcodes.ZonePropInteract1S2C,
                     new ZonePropInteractReply

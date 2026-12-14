@@ -7,6 +7,7 @@ from pathlib import Path
 
 from abnormals import build as build_abnormals
 from achievements import build as build_achievements
+from codex_story import build_codex_story
 from crafts import build as build_crafts
 from items import build_items
 from levels import build as build_levels
@@ -73,6 +74,7 @@ def main() -> None:
     levels_n = build_levels(root)
     social_n = build_social(root)
     nav_n = build_nav(root)
+    story_n = build_codex_story(root)
     loc_n = export_disk_localization(root)
 
     print("LibertyCore normalized tools/data/*.json build complete (21 tables):")
@@ -97,6 +99,7 @@ def main() -> None:
     print(f"  levels.json          : {levels_n}")
     print(f"  social.json          : {social_n}")
     print(f"  nav_zone_20212.json  : {nav_n} floor cells")
+    print(f"  codex_story.json     : {story_n}")
     print(f"  localization.json    : {loc_n} (disk-only at data/probe_out/localization.json for editor/LibertyCore.GmTool)")
 
 

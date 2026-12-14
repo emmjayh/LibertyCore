@@ -39,6 +39,63 @@ internal static class Program
             return 0;
         }
 
+        if (args.Length >= 2 && string.Equals(args[0], "--dump-opcode", StringComparison.OrdinalIgnoreCase))
+        {
+            uint wantedOpcode = uint.Parse(args[1].Replace("0x", string.Empty, StringComparison.OrdinalIgnoreCase), System.Globalization.NumberStyles.HexNumber);
+            string targetPcap = args.Length >= 3 ? args[2] : pcapPath;
+            IReadOnlyList<CapturedWorldFrame> all = PcapNgWorldStreamReader.ReadPort11000Frames(targetPcap);
+            foreach (CapturedWorldFrame f in all.Where(x => x.Opcode == wantedOpcode))
+            {
+                Console.WriteLine($"[{f.SequenceIndex}] {f.Direction} 0x{f.Opcode:X8} {f.Payload.Length}B t={f.TimestampMs:F1}");
+                Console.WriteLine(Convert.ToHexString(f.Payload));
+            }
+
+            return 0;
+        }
+
+        if (args.Contains("--opcode-histogram", StringComparer.OrdinalIgnoreCase))
+        {
+            string targetPcap = args.FirstOrDefault(a => a.EndsWith(".pcapng", StringComparison.OrdinalIgnoreCase)) ?? pcapPath;
+            IReadOnlyList<CapturedWorldFrame> all = PcapNgWorldStreamReader.ReadPort11000Frames(targetPcap);
+            foreach (var group in all.GroupBy(f => (f.Direction, f.Opcode)).OrderByDescending(g => g.Count()))
+            {
+                CapturedWorldFrame first = group.First();
+                Console.WriteLine($"{group.Key.Direction} 0x{group.Key.Opcode:X8} count={group.Count()} first={first.Payload.Length}B");
+            }
+
+            return 0;
+        }
+
+        if (args.Length >= 2 && string.Equals(args[0], "--trace-entity", StringComparison.OrdinalIgnoreCase))
+        {
+            ulong entityId = ulong.Parse(args[1]);
+            string targetPcap = args.Length >= 3 ? args[2] : pcapPath;
+            var needle = new List<byte>();
+            ulong value = entityId;
+            do
+            {
+                byte part = (byte)(value & 0x7F);
+                value >>= 7;
+                needle.Add(value != 0 ? (byte)(part | 0x80) : part);
+            }
+            while (value != 0);
+            byte[] needleBytes = [.. needle];
+
+            IReadOnlyList<CapturedWorldFrame> all = PcapNgWorldStreamReader.ReadPort11000Frames(targetPcap);
+            foreach (CapturedWorldFrame f in all)
+            {
+                if (f.Payload.AsSpan().IndexOf(needleBytes) < 0)
+                {
+                    continue;
+                }
+
+                Console.WriteLine($"[{f.SequenceIndex}] {f.Direction} 0x{f.Opcode:X8} {f.Payload.Length}B t={f.TimestampMs:F1}");
+                Console.WriteLine(Convert.ToHexString(f.Payload));
+            }
+
+            return 0;
+        }
+
         if (args.Contains("--diff-skillset", StringComparer.OrdinalIgnoreCase))
         {
             await DiffRetailSkillSetAsync(pcapPath);

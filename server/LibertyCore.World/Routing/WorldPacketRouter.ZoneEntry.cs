@@ -607,6 +607,14 @@ public sealed partial class WorldPacketRouter
             unlockBatch.Add(new RawPacketFrame(
                 WorldOpcodes.ZoneQuestAcceptNotifyS2C,
                 new ZoneQuestLifecycleNotify { QuestId = 7015827489580451970UL }.ToByteArray()));
+            // First Kastleton story step: codex adventure L02_001 "The Beginning of an Adventure"
+            // (Melki the Storage Manager points the player to Martinay). Text lives in
+            // tools/data/codex_story.json. The opcode and the codex_id field are verified from 0x12346F25
+            // (CD_Tutorial_* on the tutorial); this CC_Adventure_* value is client-side content and has not
+            // been seen on the wire yet - confirm with one arrival capture. // TODO: Unverified wire value
+            unlockBatch.Add(new RawPacketFrame(
+                WorldOpcodes.ZoneCodexPromptTriggerS2C,
+                new ZoneCodexDialogNotify { CodexId = "CC_Adventure_L02_001_000" }.ToByteArray()));
             // Open World (20212): ensure all core TLContentsOpen features (Skills, WeaponSwap, Morphs, Map, Codex, Bag, Character) are unlocked.
             foreach (ulong guid in new[]
             {
@@ -632,7 +640,7 @@ public sealed partial class WorldPacketRouter
             IReadOnlyList<StaticNpcSpawnEntity> npcSpawns = await gameDataRepository
                 .GetStaticNpcSpawnsByZoneAsync((int)session.ZoneId, cancellationToken)
                 .ConfigureAwait(false);
-            foreach (StaticNpcSpawnEntity spawn in npcSpawns.Take(50))
+            foreach (StaticNpcSpawnEntity spawn in npcSpawns.Take(600))
             {
                 NpcTemplateEntity? tmpl = await gameDataRepository
                     .GetNpcTemplateAsync(spawn.NpcId, cancellationToken)
@@ -671,6 +679,8 @@ public sealed partial class WorldPacketRouter
                     WalkSpeed = walkSpeed,
                     RunSpeed = runSpeed,
                     PatrolWaypoints = def?.PatrolWaypoints ?? [],
+                    StateHex = def?.StateHex,
+                    InteractKey = def?.InteractKey,
                     PatrolWaypointIndex = def is { PatrolWaypoints.Count: >= 2 } ? 1 : 0,
                     AggroRangeCm = aggroRangeCm,
                     IsHostile = isHostile,
@@ -732,7 +742,7 @@ public sealed partial class WorldPacketRouter
 
                 if (!deferTutorialBoss)
                 {
-                    unlockBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneNpcSpawnNotifyS2C, BuildNpcSpawnNotify(npcState).ToByteArray()));
+                    AppendNpcSpawnFrames(unlockBatch, npcState, def);
                 }
             }
         }
@@ -775,15 +785,18 @@ public sealed partial class WorldPacketRouter
             .GetStaticNpcSpawnsByZoneAsync((int)session.ZoneId, cancellationToken)
             .ConfigureAwait(false);
         int spawnedCount = 0;
-        foreach (StaticNpcSpawnEntity spawn in npcSpawns.Take(50))
+        foreach (StaticNpcSpawnEntity spawn in npcSpawns.Take(600))
         {
             NpcTemplateEntity? tmpl = await gameDataRepository
                 .GetNpcTemplateAsync(spawn.NpcId, cancellationToken)
                 .ConfigureAwait(false);
-            ulong npcEntityId = 26420000UL + (ulong)(Math.Abs(spawn.Id) % 100_000L);
-            int npcMaxHp = tmpl?.MaxHp > 0 ? tmpl.MaxHp : 2600;
+            NpcSpawnDefinition? def = null;
+            gameDataRepository.CachedCatalog?.NpcSpawnsByEntity?.TryGetValue((ulong)spawn.Id, out def);
+            // Keep the catalog entity id when one exists: captured payloads (spawn_hex) carry that id.
+            ulong npcEntityId = def?.EntityId ?? 26420000UL + (ulong)(Math.Abs(spawn.Id) % 100_000L);
+            int npcMaxHp = def is { MaxHp: > 0 } ? def.MaxHp : (tmpl?.MaxHp > 0 ? tmpl.MaxHp : 2600);
             uint npcHeading = unchecked((uint)Math.Max(0, spawn.Yaw));
-            bool isHostile = ResolveNpcHostility(null, tmpl, spawn.NpcId);
+            bool isHostile = ResolveNpcHostility(def, tmpl, spawn.NpcId);
 
             var npcState = new NpcRuntimeState
             {
@@ -802,7 +815,9 @@ public sealed partial class WorldPacketRouter
                 X = spawn.PosX,
                 Y = spawn.PosY,
                 Z = spawn.PosZ,
-                Heading = npcHeading
+                Heading = npcHeading,
+                StateHex = def?.StateHex,
+                InteractKey = def?.InteractKey
             };
 
             lock (session.SyncRoot)
@@ -814,7 +829,7 @@ public sealed partial class WorldPacketRouter
                 }
             }
 
-            batch.Add(new RawPacketFrame(WorldOpcodes.ZoneNpcSpawnNotifyS2C, BuildNpcSpawnNotify(npcState).ToByteArray()));
+            AppendNpcSpawnFrames(batch, npcState, def);
             spawnedCount++;
         }
 
@@ -1414,6 +1429,128 @@ public sealed partial class WorldPacketRouter
         }
     }
 
+
+
+    /// <summary>
+    /// Emits the NPC spawn frame, then the retail 0x12346F69 state frame. When the catalog row carries the
+    /// exact retail payload (<c>spawn_hex</c> / <c>state_hex</c>, from a capture) those bytes are replayed
+    /// unchanged, so the client sees the same spawn it sees on retail.
+    /// </summary>
+    private static void AppendNpcSpawnFrames(List<RawPacketFrame> batch, NpcRuntimeState npc, NpcSpawnDefinition? def)
+    {
+        batch.Add(new RawPacketFrame(
+            WorldOpcodes.ZoneNpcSpawnNotifyS2C,
+            TryDecodeHex(def?.SpawnHex, out byte[] spawnPayload)
+                ? spawnPayload
+                : BuildNpcSpawnNotify(npc).ToByteArray()));
+
+        if (TryDecodeHex(def?.StateHex, out byte[] statePayload))
+        {
+            batch.Add(new RawPacketFrame(WorldOpcodes.ZoneNpcSpawnStateNotifyS2C, statePayload));
+        }
+    }
+
+
+    /// <summary>
+    /// NPC talk: retail answers [C2S] <c>0x12347178</c> with [S2C] <c>0x12347179</c> that carries the NPC
+    /// entity id (#2) and its dialogue key (#8), e.g. "D_G_F_Y_Citizen_002" (capture 2026-12-14, Kastleton).
+    /// Only NPCs with a captured key are handled; other interactions keep the previous prop reply.
+    /// </summary>
+    private static bool TryHandleNpcInteract(
+        WorldSessionState session,
+        ReadOnlySpan<byte> payload,
+        System.Threading.Channels.ChannelWriter<RawPacketFrame> outboundWriter,
+        ILogger logger)
+    {
+        ulong entityId = ReadFirstVarintField(payload);
+        if (entityId == 0)
+        {
+            return false;
+        }
+
+        string? key;
+        lock (session.SyncRoot)
+        {
+            key = session.SpawnedNpcs.TryGetValue(entityId, out NpcRuntimeState? npc) ? npc.InteractKey : null;
+        }
+
+        if (string.IsNullOrEmpty(key))
+        {
+            return false;
+        }
+
+        logger.LogInformation("NPC interact: entity {EntityId} -> {Key}", entityId, key);
+        outboundWriter.TryWrite(new RawPacketFrame(
+            WorldOpcodes.ZonePropInteract1S2C,
+            new ZonePropInteractReply { PropEntityId = entityId, InteractionKey = key }.ToByteArray()));
+        return true;
+    }
+
+    private static ulong ReadFirstVarintField(ReadOnlySpan<byte> payload)
+    {
+        int pos = 0;
+        ulong key = 0;
+        int shift = 0;
+        while (pos < payload.Length)
+        {
+            byte b = payload[pos++];
+            key |= (ulong)(b & 0x7F) << shift;
+            if ((b & 0x80) == 0)
+            {
+                break;
+            }
+
+            shift += 7;
+            if (shift > 35)
+            {
+                return 0;
+            }
+        }
+
+        if ((key >> 3) != 1 || (key & 7) != 0)
+        {
+            return 0;
+        }
+
+        ulong value = 0;
+        shift = 0;
+        while (pos < payload.Length)
+        {
+            byte b = payload[pos++];
+            value |= (ulong)(b & 0x7F) << shift;
+            if ((b & 0x80) == 0)
+            {
+                return value;
+            }
+
+            shift += 7;
+            if (shift > 63)
+            {
+                return 0;
+            }
+        }
+
+        return 0;
+    }
+
+    private static bool TryDecodeHex(string? hex, out byte[] bytes)
+    {
+        bytes = [];
+        if (string.IsNullOrWhiteSpace(hex))
+        {
+            return false;
+        }
+
+        try
+        {
+            bytes = Convert.FromHexString(hex);
+            return bytes.Length > 0;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
+    }
 
     private bool ResolveNpcHostility(NpcSpawnDefinition? spawnDef, NpcTemplateEntity? template, int npcTemplateId)
     {

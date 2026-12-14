@@ -37,7 +37,8 @@ public sealed class WorldOptions
     public int TutorialZoneId { get; set; } = 20202;
 
     /// <summary>Default open-world zone ID (resolved against tools/data/zones.json).</summary>
-    public int OpenWorldZoneId { get; set; } = 20212;
+    // Kastleton (zone 20000) is the real open world after the tutorial; 20212 is Whispering Island.
+    public int OpenWorldZoneId { get; set; } = 20000;
 
     /// <summary>Default world server ID and code seeded into PostgreSQL world_servers.</summary>
     public int DefaultWorldId { get; set; } = 10858;

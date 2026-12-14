@@ -984,6 +984,9 @@ message ZonePropInteractReply {
   int32 status_code = 4; // TODO: Unverified wire field — observed 414 on 0x1234717B
   ZonePropInteractDetail detail_5 = 5;
   ZonePropInteractDetail detail_6 = 6;
+  // Verified (capture 2026-12-14, Kastleton zone 20000): NPC interaction reply carries the NPC
+  // dialogue key, e.g. "D_G_F_Y_Citizen_002" / "D_G_M_Y_Guard_008" / "DS_L02_Codex_Side_S02_Elsie_001".
+  string interaction_key = 8;
 }
 
 // [S2C] Wire opcode 0x12344444 (port 11000) — Skill charge / grapple channel ack (verified 231357.pcapng [1288]).

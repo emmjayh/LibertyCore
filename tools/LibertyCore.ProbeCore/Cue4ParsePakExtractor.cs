@@ -92,7 +92,9 @@ public static class Cue4ParsePakExtractor
         }
 
         bool hasUsmap = File.Exists(usmapPath);
-        if (hasUsmap && !_tlDataTableRegistered)
+        // TLJsonDataTable rows are typed JSON rows and read fine without a .usmap. Register it always,
+        // otherwise every quest/NPC/item table decodes to 0 rows and is skipped when no mapping file is present.
+        if (!_tlDataTableRegistered)
         {
             ObjectTypeRegistry.RegisterClass("TLJsonDataTable", typeof(UDataTable));
             _tlDataTableRegistered = true;
@@ -242,6 +244,98 @@ public static class Cue4ParsePakExtractor
         return new GameplayDumpSummary(true, exportedTables, totalRows, exportedXmls, failed, tableSummary);
     }
 
+    /// <summary>
+    /// Lists mounted package paths whose name contains <paramref name="substring"/> (case-insensitive).
+    /// Names come from the pak index and need no AES keys, so this is safe to run with an unmounted payload.
+    /// </summary>
+    /// <summary>
+    /// Writes every mounted package path to <paramref name="outPath"/>, one per line, sorted.
+    /// Used to find the level packages (<c>.umap</c>) that hold NPC placements.
+    /// </summary>
+    public static int ExportPackagePathManifest(string clientPaksPath, string aesKeyHex, string outPath)
+    {
+        if (!Directory.Exists(clientPaksPath))
+        {
+            Console.WriteLine($"  [CUE4Parse] Paks directory not found: {clientPaksPath}");
+            return 0;
+        }
+
+        var versions = new VersionContainer(EGame.GAME_ThroneAndLiberty);
+        using var provider = new DefaultFileProvider(clientPaksPath, SearchOption.AllDirectories, versions, StringComparer.OrdinalIgnoreCase);
+        provider.Initialize();
+
+        var keys = new Dictionary<FGuid, FAesKey>();
+        byte[] zeroKey = new byte[32];
+        FAesKey? parsedKey = TryParseAesKey(aesKeyHex);
+        foreach (var reader in provider.UnloadedVfs)
+        {
+            keys[reader.EncryptionKeyGuid] = parsedKey ?? new FAesKey(zeroKey);
+        }
+
+        if (!keys.ContainsKey(new FGuid()))
+        {
+            keys[new FGuid()] = parsedKey ?? new FAesKey(zeroKey);
+        }
+
+        provider.SubmitKeys(keys);
+        provider.Mount();
+
+        string[] paths = provider.Files.Keys
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        Directory.CreateDirectory(Path.GetDirectoryName(outPath)!);
+        File.WriteAllLines(outPath, paths);
+        Console.WriteLine($"  [CUE4Parse] Wrote {paths.Length:N0} package paths -> {outPath}");
+        return paths.Length;
+    }
+
+    public static IReadOnlyList<string> ListPackagePaths(
+        string clientPaksPath,
+        string aesKeyHex,
+        string substring,
+        int limit = 200)
+    {
+        if (!Directory.Exists(clientPaksPath))
+        {
+            Console.WriteLine($"  [CUE4Parse] Paks directory not found: {clientPaksPath}");
+            return [];
+        }
+
+        var versions = new VersionContainer(EGame.GAME_ThroneAndLiberty);
+        using var provider = new DefaultFileProvider(clientPaksPath, SearchOption.AllDirectories, versions, StringComparer.OrdinalIgnoreCase);
+        provider.Initialize();
+
+        var keys = new Dictionary<FGuid, FAesKey>();
+        byte[] zeroKey = new byte[32];
+        FAesKey? parsedKey = TryParseAesKey(aesKeyHex);
+        foreach (var reader in provider.UnloadedVfs)
+        {
+            keys[reader.EncryptionKeyGuid] = parsedKey ?? new FAesKey(zeroKey);
+        }
+
+        if (!keys.ContainsKey(new FGuid()))
+        {
+            keys[new FGuid()] = parsedKey ?? new FAesKey(zeroKey);
+        }
+
+        provider.SubmitKeys(keys);
+        provider.Mount();
+
+        Console.WriteLine($"  [CUE4Parse] Total indexed files: {provider.Files.Count}");
+        foreach (string sample in provider.Files.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).Take(5))
+        {
+            Console.WriteLine($"    sample: {sample}");
+        }
+
+        return provider.Files.Keys
+            .Where(path => path.Contains(substring, StringComparison.OrdinalIgnoreCase))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
+            .Take(limit)
+            .ToList();
+    }
+
     public static PakInspectResult MountAndOptionallyDump(
         string clientPaksPath,
         string aesKeyHex,
@@ -260,7 +354,8 @@ public static class Cue4ParsePakExtractor
             return new PakInspectResult(false, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, hasUsmap, "Paks directory not found");
         }
 
-        if (hasUsmap && !_tlDataTableRegistered)
+        // TLJsonDataTable rows are typed JSON rows and read fine without a .usmap, so register it always.
+        if (!_tlDataTableRegistered)
         {
             ObjectTypeRegistry.RegisterClass("TLJsonDataTable", typeof(UDataTable));
             _tlDataTableRegistered = true;

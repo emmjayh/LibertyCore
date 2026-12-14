@@ -4,6 +4,17 @@
   "count": 496,
   "records": [
     {
+      "zone_id": 20000,
+      "name_key": "Zone_OpenWorld_Kastleton",
+      "display_name": "Kastleton",
+      "zone_type": "OpenWorld",
+      "pos_x": -472231.625,
+      "pos_y": 518484.0625,
+      "pos_z": -48835.4414,
+      "yaw": 0,
+      "is_safe_point": true
+    },
+    {
       "zone_id": 20202,
       "name_key": "Zone_Tutorial_Island",
       "display_name": "Tutorial Island",
