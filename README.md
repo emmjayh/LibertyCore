@@ -4,7 +4,7 @@
 
 # LibertyCore
 
-Local modular-monolith server emulator and packet-capture tooling for *Throne and Liberty* built with C# 15 / .NET 11 (`net11.0`) on Windows.
+Local modular server emulator and packet-capture tooling for *Throne and Liberty* built with C# 15 / .NET 11 (`net11.0`) on Windows.
 
 ## Repository Layout
 
