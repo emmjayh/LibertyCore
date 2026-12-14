@@ -25,7 +25,7 @@ public sealed class PacketRouter(
 {
     private const ulong FallbackAccountUid = 100001UL;
     private const ulong FallbackEnterToken = 31804828UL;
-    private const string DefaultAccountKey = "local-dev-account";
+    private static readonly string DefaultAccountKey = LocalAccountProvisioner.DefaultLocalIdentity.AccountId;
     private const int DefaultTutorialZoneId = 20202;
     private const string ClientTutorialPlaceholderName = "안녕하세요안녕하세요";
 
@@ -758,8 +758,11 @@ public sealed class PacketRouter(
         return $"Adventurer_{Random.Shared.Next(1000, 9999)}";
     }
 
-    private static string ResolveFallbackAccountKey(string clientGuid) =>
-        !string.IsNullOrWhiteSpace(clientGuid) ? $"client:{clientGuid.Trim()}" : DefaultAccountKey;
+    private static string ResolveFallbackAccountKey(string clientGuid)
+    {
+        _ = clientGuid;
+        return DefaultAccountKey;
+    }
 
     private static int ResolveWorldId(int worldCode) => worldCode switch
     {

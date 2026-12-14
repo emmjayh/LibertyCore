@@ -95,17 +95,17 @@ public sealed class PostgresCharacterRepository(
     {
         await EnsureSchemaAsync(cancellationToken).ConfigureAwait(false);
         await using NpgsqlConnection conn = await dataSource.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        await using var cmd = new NpgsqlCommand(
-            $"SELECT {CharacterColumns} FROM characters WHERE account_id = $1 ORDER BY slot_index, created_at",
-            conn);
-        cmd.Parameters.AddWithValue(accountId);
+        List<CharacterEntity> list = await QueryCharactersForAccountAsync(conn, accountId, cancellationToken).ConfigureAwait(false);
 
-        var list = new List<CharacterEntity>();
-        await using (NpgsqlDataReader r = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false))
+        // If this canonical local account has 0 characters, adopt any characters previously created under
+        // rotated Device-Tag / ClientGuid local account IDs (dev-%, client:%, local-dev-account) so players
+        // never lose characters across updates or server restarts.
+        if (list.Count == 0 && IsLocalDevAccountId(accountId))
         {
-            while (await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+            bool adopted = await AdoptOrphanedLocalCharactersAsync(conn, accountId, cancellationToken).ConfigureAwait(false);
+            if (adopted)
             {
-                list.Add(ReadCharacter(r));
+                list = await QueryCharactersForAccountAsync(conn, accountId, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -115,6 +115,84 @@ public sealed class PostgresCharacterRepository(
         }
 
         return list;
+    }
+
+    private static bool IsLocalDevAccountId(string accountId) =>
+        accountId.StartsWith("dev-", StringComparison.OrdinalIgnoreCase) ||
+        accountId.StartsWith("client:", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(accountId, "local-dev-account", StringComparison.OrdinalIgnoreCase);
+
+    private static async Task<List<CharacterEntity>> QueryCharactersForAccountAsync(
+        NpgsqlConnection conn,
+        string accountId,
+        CancellationToken cancellationToken)
+    {
+        await using var cmd = new NpgsqlCommand(
+            $"SELECT {CharacterColumns} FROM characters WHERE account_id = $1 ORDER BY slot_index, created_at",
+            conn);
+        cmd.Parameters.AddWithValue(accountId);
+
+        var list = new List<CharacterEntity>();
+        await using NpgsqlDataReader r = await cmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+        while (await r.ReadAsync(cancellationToken).ConfigureAwait(false))
+        {
+            list.Add(ReadCharacter(r));
+        }
+
+        return list;
+    }
+
+    private static async Task<bool> AdoptOrphanedLocalCharactersAsync(
+        NpgsqlConnection conn,
+        string targetAccountId,
+        CancellationToken cancellationToken)
+    {
+        await using NpgsqlTransaction tx = await conn.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+        await PostgresAccountDirectory.EnsureAccountExistsAsync(conn, tx, targetAccountId, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
+
+        var orphans = new List<(long CharacterId, int WorldId)>();
+        await using (var selectCmd = new NpgsqlCommand("""
+            SELECT character_id, world_id
+            FROM characters
+            WHERE account_id <> $1
+              AND (account_id LIKE 'dev-%' OR account_id LIKE 'client:%' OR account_id = 'local-dev-account')
+            ORDER BY last_played_at DESC, created_at DESC
+            """, conn, tx))
+        {
+            selectCmd.Parameters.AddWithValue(targetAccountId);
+            await using NpgsqlDataReader reader = await selectCmd.ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
+            while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
+            {
+                orphans.Add((reader.GetInt64(0), reader.GetInt32(1)));
+            }
+        }
+
+        if (orphans.Count == 0)
+        {
+            await tx.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            return false;
+        }
+
+        // Assign distinct sequential slot_index values per world_id (0, 1, 2, ...) to satisfy
+        // the unique (account_id, world_id, slot_index) constraint cleanly.
+        var nextSlotByWorld = new Dictionary<int, int>();
+        foreach ((long charId, int worldId) in orphans)
+        {
+            int slot = nextSlotByWorld.TryGetValue(worldId, out int cur) ? cur : 0;
+            nextSlotByWorld[worldId] = slot + 1;
+
+            await using var updateCmd = new NpgsqlCommand(
+                "UPDATE characters SET account_id = $1, slot_index = $2 WHERE character_id = $3",
+                conn,
+                tx);
+            updateCmd.Parameters.AddWithValue(targetAccountId);
+            updateCmd.Parameters.AddWithValue(slot);
+            updateCmd.Parameters.AddWithValue(charId);
+            await updateCmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
+
+        await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+        return true;
     }
 
     public async Task<bool> IsNameAvailableAsync(int worldCode, string characterName, CancellationToken cancellationToken)

@@ -17,30 +17,29 @@ public sealed record LocalAccountIdentity(
 /// </summary>
 public static class LocalAccountProvisioner
 {
+    /// <summary>
+    /// Canonical single-machine local developer account identity used consistently across
+    /// ControlApi (<c>Device-Tag</c> rotations) and Gateway (server restarts / fallback auth)
+    /// so characters in PostgreSQL are never orphaned when <c>TL.exe</c> rotates its device tag
+    /// or when <c>LibertyCore.Host</c> restarts.
+    /// </summary>
+    public static LocalAccountIdentity DefaultLocalIdentity { get; } = CreateIdentity("local", "libertycore-local-dev");
+
     public static LocalAccountIdentity ProvisionDeterministic(
         string? authProviderCode,
         string? deviceTag,
         string? authnToken)
     {
-        string provider = string.IsNullOrWhiteSpace(authProviderCode)
-            ? "local"
-            : authProviderCode.Trim().ToLowerInvariant();
+        // Ignore volatile Device-Tag / ephemeral session tokens in local single-user emulator mode;
+        // always return the canonical local developer identity so characters persist across updates.
+        _ = authProviderCode;
+        _ = deviceTag;
+        _ = authnToken;
+        return DefaultLocalIdentity;
+    }
 
-        string seed;
-        if (!string.IsNullOrWhiteSpace(deviceTag))
-        {
-            seed = deviceTag.Trim().ToLowerInvariant();
-        }
-        else if (!string.IsNullOrWhiteSpace(authnToken))
-        {
-            byte[] tokenHash = SHA256.HashData(Encoding.UTF8.GetBytes(authnToken));
-            seed = Convert.ToHexStringLower(tokenHash);
-        }
-        else
-        {
-            seed = "default-dev";
-        }
-
+    private static LocalAccountIdentity CreateIdentity(string provider, string seed)
+    {
         byte[] identityHash = SHA256.HashData(Encoding.UTF8.GetBytes($"libertycore:dev-account:{provider}:{seed}"));
         Span<byte> guidBytes = stackalloc byte[16];
         identityHash.AsSpan(0, 16).CopyTo(guidBytes);
