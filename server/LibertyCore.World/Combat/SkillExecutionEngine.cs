@@ -98,19 +98,13 @@ public static class SkillExecutionEngine
             : (comboMeta?.WeaponType ?? string.Empty);
         if (!string.IsNullOrWhiteSpace(weaponType))
         {
-            if (weaponType.Contains("Dagger", StringComparison.OrdinalIgnoreCase) ||
-                weaponType.Contains("Bow", StringComparison.OrdinalIgnoreCase) ||
-                weaponType.Contains("Crossbow", StringComparison.OrdinalIgnoreCase) ||
-                weaponType.Contains("Staff", StringComparison.OrdinalIgnoreCase) ||
-                weaponType.Contains("Wand", StringComparison.OrdinalIgnoreCase))
-            {
-                weaponSlot = 1;
-            }
-            else if (weaponType.Contains("Sword", StringComparison.OrdinalIgnoreCase) ||
-                     weaponType.Contains("Greatsword", StringComparison.OrdinalIgnoreCase))
-            {
-                weaponSlot = 0;
-            }
+            string slot0Cat = ResolveEquippedSlotCategory(session, catalog, equipSlot: 7, fallback: "Greatsword");
+            string slot1Cat = ResolveEquippedSlotCategory(session, catalog, equipSlot: 8, fallback: "Longbow");
+            weaponSlot = LibertyCore.World.OpenWorld.OpenWorldRpgService.ResolveWeaponSlotForType(
+                weaponType,
+                slot0Cat,
+                slot1Cat,
+                fallbackWeaponSlot);
         }
 
         string effectType = effect?.EffectType ?? "damage";
@@ -298,7 +292,7 @@ public static class SkillExecutionEngine
         }
 
         float destZ;
-        if (floorGrid is not null && floorGrid.TotalCellCount > 0 && floorGrid.HasZone(session.ZoneId))
+        if (floorGrid is not null && floorGrid.TotalCellCount > 0 && floorGrid.HasCoverageNear(session.ZoneId, startX, startY))
         {
             // Project every step along the dash path onto walkable floor nodes (<= 150cm from a valid node)
             // so Precision Dash never clips through cave walls or launches off the map.
@@ -395,5 +389,23 @@ public static class SkillExecutionEngine
         }
 
         return null;
+    }
+
+    private static string ResolveEquippedSlotCategory(
+        WorldSessionState session,
+        WorldTemplateCatalog? catalog,
+        int equipSlot,
+        string fallback)
+    {
+        int templateId = session.Equipment.FirstOrDefault(e => e.EquipSlot == equipSlot)?.ItemTemplateId
+            ?? (equipSlot == 8 ? 20024002 : 20084002);
+        if (catalog?.Items is { Count: > 0 } items &&
+            items.TryGetValue(templateId, out ItemTemplateEntity? item) &&
+            !string.IsNullOrWhiteSpace(item.WeaponType))
+        {
+            return item.WeaponType;
+        }
+
+        return fallback;
     }
 }

@@ -337,6 +337,73 @@ public sealed class PostgresCharacterRepository(
         await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
     }
 
+    public async Task UpdateCharacterProgressionAsync(
+        ulong characterId,
+        int level,
+        long experience,
+        CancellationToken cancellationToken)
+    {
+        await using NpgsqlCommand cmd = dataSource.CreateCommand("""
+            UPDATE characters
+            SET level = $2, experience = $3, last_played_at = $4
+            WHERE character_id = $1
+            """);
+        cmd.Parameters.AddWithValue(unchecked((long)characterId));
+        cmd.Parameters.AddWithValue(Math.Max(1, level));
+        cmd.Parameters.AddWithValue(Math.Max(0L, experience));
+        cmd.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, DateTimeOffset.UtcNow);
+        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task UpsertInventoryItemAsync(
+        ulong characterId,
+        int bagSlot,
+        int itemTemplateId,
+        int quantity,
+        long itemGuid,
+        CancellationToken cancellationToken)
+    {
+        await using NpgsqlCommand cmd = dataSource.CreateCommand("""
+            INSERT INTO character_inventory (character_id, bag_slot, item_template_id, quantity, item_guid, acquired_at)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            ON CONFLICT (character_id, bag_slot)
+            DO UPDATE SET item_template_id = EXCLUDED.item_template_id,
+                          quantity = EXCLUDED.quantity,
+                          item_guid = EXCLUDED.item_guid
+            """);
+        cmd.Parameters.AddWithValue(unchecked((long)characterId));
+        cmd.Parameters.AddWithValue(bagSlot);
+        cmd.Parameters.AddWithValue(itemTemplateId);
+        cmd.Parameters.AddWithValue(Math.Max(1, quantity));
+        cmd.Parameters.AddWithValue(itemGuid);
+        cmd.Parameters.AddWithValue(NpgsqlDbType.TimestampTz, DateTimeOffset.UtcNow);
+        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task UpsertEquipmentItemAsync(
+        ulong characterId,
+        int equipSlot,
+        int itemTemplateId,
+        long itemGuid,
+        int enhancementLevel,
+        CancellationToken cancellationToken)
+    {
+        await using NpgsqlCommand cmd = dataSource.CreateCommand("""
+            INSERT INTO character_equipment (character_id, equip_slot, item_template_id, item_guid, enhancement_level)
+            VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (character_id, equip_slot)
+            DO UPDATE SET item_template_id = EXCLUDED.item_template_id,
+                          item_guid = EXCLUDED.item_guid,
+                          enhancement_level = EXCLUDED.enhancement_level
+            """);
+        cmd.Parameters.AddWithValue(unchecked((long)characterId));
+        cmd.Parameters.AddWithValue(equipSlot);
+        cmd.Parameters.AddWithValue(itemTemplateId);
+        cmd.Parameters.AddWithValue(itemGuid);
+        cmd.Parameters.AddWithValue(Math.Max(0, enhancementLevel));
+        await cmd.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+    }
+
     private static async Task<CharacterEntity?> ReadSingleHydratedAsync(
         NpgsqlConnection conn,
         NpgsqlCommand cmd,

@@ -54,6 +54,14 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
                 continue;
             }
 
+            if (!session.IsAlive)
+            {
+                npc.IsAggroed = false;
+                npc.AiState = NpcAiState.Idle;
+                npc.PendingHitAtUtc = null;
+                continue;
+            }
+
             if (TutorialDirector.IsTutorialBoss(session, npc) &&
                 (session.TutorialStage >= 4 || npc.CurrentHp <= TutorialDirector.GetBossHpFloor(npc)))
             {
@@ -123,11 +131,13 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
                         EnforceNonLethalFloor: session.ZoneId == WorldPacketRouter.TutorialZoneId));
 
                 int appliedDamage = session.GodMode ? 0 : ((Math.Max(0, npcHit.AppliedDamage) + 1) & ~1);
+                bool playerDied = false;
                 if (appliedDamage > 0)
                 {
                     int minHp = session.ZoneId == WorldPacketRouter.TutorialZoneId ? 2 : 0;
                     session.CurrentHp = Math.Max(minHp, (session.CurrentHp - appliedDamage) & ~1);
                     session.LastDamageTakenUtc = now;
+                    playerDied = session.ZoneId != WorldPacketRouter.TutorialZoneId && session.CurrentHp <= 0;
                 }
                 int wirePlayerHp = session.CurrentHp & ~1;
 
@@ -188,11 +198,14 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
                 if (blockedByQ)
                 {
                     // Retail 110200.pcapng [672] & 231357.pcapng [693]: swap Q Defense slot to Counterattack variant on perfect parry.
+                    uint parrySkillId = session.ZoneId == WorldPacketRouter.TutorialZoneId
+                        ? EquipmentAndWeaponHandler.GreatswordDefenseBaseId
+                        : EquipmentAndWeaponHandler.ResolveActiveDefenseSkillId(session, gameDataRepository);
                     var parryBar = new ZoneActiveSkillBarNotify { PresetId = 1 };
                     parryBar.Entries.Add(new ZoneActiveSkillEntry
                     {
-                        SkillId = EquipmentAndWeaponHandler.GreatswordDefenseBaseId,
-                        EquippedVariantOrFlag = 1933593884u
+                        SkillId = parrySkillId,
+                        EquippedVariantOrFlag = parrySkillId == EquipmentAndWeaponHandler.GreatswordDefenseBaseId ? 1933593884u : parrySkillId
                     });
                     hitBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneActiveSkillBarNotifyS2C, parryBar.ToByteArray()));
 
@@ -206,9 +219,49 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
                     }
                 }
 
+                if (playerDied)
+                {
+                    session.PendingPlayerHits.Clear();
+                    session.PendingCastEndAtUtc = null;
+                    session.ActionLockUntilUtc = DateTimeOffset.MinValue;
+                    session.AutoAttackEngaged = false;
+                    session.CurrentTargetEntityId = 0;
+                    session.InCombatStance = false;
+                    WorldPacketRouter.AppendMorphCleanupFramesLocked(session, hitBatch);
+                    foreach (NpcRuntimeState other in session.SpawnedNpcs.Values)
+                    {
+                        if (other.IsHostile)
+                        {
+                            other.IsAggroed = false;
+                            other.PendingHitAtUtc = null;
+                            other.AiState = NpcAiState.Evade;
+                        }
+                    }
+
+                    hitBatch.Add(new RawPacketFrame(
+                        WorldOpcodes.ZoneSkillCastEndNotifyS2C,
+                        new ZoneSkillCastEndNotify { EntityId = session.EntityId, Flag2 = 0 }.ToByteArray()));
+                    hitBatch.Add(new RawPacketFrame(
+                        WorldOpcodes.ZoneNpcDeathStateNotifyS2C,
+                        new ZoneNpcDeathStateNotify
+                        {
+                            EntityId = session.EntityId,
+                            Body = new ZoneNpcDeathStateBody
+                            {
+                                Sub4 = new ZoneNpcDeathSub4 { Flag1 = 2 },
+                                Empty5 = ByteString.Empty
+                            }
+                        }.ToByteArray()));
+                }
+
                 outboundWriter.TryWrite(new RawPacketFrame(
                     WorldOpcodes.Lz4BatchS2C,
                     Lz4BlockCodec.EncodeBatchedFrames([.. hitBatch])));
+
+                if (playerDied)
+                {
+                    break;
+                }
             }
 
             float npcHomeDx = npc.X - npc.HomeX;
@@ -234,8 +287,9 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
             if (!npc.IsAggroed || npc.AiState == NpcAiState.Idle)
             {
                 bool withinLeashHysteresis = npcHomeDistSq <= (LeashRangeCm - 300.0f) * (LeashRangeCm - 300.0f);
+                bool withinEngageRange = withinCorridorZ && distSq2D <= (LeashRangeCm - 300.0f) * (LeashRangeCm - 300.0f);
                 bool allowProximityAggro = withinAggroRadius && withinLeashHysteresis;
-                bool allowEngagedAggro = isEngagedTarget && withinLeashHysteresis && (withinAggroRadius || isDamaged);
+                bool allowEngagedAggro = isEngagedTarget && withinLeashHysteresis && withinEngageRange && (withinAggroRadius || isDamaged);
                 if (!allowProximityAggro && !allowEngagedAggro)
                 {
                     if (npc.PatrolWaypoints.Count >= 2)
@@ -546,6 +600,11 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
         float homeDist2D = MathF.Sqrt((hx * hx) + (hy * hy));
         if (homeDist2D <= 15.0f && MathF.Abs(npc.Z - npc.HomeZ) <= 10.0f)
         {
+            if (session.ZoneId != WorldPacketRouter.TutorialZoneId && npc.AiState == NpcAiState.Evade)
+            {
+                npc.CurrentHp = npc.MaxHp;
+            }
+
             npc.AiState = NpcAiState.Idle;
             return;
         }
@@ -558,6 +617,11 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
         npc.NextMoveUtc = now.AddMilliseconds(250);
         if (homeDist2D <= 90.0f)
         {
+            if (session.ZoneId != WorldPacketRouter.TutorialZoneId && npc.AiState == NpcAiState.Evade)
+            {
+                npc.CurrentHp = npc.MaxHp;
+            }
+
             npc.X = npc.HomeX;
             npc.Y = npc.HomeY;
             npc.Z = npc.HomeZ;

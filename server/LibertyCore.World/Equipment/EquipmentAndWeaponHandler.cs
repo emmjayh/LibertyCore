@@ -85,6 +85,7 @@ public sealed class EquipmentAndWeaponHandler(
         lock (session.SyncRoot)
         {
             uint prevAutoBaseId = session.ActiveWeaponSlot == 1 ? 1895118858u : 1897506892u;
+            uint prevPrimeSkillId = ResolveActivePrimeSkillId(session, gameDataRepository);
             hadActiveCast = session.PendingCastEndAtUtc is not null ||
                             session.ActiveCastSkillHash != 0u ||
                             session.ActiveCastSkillHashes.Count > 0 ||
@@ -96,7 +97,14 @@ public sealed class EquipmentAndWeaponHandler(
             if (session.ActiveCastSkillHash != 0u) hashesToEnd.Add(session.ActiveCastSkillHash);
             if (session.ActiveCastParentSkillId != 0u) hashesToEnd.Add(session.ActiveCastParentSkillId);
             if (session.PendingChargeSkillHash != 0u) hashesToEnd.Add(session.PendingChargeSkillHash);
-            if (hadActiveCast) hashesToEnd.Add(prevAutoBaseId);
+            if (hadActiveCast)
+            {
+                hashesToEnd.Add(prevAutoBaseId);
+                if (prevPrimeSkillId != 0u)
+                {
+                    hashesToEnd.Add(prevPrimeSkillId);
+                }
+            }
 
             session.ActiveCastSkillHash = 0u;
             session.ActiveCastParentSkillId = 0u;
@@ -156,10 +164,8 @@ public sealed class EquipmentAndWeaponHandler(
             new RawPacketFrame(
                 WorldOpcodes.ZoneWeaponSwapStatsS2C,
                 BuildWeaponSwapStatsReply(session, activeWeaponSlot).ToByteArray()),
-            // Retail 110200.pcapng [906]/[1045]: end 45_Tutorial_FI_WeaponSwap_00 modal step, unlock input, and confirm stance.
-            new RawPacketFrame(
-                WorldOpcodes.ZoneTutorialStepEndNotifyS2C,
-                new ZoneTutorialStepNotify { StepName = "45_Tutorial_FI_WeaponSwap_00" }.ToByteArray()),
+            // Retail 110200.pcapng [906]/[1045]: unlock input and confirm stance;
+            // only emit 45_Tutorial_FI_WeaponSwap_00 step-end in Tutorial Zone 20202.
             new RawPacketFrame(
                 WorldOpcodes.ZoneInputControlNotifyS2C,
                 new ZoneInputControlNotify { UnknownField2 = 1 }.ToByteArray()),
@@ -169,6 +175,9 @@ public sealed class EquipmentAndWeaponHandler(
         ];
         if (session.ZoneId == WorldPacketRouter.TutorialZoneId)
         {
+            swapBatch.Add(new RawPacketFrame(
+                WorldOpcodes.ZoneTutorialStepEndNotifyS2C,
+                new ZoneTutorialStepNotify { StepName = "45_Tutorial_FI_WeaponSwap_00" }.ToByteArray()));
             // Retail 110200.pcapng [1051] & [1150..1151]: mark 45_Tutorial_FI_WeaponSwap_00 completed.
             swapBatch.Add(TutorialDirector.BuildTutorialMilestoneSyncFrame(0x5A));
             TutorialDirector.AppendContentUnlock(swapBatch, TutorialDirector.WeaponSwapMilestoneDone, now, TutorialDirector.WeaponSwapMilestoneStart);
@@ -199,6 +208,95 @@ public sealed class EquipmentAndWeaponHandler(
             20024002 => "Longbow",
             _ => weaponSlot == 1 ? "Longbow" : "Greatsword"
         };
+    }
+
+    public static uint ResolveActivePrimeSkillId(WorldSessionState session, IGameDataRepository? gameDataRepository)
+    {
+        if (session.ZoneId == WorldPacketRouter.TutorialZoneId ||
+            gameDataRepository?.CachedCatalog is not { Items.Count: > 0, SkillSets.Count: > 0 } catalog)
+        {
+            return 0u;
+        }
+
+        int equipSlot = session.ActiveWeaponSlot == 1 ? 8 : 7;
+        int templateId = session.Equipment.FirstOrDefault(e => e.EquipSlot == equipSlot)?.ItemTemplateId
+            ?? (session.ActiveWeaponSlot == 1 ? 20024002 : 20084002);
+
+        string weaponCategory = catalog.Items.TryGetValue(templateId, out ItemTemplateEntity? item) &&
+            !string.IsNullOrWhiteSpace(item.WeaponType) &&
+            DefaultWeaponDefenseBindings.ContainsKey(item.WeaponType)
+                ? item.WeaponType
+                : templateId switch
+                {
+                    20084002 => "Greatsword",
+                    20024002 => "Longbow",
+                    _ => session.ActiveWeaponSlot == 1 ? "Longbow" : "Greatsword"
+                };
+
+        string skillSetId = weaponCategory switch
+        {
+            "Greatsword" => "Weapon_Sword2h",
+            "Longbow" => "Weapon_Bow",
+            _ => $"Weapon_{weaponCategory}"
+        };
+
+        foreach (SkillSetEntity entry in catalog.SkillSets)
+        {
+            if (entry.WireSkillHash > 0 &&
+                entry.SkillSetId.Equals(skillSetId, StringComparison.OrdinalIgnoreCase) &&
+                entry.SlotAffinity.Equals("kPrimeSkill", StringComparison.OrdinalIgnoreCase))
+            {
+                return unchecked((uint)entry.WireSkillHash);
+            }
+        }
+
+        return 0u;
+    }
+
+    public static uint ResolveActiveDefenseSkillId(WorldSessionState session, IGameDataRepository? gameDataRepository)
+    {
+        int equipSlot = session.ActiveWeaponSlot == 1 ? 8 : 7;
+        int templateId = session.Equipment.FirstOrDefault(e => e.EquipSlot == equipSlot)?.ItemTemplateId
+            ?? (session.ActiveWeaponSlot == 1 ? 20024002 : 20084002);
+
+        WorldTemplateCatalog? catalog = gameDataRepository?.CachedCatalog;
+        string weaponCategory = catalog?.Items is { Count: > 0 } items &&
+            items.TryGetValue(templateId, out ItemTemplateEntity? item) &&
+            !string.IsNullOrWhiteSpace(item.WeaponType) &&
+            DefaultWeaponDefenseBindings.ContainsKey(item.WeaponType)
+                ? item.WeaponType
+                : templateId switch
+                {
+                    20084002 => "Greatsword",
+                    20024002 => "Longbow",
+                    _ => session.ActiveWeaponSlot == 1 ? "Longbow" : "Greatsword"
+                };
+
+        uint defId = DefaultWeaponDefenseBindings.TryGetValue(weaponCategory, out WeaponDefenseSkillBinding binding)
+            ? binding.BaseSkillId
+            : GreatswordDefenseBaseId;
+
+        if (catalog?.SkillSets is { Count: > 0 } skillSets)
+        {
+            string skillSetId = weaponCategory switch
+            {
+                "Greatsword" => "Weapon_Sword2h",
+                "Longbow" => "Weapon_Bow",
+                _ => $"Weapon_{weaponCategory}"
+            };
+
+            foreach (SkillSetEntity entry in skillSets)
+            {
+                if (entry.WireSkillHash > 0 &&
+                    entry.SkillSetId.Equals(skillSetId, StringComparison.OrdinalIgnoreCase) &&
+                    entry.SlotAffinity.Equals("kDefenseAction", StringComparison.OrdinalIgnoreCase))
+                {
+                    return unchecked((uint)entry.WireSkillHash);
+                }
+            }
+        }
+
+        return defId;
     }
 
     public WeaponDefenseSkillBinding ResolveActiveDefenseBinding(WorldSessionState session)
@@ -232,6 +330,18 @@ public sealed class EquipmentAndWeaponHandler(
         bool unlockAll = false,
         bool hotbarOnly = false)
     {
+        if (session.ZoneId != WorldPacketRouter.TutorialZoneId &&
+            gameDataRepository?.CachedCatalog?.SkillSets is { Count: > 0 })
+        {
+            string slot0Cat = ResolveEquippedWeaponCategory(session, 0);
+            string slot1Cat = ResolveEquippedWeaponCategory(session, 1);
+            if (!slot0Cat.Equals("Greatsword", StringComparison.OrdinalIgnoreCase) ||
+                !slot1Cat.Equals("Longbow", StringComparison.OrdinalIgnoreCase))
+            {
+                return BuildDynamicOpenWorldSkillBar(session, slot0Cat, slot1Cat);
+            }
+        }
+
         uint activeAutoBaseId = session.ActiveWeaponSlot == 1 ? SecondaryAutoBaseId : GreatswordAutoBaseId;
         uint[] activeLmbChain = session.ActiveWeaponSlot == 1 ? SecondaryLmbVariants : GreatswordLmbVariants;
         uint activeComboVariant = activeLmbChain[session.AutoAttackComboStep % activeLmbChain.Length];
@@ -320,6 +430,183 @@ public sealed class EquipmentAndWeaponHandler(
         }
 
         return msg;
+    }
+
+    private ZoneActiveSkillBarNotify BuildDynamicOpenWorldSkillBar(
+        WorldSessionState session,
+        string slot0Category,
+        string slot1Category)
+    {
+        (uint slot0Prime, List<uint> slot0Buttons, uint slot0Def) = ResolveWeaponHotbarFromCatalog(slot0Category);
+        (uint slot1Prime, List<uint> slot1Buttons, uint slot1Def) = ResolveWeaponHotbarFromCatalog(slot1Category);
+
+        uint activePrime = session.ActiveWeaponSlot == 1 ? slot1Prime : slot0Prime;
+        uint activeDef = session.ActiveWeaponSlot == 1 ? slot1Def : slot0Def;
+
+        var msg = new ZoneActiveSkillBarNotify { PresetId = 1 };
+        if (activePrime != 0u)
+        {
+            msg.Entries.Add(new ZoneActiveSkillEntry
+            {
+                SkillId = activePrime,
+                EquippedVariantOrFlag = 1,
+                UnknownField3 = 1
+            });
+        }
+
+        foreach (uint btnId in slot0Buttons)
+        {
+            msg.Entries.Add(new ZoneActiveSkillEntry
+            {
+                SkillId = btnId,
+                EquippedVariantOrFlag = 1,
+                UnknownField6 = session.ActiveWeaponSlot == 1 ? 6 : 0
+            });
+        }
+
+        foreach (uint btnId in slot1Buttons)
+        {
+            msg.Entries.Add(new ZoneActiveSkillEntry
+            {
+                SkillId = btnId,
+                EquippedVariantOrFlag = 1,
+                UnknownField6 = session.ActiveWeaponSlot == 0 ? 6 : 0
+            });
+        }
+
+        if (activeDef != 0u)
+        {
+            msg.Entries.Add(new ZoneActiveSkillEntry
+            {
+                SkillId = activeDef,
+                EquippedVariantOrFlag = 1,
+                UnknownField6 = 0
+            });
+        }
+
+        return msg;
+    }
+
+    /// <summary>
+    /// Classless Open-World (Zone 20212) skill learning: ensures every skill from <c>skill_sets.json</c>
+    /// (<c>PrimeSkillId</c>, <c>Button01..04</c>, <c>DefenseSkillId</c>) for both currently equipped weapons
+    /// is present in <see cref="WorldSessionState.Skills"/> so <c>ZoneSkillListNotifyS2C</c> and
+    /// <c>ZoneSkillSummaryListNotifyS2C</c> unlock them in TL.exe. Leaves Tutorial (Zone 20202) untouched.
+    /// </summary>
+    public int EnsureEquippedWeaponSkillsLearned(WorldSessionState session)
+    {
+        if (session.ZoneId == WorldPacketRouter.TutorialZoneId ||
+            gameDataRepository?.CachedCatalog?.SkillSets is not { Count: > 0 })
+        {
+            return 0;
+        }
+
+        var existing = new HashSet<uint>();
+        var updated = new List<CharacterSkillEntity>(session.Skills.Count + 12);
+        foreach (CharacterSkillEntity sk in session.Skills)
+        {
+            existing.Add(unchecked((uint)sk.SkillId));
+            updated.Add(sk);
+        }
+
+        int added = 0;
+        for (int slot = 0; slot <= 1; slot++)
+        {
+            string category = ResolveEquippedWeaponCategory(session, slot);
+            (uint primeId, List<uint> buttons, uint defId) = ResolveWeaponHotbarFromCatalog(category);
+
+            void TryLearn(uint hash)
+            {
+                if (hash == 0u || !existing.Add(hash))
+                {
+                    return;
+                }
+
+                updated.Add(new CharacterSkillEntity
+                {
+                    CharacterId = (long)session.CharacterId,
+                    SkillId = unchecked((int)hash),
+                    SkillLevel = 1
+                });
+                added++;
+            }
+
+            TryLearn(primeId);
+            foreach (uint btn in buttons)
+            {
+                TryLearn(btn);
+            }
+            TryLearn(defId);
+        }
+
+        if (added > 0)
+        {
+            session.Skills = updated;
+        }
+
+        return added;
+    }
+
+    public (uint PrimeSkillId, List<uint> ButtonSkillIds, uint DefenseSkillId) ResolveWeaponHotbarFromCatalog(string weaponCategory)
+    {
+        string skillSetId = weaponCategory switch
+        {
+            "Greatsword" => "Weapon_Sword2h",
+            "Longbow" => "Weapon_Bow",
+            _ => $"Weapon_{weaponCategory}"
+        };
+
+        uint primeId = 0u;
+        var buttons = new List<uint>();
+        var seenButtons = new HashSet<uint>();
+        uint defId = DefaultWeaponDefenseBindings.TryGetValue(weaponCategory, out WeaponDefenseSkillBinding binding)
+            ? binding.BaseSkillId
+            : GreatswordDefenseBaseId;
+
+        IReadOnlyList<SkillSetEntity>? skillSets = gameDataRepository?.CachedCatalog?.SkillSets;
+        if (skillSets is not null)
+        {
+            string[] buttonAffinities = ["kButton01", "kButton02", "kButton03", "kButton04"];
+            foreach (SkillSetEntity entry in skillSets)
+            {
+                if (!entry.SkillSetId.Equals(skillSetId, StringComparison.OrdinalIgnoreCase) || entry.WireSkillHash <= 0)
+                {
+                    continue;
+                }
+
+                uint hash = unchecked((uint)entry.WireSkillHash);
+                if (entry.SlotAffinity.Equals("kPrimeSkill", StringComparison.OrdinalIgnoreCase) && primeId == 0u)
+                {
+                    primeId = hash;
+                }
+                else if (entry.SlotAffinity.Equals("kDefenseAction", StringComparison.OrdinalIgnoreCase))
+                {
+                    defId = hash;
+                }
+            }
+
+            foreach (string aff in buttonAffinities)
+            {
+                foreach (SkillSetEntity entry in skillSets)
+                {
+                    if (!entry.SkillSetId.Equals(skillSetId, StringComparison.OrdinalIgnoreCase) ||
+                        entry.WireSkillHash <= 0 ||
+                        !entry.SlotAffinity.Equals(aff, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    uint hash = unchecked((uint)entry.WireSkillHash);
+                    if (seenButtons.Add(hash))
+                    {
+                        buttons.Add(hash);
+                        break;
+                    }
+                }
+            }
+        }
+
+        return (primeId, buttons, defId);
     }
 
     public static ZoneTutorialFeatureUnlockNotify BuildFeatureCooldownSnapshot(

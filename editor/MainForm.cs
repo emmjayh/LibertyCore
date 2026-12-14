@@ -53,7 +53,7 @@ internal sealed class MainForm : Form
         Text = "LibertyCore // Solisium GM Console";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.CenterScreen;
-        Size = new Size(444, 718);
+        Size = new Size(444, 826);
         BackColor = TlTheme.BgObsidian;
         ForeColor = TlTheme.TextPrimary;
         DoubleBuffered = true;
@@ -305,7 +305,7 @@ internal sealed class MainForm : Form
         var card = new TlPanel
         {
             SectionTitle = "World & Cinematic Actions",
-            Bounds = new Rectangle(12, 532, Width - 24, 144)
+            Bounds = new Rectangle(12, 532, Width - 24, 252)
         };
 
         int fullW = card.Width - 24;
@@ -315,10 +315,110 @@ internal sealed class MainForm : Form
         var btnBossCs = new TlButton { Text = "Trigger Boss Cutscene (SNR_FI_CS_20_MeetYan)", Bounds = new Rectangle(12, 72, fullW, 30), AccentColor = TlTheme.GoldBright };
         btnBossCs.Click += async (_, _) => await RunActionAsync("bosscutscene");
 
-        var btnExit = new TlButton { Text = "Exit to Open World (Kastleton / Zone 20212)", Bounds = new Rectangle(12, 108, fullW, 30), AccentColor = TlTheme.AstralCyan };
+        int halfW = (fullW - 8) / 2;
+        var btnExit = new TlButton { Text = "Open World (20212)", Bounds = new Rectangle(12, 108, halfW, 30), AccentColor = TlTheme.AstralCyan };
         btnExit.Click += async (_, _) => await RunActionAsync("exittoopenworld");
 
-        card.Controls.AddRange([btnSwap, btnBossCs, btnExit]);
+        var btnKastleton = new TlButton { Text = "TP: Kastleton", Bounds = new Rectangle(12 + halfW + 8, 108, fullW - halfW - 8, 30), AccentColor = TlTheme.AstralCyan };
+        btnKastleton.Click += async (_, _) =>
+        {
+            (bool ok, string msg) = await _api.TeleportNamedAsync("LA_CastlerTown");
+            SetFooter(msg, ok);
+            await RefreshStatusAsync();
+        };
+
+        var btnSpawnEnemy = new TlButton { Text = "Spawn Blackhowl Wolves", Bounds = new Rectangle(12, 144, halfW, 30), AccentColor = TlTheme.HpBright };
+        btnSpawnEnemy.Click += async (_, _) =>
+        {
+            (bool ok, string msg) = await _api.PopulateBlackhowlAsync();
+            SetFooter(msg, ok);
+            await RefreshStatusAsync();
+        };
+
+        var btnRevive = new TlButton { Text = "Revive at Safe Point", Bounds = new Rectangle(12 + halfW + 8, 144, fullW - halfW - 8, 30), AccentColor = TlTheme.AstralTeal };
+        btnRevive.Click += async (_, _) => await RunActionAsync("revive");
+
+        var btnPopKastleton = new TlButton { Text = "Populate Kastleton", Bounds = new Rectangle(12, 180, halfW, 30), AccentColor = TlTheme.GoldBright };
+        btnPopKastleton.Click += async (_, _) =>
+        {
+            (bool ok, string msg) = await _api.PopulateKastletonAsync();
+            SetFooter(msg, ok);
+            await RefreshStatusAsync();
+        };
+
+        int rightX = 12 + halfW + 8;
+        int rightW = fullW - halfW - 8;
+        string[] laslanHubs =
+        [
+            "LA_BlackhowlPlains",
+            "LA_CastlerTown",
+            "LA_CastlerHarbor",
+            "LA_GoldenRyeFarm",
+            "LA_WindhillShores",
+            "LA_ChallengerShelter",
+            "LA_NestLand",
+            "LA_RuinsofTurane",
+            "LA_DarkredForest",
+            "LA_PhonosSettlement"
+        ];
+        var cboHub = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            BackColor = TlTheme.BgInput,
+            ForeColor = TlTheme.TextPrimary,
+            FlatStyle = FlatStyle.Flat,
+            Font = TlTheme.CreateUiFont(7.75f, FontStyle.Regular),
+            Bounds = new Rectangle(rightX, 183, rightW - 46, 24)
+        };
+        cboHub.Items.AddRange(laslanHubs);
+        cboHub.SelectedItem = "LA_BlackhowlPlains";
+
+        var btnHubTp = new TlButton { Text = "TP", Bounds = new Rectangle(rightX + rightW - 42, 180, 42, 30), AccentColor = TlTheme.AstralCyan };
+        btnHubTp.Click += async (_, _) =>
+        {
+            string hub = cboHub.SelectedItem?.ToString() ?? "LA_BlackhowlPlains";
+            (bool ok, string msg) = await _api.TeleportNamedAsync(hub);
+            SetFooter(msg, ok);
+            await RefreshStatusAsync();
+        };
+
+        string[] weaponTypes = ["Greatsword", "Longbow", "Crossbow", "Dagger", "Staff", "Wand", "Spear", "Sword", "Orb", "Gauntlet"];
+        var cboPrimary = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            BackColor = TlTheme.BgInput,
+            ForeColor = TlTheme.TextPrimary,
+            FlatStyle = FlatStyle.Flat,
+            Font = TlTheme.CreateUiFont(8.25f, FontStyle.Regular),
+            Bounds = new Rectangle(12, 217, 134, 24)
+        };
+        cboPrimary.Items.AddRange(weaponTypes);
+        cboPrimary.SelectedItem = "Greatsword";
+
+        var cboSecondary = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            BackColor = TlTheme.BgInput,
+            ForeColor = TlTheme.TextPrimary,
+            FlatStyle = FlatStyle.Flat,
+            Font = TlTheme.CreateUiFont(8.25f, FontStyle.Regular),
+            Bounds = new Rectangle(152, 217, 134, 24)
+        };
+        cboSecondary.Items.AddRange(weaponTypes);
+        cboSecondary.SelectedItem = "Longbow";
+
+        var btnEquipPair = new TlButton { Text = "Equip Pair", Bounds = new Rectangle(292, 214, fullW - 280, 28), AccentColor = TlTheme.GoldBright };
+        btnEquipPair.Click += async (_, _) =>
+        {
+            string p = cboPrimary.SelectedItem?.ToString() ?? "Greatsword";
+            string s = cboSecondary.SelectedItem?.ToString() ?? "Longbow";
+            (bool ok0, string msg0) = await _api.EquipWeaponByTypeAsync(0, p);
+            (bool ok1, string msg1) = await _api.EquipWeaponByTypeAsync(1, s);
+            SetFooter(ok0 && ok1 ? $"Equipped {p} + {s}" : $"{msg0} | {msg1}", ok0 && ok1);
+            await RefreshStatusAsync();
+        };
+
+        card.Controls.AddRange([btnSwap, btnBossCs, btnExit, btnKastleton, btnSpawnEnemy, btnRevive, btnPopKastleton, cboHub, btnHubTp, cboPrimary, cboSecondary, btnEquipPair]);
         Controls.Add(card);
     }
 
@@ -382,9 +482,11 @@ internal sealed class MainForm : Form
         if (st is not null)
         {
             _lblCharInfo.Text = _sessionConnected
-                ? $"{st.CharName}   |   Zone {st.ZoneId}   |   NPCs: {st.NearbyNpcs?.Length ?? 0}"
+                ? $"{st.CharName} (Lv.{st.Level} | {st.Experience} XP)   |   Zone {st.ZoneId}   |   NPCs: {st.NearbyNpcs?.Length ?? 0}"
                 : "World Online — Waiting for Client Login";
-            _lblWeaponStep.Text = $"Weapon: {st.ActiveWeaponName} (Slot {st.ActiveWeaponSlot})   |   Tutorial Stage: {st.TutorialStep}";
+            _lblWeaponStep.Text = _sessionConnected
+                ? $"Weapon: {st.ActiveWeaponName} (Slot {st.ActiveWeaponSlot})  |  Sollant: {st.Sollant:N0}  |  Quests: {st.ActiveQuestCount}"
+                : "Weapon: --   |   Tutorial Stage: --";
             _hpBar.SetValues(st.Hp, Math.Max(1, st.MaxHp));
             _mpBar.SetValues(st.Mp, Math.Max(1, st.MaxMp));
             _lblCoords.Text = FormattableString.Invariant($"XYZ: ({st.X:F1}, {st.Y:F1}, {st.Z:F1})");

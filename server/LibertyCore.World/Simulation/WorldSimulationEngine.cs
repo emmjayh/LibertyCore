@@ -134,13 +134,23 @@ public sealed class WorldSimulationEngine(
         }
     }
 
+    /// <summary>
+    /// Open-World (20212) sessions only simulate (hub streaming, NPC AI, hits, regen) after the client
+    /// confirmed map load (<see cref="WorldSessionState.PostSpawnUnlocked"/>); spawns sent during the
+    /// loading screen are dropped by TL.exe and would leave invisible, aggressive NPCs.
+    /// </summary>
+    public static bool IsSessionReadyForSimulation(WorldSessionState session) =>
+        session.KeyExchangeCompleted &&
+        session.CutsceneCompleted &&
+        (session.ZoneId != WorldPacketRouter.OpenWorldZoneId || session.PostSpawnUnlocked);
+
     private void StepActiveSession(
         WorldSessionState session,
         ChannelWriter<RawPacketFrame> outboundWriter,
         DateTimeOffset now,
         bool regenTick)
     {
-        if (!session.KeyExchangeCompleted || !session.CutsceneCompleted)
+        if (!IsSessionReadyForSimulation(session))
         {
             return;
         }
@@ -148,6 +158,7 @@ public sealed class WorldSimulationEngine(
         lock (session.SyncRoot)
         {
             StepPendingEscapeWarp(session, outboundWriter, now);
+            StepSessionAbnormals(session, now);
             StepPendingPlayerHits(session, outboundWriter, now);
             StepSessionRespawns(session, outboundWriter, now);
             _tutorialDirector.StepEncounterTriggers(session, now, outboundWriter);
@@ -155,6 +166,16 @@ public sealed class WorldSimulationEngine(
             if (regenTick)
             {
                 StepSessionVitalsRegen(session, outboundWriter, now);
+                if (session.ZoneId == WorldPacketRouter.OpenWorldZoneId)
+                {
+                    List<RawPacketFrame> hubBatch = [];
+                    if (WorldPacketRouter.TryStreamNearbyOpenWorldHubsLocked(session, gameDataRepository, hubBatch) > 0)
+                    {
+                        outboundWriter.TryWrite(new RawPacketFrame(
+                            WorldOpcodes.Lz4BatchS2C,
+                            Lz4BlockCodec.EncodeBatchedFrames([.. hubBatch])));
+                    }
+                }
             }
 
             StepTutorialNpcAi(session, outboundWriter, now);
@@ -196,12 +217,17 @@ public sealed class WorldSimulationEngine(
         session.Heading = destHeading;
         session.HasPlaintextPosition = true;
         session.InCombatStance = false;
+        List<RawPacketFrame> escapeMorphCleanup = [];
+        WorldPacketRouter.AppendMorphCleanupFramesLocked(session, escapeMorphCleanup);
+        session.IsMorphed = false;
+        session.MoveSpeed = 600.0f;
         session.CurrentTargetEntityId = 0;
         session.PrimaryCombatNpcEntityId = 0;
         session.PendingPlayerHits.Clear();
 
         foreach (NpcRuntimeState npc in session.SpawnedNpcs.Values)
         {
+            npc.IsAggroed = false;
             npc.AiState = NpcAiState.Idle;
             npc.PendingHitAtUtc = null;
         }
@@ -247,6 +273,10 @@ public sealed class WorldSimulationEngine(
             Flag6 = 1
         };
 
+        foreach (RawPacketFrame mf in escapeMorphCleanup)
+        {
+            outboundWriter.TryWrite(mf);
+        }
         outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.ZoneActorStateNotifyS2C, warpState.ToByteArray()));
         outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.ZoneEscapeWarpNotifyS2C, warpNotify.ToByteArray()));
         outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.ZoneEscapeTeleportTriggerS2C, ReadOnlyMemory<byte>.Empty));
@@ -286,7 +316,7 @@ public sealed class WorldSimulationEngine(
             }
 
             npc.RespawnAtUtc = null;
-            if (gameDataRepository?.CachedCatalog is { LoadedFromPostgres: true } catalog &&
+            if (gameDataRepository?.CachedCatalog is { } catalog &&
                 catalog.Npcs.TryGetValue(npc.NpcTemplateId, out NpcTemplateEntity? tmpl))
             {
                 if (tmpl.MaxHp > 0)
@@ -300,6 +330,8 @@ public sealed class WorldSimulationEngine(
                 }
             }
 
+            npc.HasDiedOnce = false;
+            npc.AiState = NpcAiState.Idle;
             npc.CurrentHp = npc.MaxHp;
             npc.X = npc.HomeX;
             npc.Y = npc.HomeY;
@@ -333,6 +365,11 @@ public sealed class WorldSimulationEngine(
         ChannelWriter<RawPacketFrame> outboundWriter,
         DateTimeOffset now)
     {
+        if (!session.IsAlive)
+        {
+            return;
+        }
+
         bool outOfCombat = (now - session.LastDamageTakenUtc) >= TimeSpan.FromSeconds(4);
         bool activelyBlocking = now <= session.BlockActiveUntilUtc;
 
@@ -360,12 +397,12 @@ public sealed class WorldSimulationEngine(
 
         if (session.IsMorphed && session.CurrentStamina <= 0)
         {
-            session.IsMorphed = false;
-            session.MoveSpeed = 600.0f;
-            outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.ZoneMorphPhysicsNotifyS2C, ReadOnlyMemory<byte>.Empty));
-            outboundWriter.TryWrite(new RawPacketFrame(
-                WorldOpcodes.ZoneMorphTransformNotifyS2C,
-                new ZoneMorphTransformNotify { EntityId = session.EntityId, MorphId = 2u, Flag6 = 1 }.ToByteArray()));
+            List<RawPacketFrame> morphCleanup = [];
+            WorldPacketRouter.AppendMorphCleanupFramesLocked(session, morphCleanup);
+            foreach (RawPacketFrame mf in morphCleanup)
+            {
+                outboundWriter.TryWrite(mf);
+            }
         }
 
         var delta = new ZonePlayerStatsDelta
@@ -471,6 +508,36 @@ public sealed class WorldSimulationEngine(
                 logger.LogDebug("World observed {EnvelopeType} for session {SessionId}.", envelope.GetType().Name, sessionId);
                 break;
         }
+    }
+
+    public static int StepSessionAbnormals(WorldSessionState session, DateTimeOffset now)
+    {
+        if (session.ActiveAbnormals.Count == 0)
+        {
+            return 0;
+        }
+
+        List<int>? expiredIds = null;
+        foreach ((int abnormalId, ActiveAbnormalState state) in session.ActiveAbnormals)
+        {
+            if (now >= state.ExpiresAtUtc)
+            {
+                expiredIds ??= [];
+                expiredIds.Add(abnormalId);
+            }
+        }
+
+        if (expiredIds is null)
+        {
+            return 0;
+        }
+
+        foreach (int id in expiredIds)
+        {
+            session.ActiveAbnormals.Remove(id);
+        }
+
+        return expiredIds.Count;
     }
 
     private static string DescribeState(ZoneLifecycleState state) => state switch

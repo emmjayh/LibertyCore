@@ -200,9 +200,8 @@ public sealed class CombatAndSkillEngine(
                 targetNpc.IsAggroed = false;
                 session.SpawnedNpcs.Remove(targetNpc.EntityId);
 
-                bool disableTutorialRespawn = session.ZoneId == WorldPacketRouter.TutorialZoneId ||
-                                              session.ZoneId == WorldPacketRouter.OpenWorldZoneId;
-                if (!disableTutorialRespawn)
+                bool isTutorialZone = session.ZoneId == WorldPacketRouter.TutorialZoneId;
+                if (!isTutorialZone)
                 {
                     targetNpc.RespawnAtUtc = now.AddSeconds(35);
                     session.RespawningNpcs.Add(targetNpc);
@@ -210,17 +209,61 @@ public sealed class CombatAndSkillEngine(
                     LootTemplateRecord? lootEntry = ResolveLootEntry(targetNpc.NpcTemplateId);
                     if (lootEntry is not null)
                     {
+                        ItemTemplateEntity? itemTemplate = ResolveLootItemTemplate(lootEntry);
+                        if (itemTemplate is not null)
+                        {
+                            int qty = Math.Max(1, lootEntry.MinQuantity);
+                            CharacterInventoryEntity granted = session.GrantInventoryItem(itemTemplate.ItemId, qty);
+                            logger.LogInformation(
+                                "CombatAndSkillEngine: Granted loot ItemId={ItemId} ({NameKey}) x{Qty} in BagSlot={Slot} from LootId={LootId} (NPC Template={Template}) on session {SessionId}.",
+                                itemTemplate.ItemId,
+                                itemTemplate.NameKey,
+                                qty,
+                                granted.BagSlot,
+                                lootEntry.LootId,
+                                targetNpc.NpcTemplateId,
+                                session.SessionId);
+                        }
+                        else
+                        {
+                            logger.LogInformation(
+                                "CombatAndSkillEngine: Resolved loot table entry LootId={LootId} ({NameKey}, Item={ItemKey}, Qty={Min}-{Max}, Rate={Rate:0.##}) for non-tutorial NPC Template={Template} on session {SessionId}.",
+                                lootEntry.LootId,
+                                lootEntry.NameKey,
+                                lootEntry.ItemKey,
+                                lootEntry.MinQuantity,
+                                lootEntry.MaxQuantity,
+                                lootEntry.DropRate,
+                                targetNpc.NpcTemplateId,
+                                session.SessionId);
+                        }
+                    }
+
+                    long expGain = Math.Max(150L, targetNpc.Level * 120L);
+                    int prevLevel = session.Level;
+                    int levelsGained = LibertyCore.World.OpenWorld.OpenWorldRpgService.ApplyExperienceAndLevelUp(
+                        session,
+                        gameDataRepository,
+                        expGain,
+                        outboundWriter);
+                    if (levelsGained > 0)
+                    {
                         logger.LogInformation(
-                            "CombatAndSkillEngine: Resolved loot table entry LootId={LootId} ({NameKey}, Item={ItemKey}, Qty={Min}-{Max}, Rate={Rate:0.##}) for non-tutorial NPC Template={Template} on session {SessionId}.",
-                            lootEntry.LootId,
-                            lootEntry.NameKey,
-                            lootEntry.ItemKey,
-                            lootEntry.MinQuantity,
-                            lootEntry.MaxQuantity,
-                            lootEntry.DropRate,
-                            targetNpc.NpcTemplateId,
+                            "CombatAndSkillEngine: {Char} leveled up {Prev} -> {New} (Exp={Exp}, MaxHp={MaxHp}, MaxMp={MaxMp}) in Zone={ZoneId} on session {SessionId}.",
+                            session.CharacterName,
+                            prevLevel,
+                            session.Level,
+                            session.Experience,
+                            session.MaxHp,
+                            session.MaxMp,
+                            session.ZoneId,
                             session.SessionId);
                     }
+
+                    LibertyCore.World.OpenWorld.OpenWorldRpgService.AdvanceActiveQuestsOnOpenWorldKill(
+                        session,
+                        gameDataRepository,
+                        outboundWriter);
                 }
                 else
                 {
@@ -294,7 +337,11 @@ public sealed class CombatAndSkillEngine(
                 session.CurrentTargetEntityId = 0;
                 session.AutoAttackEngaged = false;
                 session.PendingPlayerHits.RemoveAll(h => h.TargetEntityId == targetNpc.EntityId);
-                EmitCastCompletePackets(session, outboundWriter, impact.SkillHash);
+                EmitCastCompletePackets(
+                    session,
+                    outboundWriter,
+                    impact.SkillHash,
+                    EquipmentAndWeaponHandler.ResolveActivePrimeSkillId(session, gameDataRepository));
 
                 outboundWriter.TryWrite(new RawPacketFrame(
                     WorldOpcodes.ZoneTargetSelectNotifyS2C,
@@ -306,8 +353,7 @@ public sealed class CombatAndSkillEngine(
                         OwnerEntityId = 1UL
                     }.ToByteArray()));
 
-                if (session.ZoneId == WorldPacketRouter.TutorialZoneId ||
-                    session.ZoneId == WorldPacketRouter.OpenWorldZoneId)
+                if (session.ZoneId == WorldPacketRouter.TutorialZoneId)
                 {
                     tutorialDirector.AdvanceOnNpcDefeated(session, targetNpc, now, outboundWriter);
                 }
@@ -323,7 +369,10 @@ public sealed class CombatAndSkillEngine(
 
             if (bossThresholdReached)
             {
-                EmitCastCompletePackets(session, outboundWriter);
+                EmitCastCompletePackets(
+                    session,
+                    outboundWriter,
+                    extraAutoBaseId: EquipmentAndWeaponHandler.ResolveActivePrimeSkillId(session, gameDataRepository));
                 tutorialDirector.TriggerBossThresholdCutscene(session, targetNpc, now, outboundWriter);
                 break;
             }
@@ -333,7 +382,10 @@ public sealed class CombatAndSkillEngine(
             now >= endAt &&
             session.PendingPlayerHits.Count == 0)
         {
-            EmitCastCompletePackets(session, outboundWriter);
+            EmitCastCompletePackets(
+                session,
+                outboundWriter,
+                extraAutoBaseId: EquipmentAndWeaponHandler.ResolveActivePrimeSkillId(session, gameDataRepository));
         }
     }
 
@@ -364,10 +416,38 @@ public sealed class CombatAndSkillEngine(
         return null;
     }
 
+    private ItemTemplateEntity? ResolveLootItemTemplate(LootTemplateRecord lootEntry)
+    {
+        IReadOnlyDictionary<int, ItemTemplateEntity>? items = gameDataRepository?.CachedCatalog?.Items;
+        if (items is null || items.Count == 0)
+        {
+            return null;
+        }
+
+        string lookupKey = !string.IsNullOrWhiteSpace(lootEntry.ItemKey)
+            ? lootEntry.ItemKey
+            : lootEntry.NameKey;
+        if (string.IsNullOrWhiteSpace(lookupKey))
+        {
+            return null;
+        }
+
+        foreach (ItemTemplateEntity item in items.Values)
+        {
+            if (string.Equals(item.NameKey, lookupKey, StringComparison.OrdinalIgnoreCase))
+            {
+                return item;
+            }
+        }
+
+        return null;
+    }
+
     public static void EmitCastCompletePackets(
         WorldSessionState session,
         ChannelWriter<RawPacketFrame> outboundWriter,
-        uint extraEndingSkillHash = 0u)
+        uint extraEndingSkillHash = 0u,
+        uint extraAutoBaseId = 0u)
     {
         uint activeAutoBaseId = session.ActiveWeaponSlot == 1
             ? EquipmentAndWeaponHandler.SecondaryAutoBaseId
@@ -413,6 +493,7 @@ public sealed class CombatAndSkillEngine(
         if (activeSkillHash != 0u) hashesToEnd.Add(activeSkillHash);
         if (extraEndingSkillHash != 0u) hashesToEnd.Add(extraEndingSkillHash);
         if (activeParentSkillId != 0u) hashesToEnd.Add(activeParentSkillId);
+        if (extraAutoBaseId != 0u) hashesToEnd.Add(extraAutoBaseId);
         hashesToEnd.Add(activeAutoBaseId);
 
         foreach (uint hash in hashesToEnd)

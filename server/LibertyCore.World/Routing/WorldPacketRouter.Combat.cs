@@ -42,8 +42,13 @@ public sealed partial class WorldPacketRouter
                 {
                     float refX = session.HasPlaintextPosition ? session.X : session.AnchorX;
                     float refY = session.HasPlaintextPosition ? session.Y : session.AnchorY;
+                    bool isOpenWorld = session.ZoneId != TutorialZoneId;
+                    const float openWorldHostileRangeSq = 5000.0f * 5000.0f;
+                    const float openWorldFriendlyRangeSq = 1500.0f * 1500.0f;
+
                     List<NpcRuntimeState> nearbyHostiles = session.SpawnedNpcs.Values
-                        .Where(n => n.CurrentHp > 0 && n.IsHostile)
+                        .Where(n => n.CurrentHp > 0 && n.IsHostile &&
+                                    (!isOpenWorld || (((n.X - refX) * (n.X - refX)) + ((n.Y - refY) * (n.Y - refY))) <= openWorldHostileRangeSq))
                         .OrderBy(n => ((n.X - refX) * (n.X - refX)) + ((n.Y - refY) * (n.Y - refY)))
                         .ToList();
 
@@ -58,22 +63,52 @@ public sealed partial class WorldPacketRouter
                             : null;
                         targetId = (alternate ?? nearbyHostiles[0]).EntityId;
                     }
+                    else if (isOpenWorld)
+                    {
+                        List<NpcRuntimeState> nearbyFriendlies = session.SpawnedNpcs.Values
+                            .Where(n => n.CurrentHp > 0 && !n.IsHostile &&
+                                        (((n.X - refX) * (n.X - refX)) + ((n.Y - refY) * (n.Y - refY))) <= openWorldFriendlyRangeSq)
+                            .OrderBy(n => ((n.X - refX) * (n.X - refX)) + ((n.Y - refY) * (n.Y - refY)))
+                            .ToList();
+                        if (nearbyFriendlies.Count > 0)
+                        {
+                            NpcRuntimeState? altFriendly = session.CurrentTargetEntityId > 0
+                                ? nearbyFriendlies.FirstOrDefault(n => n.EntityId != session.CurrentTargetEntityId)
+                                : null;
+                            targetId = (altFriendly ?? nearbyFriendlies[0]).EntityId;
+                        }
+                    }
                 }
 
                 session.CurrentTargetEntityId = targetId > 1 ? targetId : 0UL;
                 if (session.CurrentTargetEntityId > 0)
                 {
-                    session.PrimaryCombatNpcEntityId = session.CurrentTargetEntityId;
                     selectedTargetId = session.CurrentTargetEntityId;
-                    if (!session.HasPlaintextPosition &&
-                        (session.EncryptedMoveCreditCm > 0.0f || session.EncryptedStepsWithoutCast > 0) &&
-                        session.SpawnedNpcs.TryGetValue(selectedTargetId, out NpcRuntimeState? selectedNpc))
+                    bool selectedIsHostile = !session.SpawnedNpcs.TryGetValue(selectedTargetId, out NpcRuntimeState? selectedNpc) || selectedNpc.IsHostile;
+                    if (selectedIsHostile)
                     {
-                        AdvanceCombatAnchorByMoveCredit(
-                            session,
-                            selectedNpc,
-                            session.ActiveWeaponSlot == 1 ? 1000 : 280,
-                            _floorGrid);
+                        session.PrimaryCombatNpcEntityId = session.CurrentTargetEntityId;
+                    }
+
+                    if (!session.HasPlaintextPosition &&
+                        selectedNpc is not null &&
+                        selectedNpc.IsHostile &&
+                        (session.EncryptedMoveCreditCm > 0.0f || session.EncryptedStepsWithoutCast > 0))
+                    {
+                        float sdx = selectedNpc.X - session.AnchorX;
+                        float sdy = selectedNpc.Y - session.AnchorY;
+                        if (session.ZoneId == TutorialZoneId || ((sdx * sdx) + (sdy * sdy)) <= 10_000.0f * 10_000.0f)
+                        {
+                            string eqCat = _equipmentHandler.ResolveEquippedWeaponCategory(session, session.ActiveWeaponSlot);
+                            bool isRangedOrMagic = session.ZoneId != TutorialZoneId
+                                ? eqCat is "Longbow" or "Crossbow" or "Staff" or "Wand" or "Orb"
+                                : session.ActiveWeaponSlot == 1;
+                            AdvanceCombatAnchorByMoveCredit(
+                                session,
+                                selectedNpc,
+                                isRangedOrMagic ? 1000 : 280,
+                                _floorGrid);
+                        }
                     }
                 }
             }
@@ -193,9 +228,11 @@ public sealed partial class WorldPacketRouter
         ChannelWriter<RawPacketFrame> outboundWriter)
     {
         uint activeAutoBaseId;
+        uint activePrimeSkillId;
         lock (session.SyncRoot)
         {
             activeAutoBaseId = session.ActiveWeaponSlot == 1 ? DaggerAutoBaseId : GreatswordAutoBaseId;
+            activePrimeSkillId = EquipmentAndWeaponHandler.ResolveActivePrimeSkillId(session, gameDataRepository);
             session.InCombatStance = false;
             session.AutoAttackEngaged = false;
             session.PendingCastEndAtUtc = null;
@@ -204,6 +241,12 @@ public sealed partial class WorldPacketRouter
         outboundWriter.TryWrite(new RawPacketFrame(
             WorldOpcodes.ZoneSkillInstanceEndNotifyS2C,
             new ZoneSkillInstanceEndNotify { InstanceHash = activeAutoBaseId, Flag2 = 0 }.ToByteArray()));
+        if (activePrimeSkillId != 0u && activePrimeSkillId != activeAutoBaseId)
+        {
+            outboundWriter.TryWrite(new RawPacketFrame(
+                WorldOpcodes.ZoneSkillInstanceEndNotifyS2C,
+                new ZoneSkillInstanceEndNotify { InstanceHash = activePrimeSkillId, Flag2 = 0 }.ToByteArray()));
+        }
         outboundWriter.TryWrite(new RawPacketFrame(
             WorldOpcodes.ZoneSkillCastEndNotifyS2C,
             new ZoneSkillCastEndNotify { EntityId = session.EntityId, Flag2 = 0 }.ToByteArray()));
@@ -297,6 +340,7 @@ public sealed partial class WorldPacketRouter
         bool emitCombatStance = false;
         bool isLmbAutoAttack = false;
         bool autoSwappedWeapon = false;
+        bool autoCancelMorph = false;
         int activeWeaponSlot;
         uint activeAutoBaseId;
         uint nextComboVariantId = 0;
@@ -376,10 +420,30 @@ public sealed partial class WorldPacketRouter
                 session.PendingChargeSkillHash = 0u;
                 session.PendingChargeSequence = 0;
                 session.PendingChargeActionSlot3 = 0;
-                profile = StarterHotbarProfiles.FirstOrDefault(p => p.SkillHash == chargedHash)
-                    is { SkillHash: > 0 } matchedCharge
-                    ? matchedCharge
-                    : SecondaryRmbSkillProfile;
+                if (StarterHotbarProfiles.FirstOrDefault(p => p.SkillHash == chargedHash) is { SkillHash: > 0 } matchedCharge)
+                {
+                    profile = matchedCharge;
+                }
+                else if (session.ZoneId != TutorialZoneId && chargedHash != 0u)
+                {
+                    string eqCat = _equipmentHandler.ResolveEquippedWeaponCategory(session, activeWeaponSlot);
+                    DamageType dmgType = CombatDamageCalculator.InferDamageType(eqCat, activeWeaponSlot);
+                    int rangeCm = dmgType == DamageType.Melee ? 350 : 1450;
+                    SkillCastProfile baseProfile = dmgType == DamageType.Melee
+                        ? PrimaryRmbSkillProfile with { HitCount = 1 }
+                        : SecondaryRmbSkillProfile;
+                    profile = baseProfile with
+                    {
+                        SkillHash = chargedHash,
+                        ParentSkillId = chargedHash,
+                        WeaponSlot = activeWeaponSlot,
+                        RangeCm = rangeCm
+                    };
+                }
+                else
+                {
+                    profile = SecondaryRmbSkillProfile;
+                }
             }
             else if (payload.Length >= 65 && !forceRmbSkill && !forceBasicAttack && !forceHotbarSkill)
             {
@@ -411,19 +475,22 @@ public sealed partial class WorldPacketRouter
                 isLmbAutoAttack = true;
                 SkillCastProfile[] lmbChain = activeWeaponSlot == 1 ? DaggerLmbProfiles : GreatswordLmbProfiles;
                 int currentStep = session.AutoAttackComboStep % lmbChain.Length;
-                profile = lmbChain[currentStep];
+                profile = ResolveOpenWorldWeaponProfile(session, activeWeaponSlot, isLmbAutoAttack: true, lmbChain[currentStep]);
             }
             else if (isRmbCast)
             {
                 // Verified 53B C2S 0x12344473 ([642]) executes the active weapon's RMB signature skill.
-                profile = activeWeaponSlot == 1 ? SecondaryRmbSkillProfile : PrimaryRmbSkillProfile;
+                SkillCastProfile fallbackRmb = activeWeaponSlot == 1 ? SecondaryRmbSkillProfile : PrimaryRmbSkillProfile;
+                profile = ResolveOpenWorldWeaponProfile(session, activeWeaponSlot, isLmbAutoAttack: false, fallbackRmb);
             }
             else
             {
                 // Gate 1 / Room 2 lock: only cycle active weapon's hotbar skills (WeaponSlot == activeWeaponSlot, or WeaponSlot == 0 while locked).
-                SkillCastProfile[] allowedPool = weaponSwapUnlocked
-                    ? StarterHotbarProfiles.Where(p => p.WeaponSlot == activeWeaponSlot).ToArray()
-                    : StarterHotbarProfiles.Where(p => p.WeaponSlot == 0).ToArray();
+                SkillCastProfile[]? openWorldPool = ResolveOpenWorldHotbarPool(session, activeWeaponSlot);
+                SkillCastProfile[] allowedPool = openWorldPool
+                    ?? (weaponSwapUnlocked
+                        ? StarterHotbarProfiles.Where(p => p.WeaponSlot == activeWeaponSlot).ToArray()
+                        : StarterHotbarProfiles.Where(p => p.WeaponSlot == 0).ToArray());
                 if (allowedPool.Length == 0)
                 {
                     allowedPool = StarterHotbarProfiles;
@@ -450,7 +517,11 @@ public sealed partial class WorldPacketRouter
                     // All hotbar skills on cooldown: fall back cleanly to 0-MP LMB basic attack combo so LMB never dead-ends.
                     isLmbAutoAttack = true;
                     SkillCastProfile[] lmbChain = activeWeaponSlot == 1 ? DaggerLmbProfiles : GreatswordLmbProfiles;
-                    profile = lmbChain[session.AutoAttackComboStep % lmbChain.Length];
+                    profile = ResolveOpenWorldWeaponProfile(
+                        session,
+                        activeWeaponSlot,
+                        isLmbAutoAttack: true,
+                        lmbChain[session.AutoAttackComboStep % lmbChain.Length]);
                 }
                 else
                 {
@@ -477,9 +548,16 @@ public sealed partial class WorldPacketRouter
             isDashSkill = execSpec.IsDash;
             resolvedSpec = execSpec;
 
-            activeAutoBaseId = activeWeaponSlot == 1 ? DaggerAutoBaseId : GreatswordAutoBaseId;
+            uint resolvedPrimeId = EquipmentAndWeaponHandler.ResolveActivePrimeSkillId(session, gameDataRepository);
+            activeAutoBaseId = resolvedPrimeId != 0u
+                ? resolvedPrimeId
+                : (activeWeaponSlot == 1 ? DaggerAutoBaseId : GreatswordAutoBaseId);
             levelSummaryValue = activeWeaponSlot == 1 ? 804 : 3344;
             tier = activeWeaponSlot == 1 ? 3 : 5;
+            string activeWeaponCategory = _equipmentHandler.ResolveEquippedWeaponCategory(session, activeWeaponSlot);
+            bool isRangedOrMagic = session.ZoneId != TutorialZoneId
+                ? activeWeaponCategory is "Longbow" or "Crossbow" or "Staff" or "Wand" or "Orb"
+                : activeWeaponSlot == 1;
 
             if (!profile.IsDefenseBlock)
             {
@@ -492,7 +570,7 @@ public sealed partial class WorldPacketRouter
 
                 if (targetId == 0 || !session.SpawnedNpcs.TryGetValue(targetId, out targetNpc) || targetNpc.CurrentHp <= 0)
                 {
-                    float maxAutoSelectDist = activeWeaponSlot == 1
+                    float maxAutoSelectDist = isRangedOrMagic
                         ? MathF.Max(effectiveRangeCm, 1800.0f)
                         : (!session.HasPlaintextPosition
                             ? MathF.Max(effectiveRangeCm + 1450.0f, 1800.0f)
@@ -512,8 +590,19 @@ public sealed partial class WorldPacketRouter
                         autoLockedTarget = true;
                     }
                 }
+                else if (!targetNpc.IsHostile)
+                {
+                    if (session.CurrentTargetEntityId == targetNpc.EntityId)
+                    {
+                        rejectReason = "TargetNotHostile";
+                    }
+                    else
+                    {
+                        targetNpc = null;
+                    }
+                }
 
-                if (targetNpc is not null)
+                if (targetNpc is not null && rejectReason is null)
                 {
                     if (session.HasPlaintextPosition)
                     {
@@ -534,7 +623,7 @@ public sealed partial class WorldPacketRouter
                     float distanceCm = Vector3.Distance(
                         new Vector3(casterX, casterY, casterZ),
                         new Vector3(targetNpc.X, targetNpc.Y, targetNpc.Z));
-                    float allowedToleranceCm = activeWeaponSlot == 1 ? RangeToleranceCm : 100.0f;
+                    float allowedToleranceCm = isRangedOrMagic ? RangeToleranceCm : 100.0f;
 
                     if (effectiveRangeCm > 0 && distanceCm > effectiveRangeCm + allowedToleranceCm)
                     {
@@ -560,8 +649,8 @@ public sealed partial class WorldPacketRouter
                             }
                             else if (!session.HasPlaintextPosition)
                             {
-                                // Encrypted movement: player ran up to the active encounter (e.g. Boss 3) while Anchor lagged behind.
-                                float standDist = MathF.Min(effectiveRangeCm * 0.85f, activeWeaponSlot == 1 ? 800.0f : 190.0f);
+                                // Encrypted movement: player ran up to the active encounter while Anchor lagged behind.
+                                float standDist = MathF.Min(effectiveRangeCm * 0.85f, isRangedOrMagic ? 800.0f : 190.0f);
                                 float dxT = targetNpc.X - casterX;
                                 float dyT = targetNpc.Y - casterY;
                                 float distT = MathF.Sqrt((dxT * dxT) + (dyT * dyT));
@@ -585,7 +674,7 @@ public sealed partial class WorldPacketRouter
                         {
                             // Encrypted movement: player walked toward their explicitly locked target while Anchor lagged behind;
                             // advance Anchor smoothly up to skill standoff instead of rejecting or hijacking target.
-                            float standDist = MathF.Min(effectiveRangeCm * 0.85f, activeWeaponSlot == 1 ? 800.0f : 190.0f);
+                            float standDist = MathF.Min(effectiveRangeCm * 0.85f, isRangedOrMagic ? 800.0f : 190.0f);
                             float dxT = targetNpc.X - casterX;
                             float dyT = targetNpc.Y - casterY;
                             float distT = MathF.Sqrt((dxT * dxT) + (dyT * dyT));
@@ -633,11 +722,27 @@ public sealed partial class WorldPacketRouter
             // Allow hotbar skills (non-basic-attack) to weave/cancel an active basic-attack swing cleanly so UE4 never hangs on "Skill pending".
             bool activeIsBasicAttack =
                 GreatswordLmbProfiles.Any(p => p.SkillHash == session.ActiveCastSkillHash) ||
-                DaggerLmbProfiles.Any(p => p.SkillHash == session.ActiveCastSkillHash);
+                DaggerLmbProfiles.Any(p => p.SkillHash == session.ActiveCastSkillHash) ||
+                (session.ZoneId != TutorialZoneId &&
+                 session.ActiveCastSkillHash != 0u &&
+                 session.ActiveCastSkillHash == _equipmentHandler.ResolveWeaponHotbarFromCatalog(
+                     _equipmentHandler.ResolveEquippedWeaponCategory(session, activeWeaponSlot)).PrimeSkillId);
             bool canCancelAutoAttack = !isLmbAutoAttack &&
                 (session.PendingPlayerHits.Count == 0 ||
                  (activeIsBasicAttack && (now - session.LastAutoAttackUtc) >= TimeSpan.FromMilliseconds(100)));
-            if (rejectReason is null && !profile.IsDefenseBlock && !canCancelAutoAttack && !isChargeRelease && now < earliestNextCastUtc)
+            if (!session.IsAlive)
+            {
+                rejectReason = "PlayerDead";
+            }
+            else if (profile.IsDefenseBlock && session.HasDefenseDisableAbnormal)
+            {
+                rejectReason = "DefenseDisabled";
+            }
+            else if (!profile.IsDefenseBlock && session.HasAttackDisableAbnormal)
+            {
+                rejectReason = "AttackDisabled";
+            }
+            else if (rejectReason is null && !profile.IsDefenseBlock && !canCancelAutoAttack && !isChargeRelease && now < earliestNextCastUtc)
             {
                 rejectedByAnimationLock = true;
                 rejectReason = $"AnimationLocked ({(earliestNextCastUtc - now).TotalMilliseconds:F0}ms remaining)";
@@ -672,6 +777,7 @@ public sealed partial class WorldPacketRouter
             }
             else
             {
+                autoCancelMorph = session.ZoneId != TutorialZoneId && session.IsMorphed;
                 if (isChargeRelease && chargeReleaseSeq > 0)
                 {
                     castSeq = chargeReleaseSeq;
@@ -712,7 +818,11 @@ public sealed partial class WorldPacketRouter
                     session.ActiveWeaponSlot = requiredWeaponSlot;
                     session.AutoAttackComboStep = 0;
                     activeWeaponSlot = requiredWeaponSlot;
-                    activeAutoBaseId = activeWeaponSlot == 1 ? DaggerAutoBaseId : GreatswordAutoBaseId;
+                    activeWeaponCategory = _equipmentHandler.ResolveEquippedWeaponCategory(session, activeWeaponSlot);
+                    uint swappedPrimeId = EquipmentAndWeaponHandler.ResolveActivePrimeSkillId(session, gameDataRepository);
+                    activeAutoBaseId = swappedPrimeId != 0u
+                        ? swappedPrimeId
+                        : (activeWeaponSlot == 1 ? DaggerAutoBaseId : GreatswordAutoBaseId);
                     levelSummaryValue = activeWeaponSlot == 1 ? 804 : 3344;
                     tier = activeWeaponSlot == 1 ? 3 : 5;
                     autoSwappedWeapon = true;
@@ -720,11 +830,33 @@ public sealed partial class WorldPacketRouter
 
                 if (isLmbAutoAttack)
                 {
-                    SkillCastProfile[] lmbChain = activeWeaponSlot == 1 ? DaggerLmbProfiles : GreatswordLmbProfiles;
-                    int nextStep = (session.AutoAttackComboStep + 1) % lmbChain.Length;
-                    session.AutoAttackComboStep = nextStep;
-                    session.LastAutoAttackUtc = now;
-                    nextComboVariantId = lmbChain[nextStep].SkillHash;
+                    if (session.ZoneId == TutorialZoneId)
+                    {
+                        SkillCastProfile[] lmbChain = activeWeaponSlot == 1 ? DaggerLmbProfiles : GreatswordLmbProfiles;
+                        int nextStep = (session.AutoAttackComboStep + 1) % lmbChain.Length;
+                        session.AutoAttackComboStep = nextStep;
+                        session.LastAutoAttackUtc = now;
+                        nextComboVariantId = lmbChain[nextStep].SkillHash;
+                    }
+                    else if (activeWeaponCategory.Equals("Greatsword", StringComparison.OrdinalIgnoreCase))
+                    {
+                        int nextStep = (session.AutoAttackComboStep + 1) % GreatswordLmbProfiles.Length;
+                        session.AutoAttackComboStep = nextStep;
+                        session.LastAutoAttackUtc = now;
+                        nextComboVariantId = GreatswordLmbProfiles[nextStep].SkillHash;
+                    }
+                    else if (activeWeaponCategory.Equals("Longbow", StringComparison.OrdinalIgnoreCase))
+                    {
+                        int nextStep = (session.AutoAttackComboStep + 1) % DaggerLmbProfiles.Length;
+                        session.AutoAttackComboStep = nextStep;
+                        session.LastAutoAttackUtc = now;
+                        nextComboVariantId = DaggerLmbProfiles[nextStep].SkillHash;
+                    }
+                    else
+                    {
+                        session.LastAutoAttackUtc = now;
+                        nextComboVariantId = profile.SkillHash;
+                    }
                 }
 
                 SkillDefinition? registeredDef = SkillDefinitionRegistry.Default.TryGet(profile.SkillHash);
@@ -772,6 +904,7 @@ public sealed partial class WorldPacketRouter
                         casterX,
                         casterY,
                         casterHeading);
+                    hitTargets.RemoveAll(n => !n.IsHostile);
 
                     if (hitTargets.Count > 0)
                     {
@@ -803,7 +936,17 @@ public sealed partial class WorldPacketRouter
                             }
                         }
 
-                        DamageType damageType = CombatDamageCalculator.InferDamageType(skillTpl?.WeaponType, activeWeaponSlot);
+                        string? damageWeaponType = skillTpl?.WeaponType;
+                        if (session.ZoneId != TutorialZoneId)
+                        {
+                            string equippedWeapon = _equipmentHandler.ResolveEquippedWeaponCategory(session, activeWeaponSlot);
+                            if (!string.IsNullOrWhiteSpace(equippedWeapon))
+                            {
+                                damageWeaponType = equippedWeapon;
+                            }
+                        }
+
+                        DamageType damageType = CombatDamageCalculator.InferDamageType(damageWeaponType, activeWeaponSlot);
                         CombatantStats attackerStats = CombatantStats.ForPlayer(session, damageType);
                         float avgWeaponBase = (attackerStats.MinDamage + attackerStats.MaxDamage) * 0.5f;
                         SkillPotency skillPotency = CombatDamageCalculator.ResolveSkillPotency(
@@ -973,6 +1116,11 @@ public sealed partial class WorldPacketRouter
             return true;
         }
 
+        if (autoCancelMorph)
+        {
+            HandleMorphCancel(session, outboundWriter);
+        }
+
         if (autoSwappedWeapon)
         {
             _equipmentHandler.EmitWeaponSwapBatch(session, activeWeaponSlot, outboundWriter, now);
@@ -1073,7 +1221,7 @@ public sealed partial class WorldPacketRouter
             aimZ = destZ;
             dashMotion = motion;
             if (!session.HasPlaintextPosition &&
-                _floorGrid.HasZone(session.ZoneId) &&
+                _floorGrid.HasCoverageNear(session.ZoneId, casterX, casterY) &&
                 !_floorGrid.IsOnWalkableFloor(session.ZoneId, casterX, casterY, 280.0f, out _))
             {
                 // Never emit an off-navmesh #7 Transform in 0x12344474 when encrypted anchor drifted.
@@ -1291,6 +1439,21 @@ public sealed partial class WorldPacketRouter
             };
         }
 
+        if (session.ZoneId != TutorialZoneId)
+        {
+            string equipped = _equipmentHandler.ResolveEquippedWeaponCategory(session, session.ActiveWeaponSlot);
+            (_, _, uint defId) = _equipmentHandler.ResolveWeaponHotbarFromCatalog(equipped);
+            if (defId != 0u)
+            {
+                return BlockSkillProfile with
+                {
+                    SkillHash = defId,
+                    ParentSkillId = defId,
+                    WeaponSlot = session.ActiveWeaponSlot
+                };
+            }
+        }
+
         // Longbow (1926003110u, Overtaker) active variant wire ID is unverified; fall back to verified Greatsword
         // Iron Point Parry (1926432504u -> 1936926228u) with WeaponSlot=0 so HandleSkillCast auto-swaps cleanly.
         return BlockSkillProfile;
@@ -1350,21 +1513,131 @@ public sealed partial class WorldPacketRouter
             : (comboMeta?.WeaponType ?? string.Empty);
         if (!string.IsNullOrWhiteSpace(weaponType))
         {
-            if (weaponType.Contains("Dagger", StringComparison.OrdinalIgnoreCase) ||
-                weaponType.Contains("Bow", StringComparison.OrdinalIgnoreCase) ||
-                weaponType.Contains("Crossbow", StringComparison.OrdinalIgnoreCase) ||
-                weaponType.Contains("Staff", StringComparison.OrdinalIgnoreCase) ||
-                weaponType.Contains("Wand", StringComparison.OrdinalIgnoreCase))
-            {
-                weaponSlot = 1;
-            }
-            else if (weaponType.Contains("Sword", StringComparison.OrdinalIgnoreCase) ||
-                     weaponType.Contains("Greatsword", StringComparison.OrdinalIgnoreCase))
-            {
-                weaponSlot = 0;
-            }
+            string slot0Cat = _equipmentHandler.ResolveEquippedWeaponCategory(session, 0);
+            string slot1Cat = _equipmentHandler.ResolveEquippedWeaponCategory(session, 1);
+            weaponSlot = LibertyCore.World.OpenWorld.OpenWorldRpgService.ResolveWeaponSlotForType(
+                weaponType, slot0Cat, slot1Cat, weaponSlot);
         }
 
         return (mpCost, staminaCost, rangeCm, cooldownMs, weaponSlot);
+    }
+
+    private SkillCastProfile ResolveOpenWorldWeaponProfile(
+        WorldSessionState session,
+        int activeWeaponSlot,
+        bool isLmbAutoAttack,
+        SkillCastProfile fallback)
+    {
+        if (session.ZoneId == TutorialZoneId)
+        {
+            return fallback;
+        }
+
+        string equipped = _equipmentHandler.ResolveEquippedWeaponCategory(session, activeWeaponSlot);
+        int rmbFeatureId = activeWeaponSlot == 1 ? 152 : 120;
+        if (equipped.Equals("Greatsword", StringComparison.OrdinalIgnoreCase))
+        {
+            if (activeWeaponSlot == 0)
+            {
+                return fallback;
+            }
+
+            return isLmbAutoAttack
+                ? GreatswordLmbProfiles[session.AutoAttackComboStep % GreatswordLmbProfiles.Length] with { WeaponSlot = 1 }
+                : PrimaryRmbSkillProfile with { WeaponSlot = 1, CooldownFeatureId = rmbFeatureId };
+        }
+
+        if (equipped.Equals("Longbow", StringComparison.OrdinalIgnoreCase))
+        {
+            if (activeWeaponSlot == 1)
+            {
+                return fallback;
+            }
+
+            return isLmbAutoAttack
+                ? DaggerLmbProfiles[session.AutoAttackComboStep % DaggerLmbProfiles.Length] with { WeaponSlot = 0 }
+                : SecondaryRmbSkillProfile with { WeaponSlot = 0, CooldownFeatureId = rmbFeatureId };
+        }
+
+        (uint primeId, List<uint> buttons, _) = _equipmentHandler.ResolveWeaponHotbarFromCatalog(equipped);
+        DamageType dmgType = CombatDamageCalculator.InferDamageType(equipped, activeWeaponSlot);
+        int rangeCm = dmgType == DamageType.Melee ? 350 : 1450;
+
+        if (isLmbAutoAttack && primeId != 0u)
+        {
+            return fallback with { SkillHash = primeId, ParentSkillId = primeId, WeaponSlot = activeWeaponSlot, RangeCm = rangeCm };
+        }
+
+        if (!isLmbAutoAttack && buttons.Count > 0)
+        {
+            SkillCastProfile baseProfile = dmgType == DamageType.Melee
+                ? PrimaryRmbSkillProfile with { HitCount = 1 }
+                : SecondaryRmbSkillProfile;
+            return baseProfile with
+            {
+                SkillHash = buttons[0],
+                ParentSkillId = buttons[0],
+                WeaponSlot = activeWeaponSlot,
+                RangeCm = rangeCm,
+                CooldownFeatureId = rmbFeatureId
+            };
+        }
+
+        return fallback;
+    }
+
+    private SkillCastProfile[]? ResolveOpenWorldHotbarPool(WorldSessionState session, int activeWeaponSlot)
+    {
+        if (session.ZoneId == TutorialZoneId)
+        {
+            return null;
+        }
+
+        string equipped = _equipmentHandler.ResolveEquippedWeaponCategory(session, activeWeaponSlot);
+        if ((activeWeaponSlot == 0 && equipped.Equals("Greatsword", StringComparison.OrdinalIgnoreCase)) ||
+            (activeWeaponSlot == 1 && equipped.Equals("Longbow", StringComparison.OrdinalIgnoreCase)))
+        {
+            return null;
+        }
+
+        int[] slotFeatureIds = activeWeaponSlot == 1 ? [152, 142, 140, 148] : [120, 122, 124, 128];
+        if (equipped.Equals("Greatsword", StringComparison.OrdinalIgnoreCase) && activeWeaponSlot == 1)
+        {
+            return StarterHotbarProfiles
+                .Where(p => p.WeaponSlot == 0)
+                .Select((p, idx) => p with { WeaponSlot = 1, CooldownFeatureId = slotFeatureIds[idx % slotFeatureIds.Length] })
+                .ToArray();
+        }
+
+        if (equipped.Equals("Longbow", StringComparison.OrdinalIgnoreCase) && activeWeaponSlot == 0)
+        {
+            return StarterHotbarProfiles
+                .Where(p => p.WeaponSlot == 1)
+                .Select((p, idx) => p with { WeaponSlot = 0, CooldownFeatureId = slotFeatureIds[idx % slotFeatureIds.Length] })
+                .ToArray();
+        }
+
+        (_, List<uint> buttons, _) = _equipmentHandler.ResolveWeaponHotbarFromCatalog(equipped);
+        if (buttons.Count == 0)
+        {
+            return null;
+        }
+
+        DamageType dmgType = CombatDamageCalculator.InferDamageType(equipped, activeWeaponSlot);
+        int rangeCm = dmgType == DamageType.Melee ? 350 : 1450;
+        SkillCastProfile baseProfile = dmgType == DamageType.Melee
+            ? PrimaryRmbSkillProfile with { HitCount = 1 }
+            : SecondaryRmbSkillProfile;
+
+        return buttons
+            .Select((btnId, idx) => baseProfile with
+            {
+                SkillHash = btnId,
+                ParentSkillId = btnId,
+                WeaponSlot = activeWeaponSlot,
+                RangeCm = rangeCm,
+                CooldownFeatureId = slotFeatureIds[idx % slotFeatureIds.Length]
+            })
+            .ToArray();
     }
 }

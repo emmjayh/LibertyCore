@@ -209,6 +209,39 @@ public static class AccountAndStorageEndpoints
             });
         });
 
+        // Verified via captures/http_control_20261213.log (23:06:49) & TL.log LogJson errors:
+        // GET https://api.g.nc.com/virtual_currency/v2.0/me/balances?currency_group_id=73|197|157
+        app.MapGet("/virtual_currency/v2.0/me/balances", (HttpRequest httpRequest) =>
+        {
+            int groupId = int.TryParse(httpRequest.Query["currency_group_id"].FirstOrDefault(), out int parsed) ? parsed : 0;
+            return Results.Ok(new
+            {
+                currency_group_id = groupId,
+                balance_info_list = Array.Empty<object>()
+            });
+        });
+
+        // Verified via captures/http_control_20261213.log (23:06:49) & TL.log LogJson errors:
+        // GET https://api.g.nc.com/trade/v1.0/me/sales_or_earnings?game_server_id=50005&char_key=...
+        app.MapGet("/trade/v1.0/me/sales_or_earnings", () =>
+            Results.Ok(new
+            {
+                sum_earnings = 0,
+                total_count = 0,
+                sales = Array.Empty<object>(),
+                earnings = Array.Empty<object>()
+            }));
+
+        // Verified via captures/http_control_20261213.log (23:06:49):
+        // GET https://api.g.nc.com/trade/v1.0/me/favorites?game_server_id=50005&char_key=...
+        app.MapGet("/trade/v1.0/me/favorites", () =>
+            Results.Ok(new
+            {
+                total_count = 0,
+                favorites = Array.Empty<object>(),
+                items = Array.Empty<object>()
+            }));
+
         // Verified via captures/http_control_20261213.log:
         // POST https://api.g.nc.com/fizz/v2.0/tokens {"bucket_name":"profileimage"}
         app.MapPost("/fizz/v2.0/tokens", async (

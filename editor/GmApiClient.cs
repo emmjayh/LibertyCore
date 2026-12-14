@@ -18,6 +18,8 @@ internal sealed record NearbyNpcDto(
 internal sealed record DevStatusDto(
     bool Connected,
     string CharName,
+    int Level,
+    long Experience,
     uint ZoneId,
     float X,
     float Y,
@@ -35,6 +37,9 @@ internal sealed record DevStatusDto(
     bool NoCooldown,
     bool InfiniteMp,
     bool FreezeAi,
+    int InventoryCount,
+    long Sollant,
+    int ActiveQuestCount,
     NearbyNpcDto[]? NearbyNpcs);
 
 internal sealed class GmApiClient : IDisposable
@@ -70,6 +75,43 @@ internal sealed class GmApiClient : IDisposable
 
     public Task<(bool Ok, string Message)> RunActionAsync(string action) =>
         PostEmptyAsync($"dev/action/{action}");
+
+    public Task<(bool Ok, string Message)> TeleportNamedAsync(string nameKey) =>
+        PostEmptyAsync($"dev/tp/named/{Uri.EscapeDataString(nameKey)}");
+
+    public Task<(bool Ok, string Message)> PopulateKastletonAsync() =>
+        PostEmptyAsync("dev/kastleton/populate");
+
+    public Task<(bool Ok, string Message)> PopulateBlackhowlAsync() =>
+        PostEmptyAsync("dev/blackhowl/populate");
+
+    public async Task<(bool Ok, string Message)> EquipWeaponByTypeAsync(int slot, string weaponType)
+    {
+        try
+        {
+            using HttpResponseMessage resp = await _http.PostAsJsonAsync("dev/equip/type", new { slot, weaponType }).ConfigureAwait(false);
+            string text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            return (resp.IsSuccessStatusCode, ExtractMessage(text, resp.IsSuccessStatusCode ? $"Equipped {weaponType} in slot {slot}." : $"HTTP {(int)resp.StatusCode}"));
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Offline: {ex.Message}");
+        }
+    }
+
+    public async Task<(bool Ok, string Message)> SpawnNpcAsync(int npcId, float offsetX = 250f, bool hostile = true)
+    {
+        try
+        {
+            using HttpResponseMessage resp = await _http.PostAsJsonAsync("dev/spawn-npc", new { npcId, offsetX, hostile }).ConfigureAwait(false);
+            string text = await resp.Content.ReadAsStringAsync().ConfigureAwait(false);
+            return (resp.IsSuccessStatusCode, ExtractMessage(text, resp.IsSuccessStatusCode ? $"Spawned NPC {npcId}." : $"HTTP {(int)resp.StatusCode}"));
+        }
+        catch (Exception ex)
+        {
+            return (false, $"Offline: {ex.Message}");
+        }
+    }
 
     public async Task<(bool Ok, string Message)> TeleportAsync(float x, float y, float z)
     {

@@ -376,7 +376,7 @@ public sealed partial class WorldPacketRouter
         };
     }
 
-    private static ZoneSkillListNotify BuildSkillList(WorldSessionState session)
+    public static ZoneSkillListNotify BuildSkillList(WorldSessionState session)
     {
         var msg = new ZoneSkillListNotify();
         foreach (CharacterSkillEntity sk in session.Skills)
@@ -393,7 +393,7 @@ public sealed partial class WorldPacketRouter
         return msg;
     }
 
-    private static ZoneSkillSummaryListNotify BuildSkillSummaryList(WorldSessionState session)
+    public static ZoneSkillSummaryListNotify BuildSkillSummaryList(WorldSessionState session)
     {
         var msg = new ZoneSkillSummaryListNotify();
         foreach (CharacterSkillEntity sk in session.Skills)
@@ -632,40 +632,66 @@ public sealed partial class WorldPacketRouter
         return ms.ToArray();
     }
 
-    public static ZoneNpcSpawnNotify BuildNpcSpawnNotify(NpcRuntimeState npc) => new()
+    /// <summary>
+    /// <c>ZoneNpcSpawnNotify.NpcTemplateId</c> and <c>ZoneNpcId</c> are Protobuf <c>sint32</c>
+    /// (ZigZag-encoded <c>catalogId &lt;&lt; 1</c>) on the wire. Retail PCAP spawns from
+    /// <c>world_npcs.json</c> are already wire-encoded, whereas catalog UIDs from <c>npcs.json</c>
+    /// must be ZigZag-encoded so <c>TL.exe</c> resolves and renders the NPC model.
+    /// </summary>
+    public static int ResolveWireNpcTemplateId(NpcRuntimeState npc)
     {
-        EntityGuidA = 2404139430977010000UL + (npc.EntityId % 100_000UL),
-        EntityGuidB = 2332081824104462924UL,
-        EntityId = npc.EntityId,
-        NpcTemplateId = npc.NpcTemplateId,
-        Group6 = new ZoneSlotTabEntry { TabId = npc.MaxHp > 0 ? npc.MaxHp : 2600 },
-        Group7 = new ZoneSlotTabEntry { TabId = npc.CurrentHp > 0 ? npc.CurrentHp : (npc.MaxHp > 0 ? npc.MaxHp : 2600) },
-        Empty9 = ByteString.Empty,
-        Flag10 = new ZoneSlotTabEntry { TabId = 2 },
-        Transform = new WorldTransform
+        if (npc.IsWireEncodedNpcId || npc.NpcTemplateId <= 0)
         {
-            // Verified 110200.pcapng [36]: Boss 1 (2020018) engages in the open clearing at (-856186.81, 630580.62, -51090.0);
-            // spawning further back at (-856244.6, 630745.3, -51118.74) places it behind/below the floor mesh and causes
-            // UE4's "Target is out of line of sight" on frame 0.
-            Position = new WorldVector3
+            return npc.NpcTemplateId;
+        }
+
+        return npc.NpcTemplateId switch
+        {
+            2020016 or 2020018 or 2020020 or 2020046 or 2020048 or 2020050
+                or 20060008 or 20060016
+                or 4020130 or 4020134 or 4020202 or 4020204 or 4020222 or 20280360 => npc.NpcTemplateId,
+            _ => unchecked(npc.NpcTemplateId << 1)
+        };
+    }
+
+    public static ZoneNpcSpawnNotify BuildNpcSpawnNotify(NpcRuntimeState npc)
+    {
+        int wireNpcId = ResolveWireNpcTemplateId(npc);
+        return new()
+        {
+            EntityGuidA = 2404139430977010000UL + (npc.EntityId % 100_000UL),
+            EntityGuidB = 2332081824104462924UL,
+            EntityId = npc.EntityId,
+            NpcTemplateId = wireNpcId,
+            Group6 = new ZoneSlotTabEntry { TabId = npc.MaxHp > 0 ? npc.MaxHp : 2600 },
+            Group7 = new ZoneSlotTabEntry { TabId = npc.CurrentHp > 0 ? npc.CurrentHp : (npc.MaxHp > 0 ? npc.MaxHp : 2600) },
+            Empty9 = ByteString.Empty,
+            Flag10 = new ZoneSlotTabEntry { TabId = 2 },
+            Transform = new WorldTransform
             {
-                X = npc.NpcTemplateId == 2020018 ? -856186.81f : npc.X,
-                Y = npc.NpcTemplateId == 2020018 ? 630580.62f : npc.Y,
-                Z = npc.NpcTemplateId == 2020018 ? -51090.0f : npc.Z
+                // Verified 110200.pcapng [36]: Boss 1 (2020018) engages in the open clearing at (-856186.81, 630580.62, -51090.0);
+                // spawning further back at (-856244.6, 630745.3, -51118.74) places it behind/below the floor mesh and causes
+                // UE4's "Target is out of line of sight" on frame 0.
+                Position = new WorldVector3
+                {
+                    X = npc.NpcTemplateId == 2020018 ? -856186.81f : npc.X,
+                    Y = npc.NpcTemplateId == 2020018 ? 630580.62f : npc.Y,
+                    Z = npc.NpcTemplateId == 2020018 ? -51090.0f : npc.Z
+                },
+                Heading = npc.Heading
             },
-            Heading = npc.Heading
-        },
-        ScaleOrYaw = 80.0f,
-        CurrentHp = npc.CurrentHp,
-        Sub18 = new ZoneNpcSpawnSub18 { Flag1 = 2, Flag4 = 1 },
-        Flag21 = new ZoneSlotTabEntry { TabId = 1 },
-        UnknownField22 = 148,
-        UnknownField26 = 1,
-        Level = npc.Level > 0 ? npc.Level : 18,
-        UnknownField29 = 1,
-        UnknownField30 = 1,
-        ZoneNpcId = npc.NpcTemplateId,
-        Flag46 = 1,
-        HpPercent = npc.MaxHp > 0 ? Math.Clamp((npc.CurrentHp * 100) / npc.MaxHp, 0, 100) : 100
-    };
+            ScaleOrYaw = 80.0f,
+            CurrentHp = npc.CurrentHp,
+            Sub18 = new ZoneNpcSpawnSub18 { Flag1 = 2, Flag4 = 1 },
+            Flag21 = new ZoneSlotTabEntry { TabId = 1 },
+            UnknownField22 = 148,
+            UnknownField26 = 1,
+            Level = npc.Level > 0 ? npc.Level : 18,
+            UnknownField29 = 1,
+            UnknownField30 = 1,
+            ZoneNpcId = wireNpcId,
+            Flag46 = 1,
+            HpPercent = npc.MaxHp > 0 ? Math.Clamp((npc.CurrentHp * 100) / npc.MaxHp, 0, 100) : 100
+        };
+    }
 }

@@ -79,6 +79,41 @@ internal sealed class InMemoryCharacterRepository : ICharacterRepository
         Character.MaxMp = maxMp;
         return Task.CompletedTask;
     }
+
+    public List<(int BagSlot, int ItemTemplateId, int Quantity, long ItemGuid)> SavedInventoryItems { get; } = [];
+
+    public List<(int EquipSlot, int ItemTemplateId, long ItemGuid, int EnhancementLevel)> SavedEquipmentItems { get; } = [];
+
+    public Task UpdateCharacterProgressionAsync(ulong characterId, int level, long experience, CancellationToken cancellationToken)
+    {
+        Character.Level = level;
+        Character.Experience = experience;
+        return Task.CompletedTask;
+    }
+
+    public Task UpsertInventoryItemAsync(
+        ulong characterId,
+        int bagSlot,
+        int itemTemplateId,
+        int quantity,
+        long itemGuid,
+        CancellationToken cancellationToken)
+    {
+        SavedInventoryItems.Add((bagSlot, itemTemplateId, quantity, itemGuid));
+        return Task.CompletedTask;
+    }
+
+    public Task UpsertEquipmentItemAsync(
+        ulong characterId,
+        int equipSlot,
+        int itemTemplateId,
+        long itemGuid,
+        int enhancementLevel,
+        CancellationToken cancellationToken)
+    {
+        SavedEquipmentItems.Add((equipSlot, itemTemplateId, itemGuid, enhancementLevel));
+        return Task.CompletedTask;
+    }
 }
 
 internal sealed class InMemoryGameDataRepository : IGameDataRepository

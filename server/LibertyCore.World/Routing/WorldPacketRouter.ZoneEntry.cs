@@ -17,13 +17,142 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace LibertyCore.World.Networking;
 
 
+public readonly record struct OpenWorldHubDefinition(
+    string HubName,
+    (float X, float Y, float Z) Center,
+    bool IsHostile,
+    ulong EntityIdBase,
+    (int NpcId, float OffsetX, float OffsetY)[] Spawns);
+
 public sealed partial class WorldPacketRouter
 {
+    public static readonly (float X, float Y, float Z) KastletonTownHubCenter = (-466434.72f, 569385.0f, -50012.0f);
+    public static readonly (int NpcId, float OffsetX, float OffsetY)[] KastletonTownHubSpawns =
+    [
+        (2010063, 350f, 150f),   // FD_CT_FI_GoodsMerchantA_0001_001
+        (2010064, -350f, 150f),  // FD_CT_FI_StorageManagerA_0001_001
+        (2010045, 350f, -200f),  // FD_CT_FI_Repairman_MaleA_0001_001
+        (2010071, -350f, -200f)  // FD_CT_FI_Resistance_MaleA_0001_001
+    ];
+
+    public static readonly (float X, float Y, float Z) BlackhowlWolfCampCenter = (-460778.1f, 512259.3f, -48148.8f);
+    public static readonly (int NpcId, float OffsetX, float OffsetY)[] BlackhowlWolfCampSpawns =
+    [
+        (1000022, 1550f, 350f),   // M_Wolf_Scout
+        (1000023, -1550f, 350f),  // M_Wolf_Female
+        (1000024, 1550f, -350f),  // M_Wolf_Leader
+        (1000050, -1550f, -350f)  // M_Wolf_Normal
+    ];
+
+    public static readonly (float X, float Y, float Z) KastletonHarborHubCenter = (-474796.3f, 574211.9f, -50710.4f);
+    public static readonly (int NpcId, float OffsetX, float OffsetY)[] KastletonHarborSpawns =
+    [
+        (2020704, 300f, 150f),   // FD_CT_GD_DockKeeper_OldMaleC_0001_001
+        (2010139, -300f, 150f),  // FD_CT_WD_Sailor_MaleA_001
+        (2020706, 0f, -250f)     // FD_CT_GD_Fisher_MiddleFemaleA_0001_001
+    ];
+
+    public static readonly (float X, float Y, float Z) GoldenRyeFarmHubCenter = (-416399.6f, 566288.8f, -46805.5f);
+    public static readonly (int NpcId, float OffsetX, float OffsetY)[] GoldenRyeFarmSpawns =
+    [
+        (1000019, 1550f, 350f),   // M_Boar_Normal
+        (1000020, -1550f, 350f),  // M_Boar_Elder
+        (1000025, 0f, -1580f)     // M_Wolf_Longcoat
+    ];
+
+    public static readonly (float X, float Y, float Z) WindhillShoresHubCenter = (-431312.5f, 595456.4f, -51118.7f);
+    public static readonly (int NpcId, float OffsetX, float OffsetY)[] WindhillShoresSpawns =
+    [
+        (1000005, 1550f, 350f),   // M_Crawfish_Shell
+        (1000008, -1550f, 350f),  // M_Crab_Normal
+        (1000441, 0f, -1580f)     // M_Crab_Shell
+    ];
+
+    public static readonly (float X, float Y, float Z) StarlightObservatoryHubCenter = (-341118.1f, 556824.6f, -40318.8f);
+    public static readonly (int NpcId, float OffsetX, float OffsetY)[] StarlightObservatorySpawns =
+    [
+        (2010072, 320f, 140f),   // FD_CT_FI_Resistance_MaleB_0001_001
+        (2010073, -320f, 140f),  // FD_CT_FI_Resistance_MaleC_0001_001
+        (2010074, 0f, -240f)     // FD_CT_FI_Resistance_MaleD_0001_001
+    ];
+
+    public static readonly (float X, float Y, float Z) NestingGroundsHubCenter = (-332325.8f, 592353.7f, -46532.2f);
+    public static readonly (int NpcId, float OffsetX, float OffsetY)[] NestingGroundsSpawns =
+    [
+        (1000419, 1550f, 350f),   // M_TerrorBird_Feather
+        (1000420, -1550f, 350f),  // M_TerrorBird_Horned
+        (1000421, 0f, -1580f)     // M_TerrorBird_Toucan
+    ];
+
+    public static readonly (float X, float Y, float Z) RuinsOfTurayneHubCenter = (-404420.9f, 444114.7f, -55070.1f);
+    public static readonly (int NpcId, float OffsetX, float OffsetY)[] RuinsOfTurayneSpawns =
+    [
+        (1000034, 1550f, 350f),   // M_Zombie_Male
+        (1000035, -1550f, 350f),  // M_Zombie_Female
+        (1000026, 1550f, -350f),  // M_Skeleton_Footman
+        (1000027, -1550f, -350f)  // M_Skeleton_Archer
+    ];
+
+    public static readonly (float X, float Y, float Z) CarmineForestHubCenter = (-327715.8f, 531443.7f, -48070.9f);
+    public static readonly (int NpcId, float OffsetX, float OffsetY)[] CarmineForestSpawns =
+    [
+        (1000099, 1550f, 350f),   // M_Spider_Specter
+        (1000101, -1550f, 350f),  // M_Skeleton_Warrior
+        (1000037, 0f, -1580f)     // M_Zombie_Dog
+    ];
+
+    public static readonly (float X, float Y, float Z) FonosBasinHubCenter = (-439192.0f, 406199.5f, -43833.0f);
+    public static readonly (int NpcId, float OffsetX, float OffsetY)[] FonosBasinSpawns =
+    [
+        (1000012, 1550f, 350f),   // M_Orc_LowFootman
+        (1000013, -1550f, 350f),  // M_Orc_LowArcher
+        (1000014, 1550f, -350f),  // M_Orc_LowWarrior
+        (1000015, -1550f, -350f)  // M_Orc_LowShaman
+    ];
+
+    public static readonly OpenWorldHubDefinition[] OpenWorldLaslanHubs =
+    [
+        new("LA_CastlerTown", KastletonTownHubCenter, IsHostile: false, EntityIdBase: 26910000UL, KastletonTownHubSpawns),
+        new("LA_BlackhowlPlains", BlackhowlWolfCampCenter, IsHostile: true, EntityIdBase: 26920000UL, BlackhowlWolfCampSpawns),
+        new("LA_CastlerHarbor", KastletonHarborHubCenter, IsHostile: false, EntityIdBase: 26930000UL, KastletonHarborSpawns),
+        new("LA_GoldenRyeFarm", GoldenRyeFarmHubCenter, IsHostile: true, EntityIdBase: 26940000UL, GoldenRyeFarmSpawns),
+        new("LA_WindhillShores", WindhillShoresHubCenter, IsHostile: true, EntityIdBase: 26950000UL, WindhillShoresSpawns),
+        new("LA_ChallengerShelter", StarlightObservatoryHubCenter, IsHostile: false, EntityIdBase: 26960000UL, StarlightObservatorySpawns),
+        new("LA_NestLand", NestingGroundsHubCenter, IsHostile: true, EntityIdBase: 26970000UL, NestingGroundsSpawns),
+        new("LA_RuinsofTurane", RuinsOfTurayneHubCenter, IsHostile: true, EntityIdBase: 26980000UL, RuinsOfTurayneSpawns),
+        new("LA_DarkredForest", CarmineForestHubCenter, IsHostile: true, EntityIdBase: 26990000UL, CarmineForestSpawns),
+        new("LA_PhonosSettlement", FonosBasinHubCenter, IsHostile: true, EntityIdBase: 27000000UL, FonosBasinSpawns)
+    ];
+
+    public static bool IsOpenWorldLaslanCoordinates(float x, float y)
+    {
+        if (x == 0.0f && y == 0.0f)
+        {
+            return false;
+        }
+
+        float whispDx = x - (-865000.0f);
+        float whispDy = y - 635000.0f;
+        float whispDistSq = (whispDx * whispDx) + (whispDy * whispDy);
+        if (whispDistSq <= 100_000.0f * 100_000.0f)
+        {
+            return false;
+        }
+
+        float kastDx = x - KastletonTownHubCenter.X;
+        float kastDy = y - KastletonTownHubCenter.Y;
+        float kastDistSq = (kastDx * kastDx) + (kastDy * kastDy);
+        return kastDistSq <= 750_000.0f * 750_000.0f;
+    }
+
     public async ValueTask TriggerMapTransitionAsync(
         WorldSessionState session,
         uint targetZoneId,
         ChannelWriter<RawPacketFrame> outboundWriter,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        float? overrideX = null,
+        float? overrideY = null,
+        float? overrideZ = null)
     {
         uint previousZone = session.ZoneId;
         ZoneTemplateRecord? zoneRecord = gameDataRepository is not null &&
@@ -34,11 +163,13 @@ public sealed partial class WorldPacketRouter
         ZoneSafePointEntity? safePoint = gameDataRepository is not null
             ? await gameDataRepository.GetDefaultSafePointAsync((int)targetZoneId, cancellationToken).ConfigureAwait(false)
             : null;
-        (float destX, float destY, float destZ) = zoneRecord is not null
-            ? (zoneRecord.PosX, zoneRecord.PosY, zoneRecord.PosZ)
-            : safePoint is not null
-                ? (safePoint.PosX, safePoint.PosY, safePoint.PosZ)
-                : (targetZoneId == TutorialZoneId ? TutorialSpawn : OpenWorldSpawn);
+        (float destX, float destY, float destZ) = overrideX.HasValue && overrideY.HasValue && overrideZ.HasValue
+            ? (overrideX.Value, overrideY.Value, overrideZ.Value)
+            : zoneRecord is not null
+                ? (zoneRecord.PosX, zoneRecord.PosY, zoneRecord.PosZ)
+                : safePoint is not null
+                    ? (safePoint.PosX, safePoint.PosY, safePoint.PosZ)
+                    : (targetZoneId == TutorialZoneId ? TutorialSpawn : OpenWorldSpawn);
 
         var preload = new ZoneMapPreloadNotify
         {
@@ -79,7 +210,11 @@ public sealed partial class WorldPacketRouter
         session.SetupEmitted = false;
         session.PendingMapLoadedAck = false;
         session.PostSpawnUnlocked = false;
-        session.CutsceneCompleted = false;
+        session.CutsceneCompleted = targetZoneId != TutorialZoneId;
+        if (targetZoneId != TutorialZoneId)
+        {
+            session.ActiveCutsceneName = string.Empty;
+        }
         session.CurrentTargetEntityId = 0;
         session.PrimaryCombatNpcEntityId = 0;
         session.SpawnedNpcs.Clear();
@@ -165,11 +300,40 @@ public sealed partial class WorldPacketRouter
             session.WorldId = character.WorldId;
             session.WorldCode = character.WorldCode;
             session.BodyType = character.BodyType;
+            session.Level = character.Level > 0 ? character.Level : 1;
+            session.Experience = Math.Max(0L, character.Experience);
             session.AppearanceBlob = character.AppearanceBlob.Length > 0 ? character.AppearanceBlob : new byte[200];
             session.ZoneId = (uint)(character.ZoneId > 0 ? character.ZoneId : (int)TutorialZoneId);
             session.X = character.PosX;
             session.Y = character.PosY;
             session.Z = character.PosZ;
+            if (session.ZoneId == TutorialZoneId && IsOpenWorldLaslanCoordinates(session.X, session.Y))
+            {
+                logger.LogInformation(
+                    "Auto-promoting {Char} (CharId={CharId}) from Zone 20202 to Open World Zone 20212 for Laslan coordinates ({X}, {Y}, {Z}).",
+                    session.CharacterName,
+                    session.CharacterId,
+                    session.X,
+                    session.Y,
+                    session.Z);
+                session.ZoneId = OpenWorldZoneId;
+                if (characterRepository is not null)
+                {
+                    await characterRepository
+                        .UpdateCharacterPositionAsync(session.CharacterId, (int)session.ZoneId, session.X, session.Y, session.Z, cancellationToken)
+                        .ConfigureAwait(false);
+                }
+            }
+
+            if (session.ZoneId != TutorialZoneId)
+            {
+                session.CutsceneCompleted = true;
+                session.ActiveCutsceneName = string.Empty;
+            }
+            session.AnchorX = session.X;
+            session.AnchorY = session.Y;
+            session.AnchorZ = session.Z;
+            session.HasPlaintextPosition = true;
             session.Heading = character.Yaw > 0 ? (uint)character.Yaw : 37864u;
             session.MaxHp = character.MaxHp > 0 ? character.MaxHp : 5562;
             session.CurrentHp = character.CurrentHp > 0 ? Math.Min(character.CurrentHp, session.MaxHp) : session.MaxHp;
@@ -230,6 +394,14 @@ public sealed partial class WorldPacketRouter
             ActorFlags = 2
         };
 
+        if (session.ZoneId != TutorialZoneId)
+        {
+            lock (session.SyncRoot)
+            {
+                _equipmentHandler.EnsureEquippedWeaponSkillsLearned(session);
+            }
+        }
+
         uint[] skillIds = session.Skills.Select(s => unchecked((uint)s.SkillId)).ToArray();
         var playerLoad = new ZonePlayerLoadResponse
         {
@@ -284,8 +456,15 @@ public sealed partial class WorldPacketRouter
 
         foreach (CharacterEquipmentEntity eq in session.Equipment)
         {
-            int itemSlot = StarterLoadoutSeed.StarterEquipment
-                .FirstOrDefault(x => x.EquipSlot == eq.EquipSlot).ItemSlotIndex;
+            int itemSlot = eq.EquipSlot switch
+            {
+                7 => 0,
+                8 => 2,
+                _ => gameDataRepository?.CachedCatalog?.Items.TryGetValue(eq.ItemTemplateId, out ItemTemplateEntity? tpl) == true &&
+                     tpl.ItemSlotIndex.HasValue
+                    ? tpl.ItemSlotIndex.Value
+                    : StarterLoadoutSeed.StarterEquipment.FirstOrDefault(x => x.EquipSlot == eq.EquipSlot).ItemSlotIndex
+            };
             playerLoad.GearItems.Add(new ZoneInventoryItem
             {
                 ItemTemplateId = eq.ItemTemplateId,
@@ -393,7 +572,11 @@ public sealed partial class WorldPacketRouter
         session.SetupEmitted = false;
         session.PendingMapLoadedAck = false;
         session.PostSpawnUnlocked = false;
-        session.CutsceneCompleted = false;
+        session.CutsceneCompleted = session.ZoneId != TutorialZoneId;
+        if (session.ZoneId != TutorialZoneId)
+        {
+            session.ActiveCutsceneName = string.Empty;
+        }
         session.CurrentTargetEntityId = 0;
         session.PrimaryCombatNpcEntityId = 0;
         session.SpawnedNpcs.Clear();
@@ -572,8 +755,6 @@ public sealed partial class WorldPacketRouter
             new RawPacketFrame(WorldOpcodes.ZoneActorAttrTimerNotifyS2C, BuildActorAttrTimer(session, 4239782034u, 32, 20000, 20000, 16, 22).ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneActorStateLinkNotifyS2C, new ZoneActorStateLinkNotify { StateHash = 1890816116u, EntityId = session.EntityId, SlotType = 34, TargetEntityId = session.EntityId, ParentHash = 1891038500u }.ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneActorStateLinkNotifyS2C, new ZoneActorStateLinkNotify { StateHash = 1883457472u, EntityId = session.EntityId, SlotType = 40, TargetEntityId = session.EntityId }.ToByteArray()),
-            new RawPacketFrame(WorldOpcodes.ZoneActorStateNotifyS2C, BuildActorControllerState(session, 1901294888u, slotType: 38u, targetEntityId: session.EntityId, lifeMode: 2, sequence: 34, includeTransform: true).ToByteArray()),
-            new RawPacketFrame(WorldOpcodes.ZoneActorStateNotifyS2C, BuildActorControllerState(session, 1891494238u, slotType: 40u, targetEntityId: session.EntityId, lifeMode: 2, sequence: 36, includeTransform: true, stateFlagA: 162156, stateFlagB: 162156).ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneTickMarkerNotifyS2C, new ZoneTickMarkerNotify { TickId = 279, ServerTime = timestamp }.ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneHudFlagsNotifyS2C, new ZoneHudFlagsNotify { TickId = 279, Body = new ZoneHudFlagsBody { F1 = 5, F2 = 18, F4 = 128, F5 = 128 } }.ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneCurrentZoneNotifyS2C, new ZoneCurrentZoneNotify { ZoneId = session.ZoneId }.ToByteArray()),
@@ -583,6 +764,8 @@ public sealed partial class WorldPacketRouter
 
         if (session.ZoneId == TutorialZoneId)
         {
+            unlockBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneActorStateNotifyS2C, BuildActorControllerState(session, 1901294888u, slotType: 38u, targetEntityId: session.EntityId, lifeMode: 2, sequence: 34, includeTransform: true).ToByteArray()));
+            unlockBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneActorStateNotifyS2C, BuildActorControllerState(session, 1891494238u, slotType: 40u, targetEntityId: session.EntityId, lifeMode: 2, sequence: 36, includeTransform: true, stateFlagA: 162156, stateFlagB: 162156).ToByteArray()));
             unlockBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneFeatureUnlockNotifyS2C, BuildFeatureUnlocks([118]).ToByteArray()));
             unlockBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneInputControlNotifyS2C, ReadOnlyMemory<byte>.Empty));
             unlockBatch.Add(new RawPacketFrame(
@@ -595,6 +778,26 @@ public sealed partial class WorldPacketRouter
         }
         else
         {
+            session.CutsceneCompleted = true;
+            session.ActiveCutsceneName = string.Empty;
+            unlockBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneActorStateRemoveNotifyS2C, new ZoneActorStateRemoveNotify
+            {
+                StateHash = 1891494238u,
+                EntityId = session.EntityId,
+                SlotType = 40u,
+                TargetEntityId = session.EntityId,
+                Sequence = 36,
+                Flag6 = 1
+            }.ToByteArray()));
+            unlockBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneActorStateRemoveNotifyS2C, new ZoneActorStateRemoveNotify
+            {
+                StateHash = 1901294888u,
+                EntityId = session.EntityId,
+                SlotType = 38u,
+                TargetEntityId = session.EntityId,
+                Sequence = 34,
+                Flag6 = 1
+            }.ToByteArray()));
             unlockBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneFeatureUnlockNotifyS2C, BuildFeatureUnlocks([148, 152, 142, 140, 120, 124, 128, 118]).ToByteArray()));
             unlockBatch.Add(new RawPacketFrame(WorldOpcodes.ZonePlayerUnlockPosNotifyS2C, new ZonePlayerUnlockPosNotify
             {
@@ -616,6 +819,7 @@ public sealed partial class WorldPacketRouter
                 TutorialDirector.ContentSkillTab,
                 TutorialDirector.ContentWeaponSwap,
                 TutorialDirector.ContentPolymorphMobility,
+                TutorialDirector.ContentPolymorph,
                 TutorialDirector.ContentWorldMap,
                 TutorialDirector.ContentMiniMap,
                 TutorialDirector.ContentCodex,
@@ -625,6 +829,20 @@ public sealed partial class WorldPacketRouter
             {
                 TutorialDirector.AppendContentUnlock(unlockBatch, guid, now);
             }
+
+            uint dashMorphId;
+            lock (session.SyncRoot)
+            {
+                if (session.ActiveMorphId == 0)
+                {
+                    session.ActiveMorphId = 1000202u;
+                }
+
+                dashMorphId = session.ActiveMorphId;
+            }
+
+            unlockBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneDashMorphEquipAckS2C, new ZoneMorphAckNotify { MorphId = dashMorphId }.ToByteArray()));
+            unlockBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneGlideMorphEquipAckS2C, new ZoneMorphAckNotify { MorphId = 1000402u }.ToByteArray()));
         }
 
         if (gameDataRepository is not null)
@@ -665,6 +883,7 @@ public sealed partial class WorldPacketRouter
                 {
                     EntityId = npcEntityId,
                     NpcTemplateId = spawn.NpcId,
+                    IsWireEncodedNpcId = true,
                     MaxHp = npcMaxHp,
                     Level = def is { Level: > 0 } ? def.Level : (tmpl?.Level > 0 ? tmpl.Level : 18),
                     MoveSpeed = runSpeed,
@@ -735,6 +954,14 @@ public sealed partial class WorldPacketRouter
                     unlockBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneNpcSpawnNotifyS2C, BuildNpcSpawnNotify(npcState).ToByteArray()));
                 }
             }
+
+            if (session.ZoneId == OpenWorldZoneId)
+            {
+                lock (session.SyncRoot)
+                {
+                    TryStreamNearbyOpenWorldHubsLocked(session, gameDataRepository, unlockBatch);
+                }
+            }
         }
 
         unlockBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneReadySubAck18S2C, ReadOnlyMemory<byte>.Empty));
@@ -742,6 +969,76 @@ public sealed partial class WorldPacketRouter
         unlockBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneReadyAck20S2C, ReadOnlyMemory<byte>.Empty));
 
         outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.Lz4BatchS2C, Lz4BlockCodec.EncodeBatchedFrames([.. unlockBatch])));
+    }
+
+    public async Task<NpcRuntimeState?> SpawnCatalogNpcAsync(
+        WorldSessionState session,
+        int npcId,
+        float x,
+        float y,
+        float z,
+        bool? hostileOverride,
+        ChannelWriter<RawPacketFrame> outboundWriter,
+        CancellationToken cancellationToken)
+    {
+        if (gameDataRepository is null)
+        {
+            return null;
+        }
+
+        NpcTemplateEntity? tmpl = await gameDataRepository
+            .GetNpcTemplateAsync(npcId, cancellationToken)
+            .ConfigureAwait(false);
+        if (tmpl is null)
+        {
+            return null;
+        }
+
+        ulong entityId = 26900000UL + (ulong)(Random.Shared.Next(1, 900_000));
+        int maxHp = tmpl.MaxHp > 0 ? tmpl.MaxHp : 2600;
+        float runSpeed = tmpl.MoveSpeed > 0 ? tmpl.MoveSpeed : 400.0f;
+        bool isHostile = hostileOverride ?? ResolveNpcHostility(null, tmpl, npcId);
+        uint heading = session.Heading;
+
+        NpcRuntimeState npcState;
+        lock (session.SyncRoot)
+        {
+            while (session.SpawnedNpcs.ContainsKey(entityId))
+            {
+                entityId++;
+            }
+
+            npcState = new NpcRuntimeState
+            {
+                EntityId = entityId,
+                NpcTemplateId = npcId,
+                MaxHp = maxHp,
+                Level = tmpl.Level > 0 ? tmpl.Level : 1,
+                MoveSpeed = runSpeed,
+                WalkSpeed = 220.0f,
+                RunSpeed = runSpeed,
+                AggroRangeCm = ResolveNpcAggroRangeCm(tmpl),
+                IsHostile = isHostile,
+                HomeX = x,
+                HomeY = y,
+                HomeZ = z,
+                HomeHeading = heading,
+                CurrentHp = maxHp,
+                X = x,
+                Y = y,
+                Z = z,
+                Heading = heading
+            };
+
+            session.SpawnedNpcs[entityId] = npcState;
+        }
+
+        RawPacketFrame[] batch =
+        [
+            new RawPacketFrame(WorldOpcodes.ZoneNpcSpawnNotifyS2C, BuildNpcSpawnNotify(npcState).ToByteArray())
+        ];
+        outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.Lz4BatchS2C, Lz4BlockCodec.EncodeBatchedFrames(batch)));
+        return npcState;
     }
 
     public async Task<int> RespawnZoneNpcsAsync(
@@ -789,6 +1086,7 @@ public sealed partial class WorldPacketRouter
             {
                 EntityId = npcEntityId,
                 NpcTemplateId = spawn.NpcId,
+                IsWireEncodedNpcId = true,
                 MaxHp = npcMaxHp,
                 Level = tmpl?.Level > 0 ? tmpl.Level : 18,
                 MoveSpeed = tmpl?.MoveSpeed > 0 ? tmpl.MoveSpeed : 400.0f,
@@ -826,6 +1124,19 @@ public sealed partial class WorldPacketRouter
         ChannelWriter<RawPacketFrame> outboundWriter,
         CancellationToken cancellationToken)
     {
+        if (session.ZoneId != TutorialZoneId)
+        {
+            session.CutsceneCompleted = true;
+            session.ActiveCutsceneName = string.Empty;
+            RawPacketFrame[] owFinishBatch =
+            [
+                new RawPacketFrame(WorldOpcodes.ZoneInputControlNotifyS2C, new ZoneInputControlNotify { UnknownField2 = 1 }.ToByteArray()),
+                new RawPacketFrame(WorldOpcodes.ZoneActiveSkillBarNotifyS2C, BuildActiveSkillBar(session, unlockAll: true).ToByteArray())
+            ];
+            outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.Lz4BatchS2C, Lz4BlockCodec.EncodeBatchedFrames(owFinishBatch)));
+            return true;
+        }
+
         DateTimeOffset now = DateTimeOffset.UtcNow;
         var timestamp = new GateTimestamp
         {
@@ -1024,6 +1335,20 @@ public sealed partial class WorldPacketRouter
         WorldSessionState session,
         ChannelWriter<RawPacketFrame> outboundWriter)
     {
+        if (session.ZoneId != TutorialZoneId)
+        {
+            RawPacketFrame[] owPromptBatch =
+            [
+                new RawPacketFrame(WorldOpcodes.ZoneInputControlNotifyS2C, new ZoneInputControlNotify { UnknownField2 = 1 }.ToByteArray()),
+                new RawPacketFrame(WorldOpcodes.ZoneActiveSkillBarNotifyS2C, BuildActiveSkillBar(session, unlockAll: true, hotbarOnly: true).ToByteArray()),
+                new RawPacketFrame(
+                    WorldOpcodes.ZoneFeatureUnlockNotifyS2C,
+                    EquipmentAndWeaponHandler.BuildFeatureCooldownSnapshot(session, EquipmentAndWeaponHandler.HotbarCooldownFeatureIds, DateTimeOffset.UtcNow).ToByteArray())
+            ];
+            outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.Lz4BatchS2C, Lz4BlockCodec.EncodeBatchedFrames(owPromptBatch)));
+            return true;
+        }
+
         string[] prompts =
         [
             "CD_Tutorial_DefenceAction_001",
@@ -1259,16 +1584,55 @@ public sealed partial class WorldPacketRouter
             ? (uint)zoneRecord.Yaw
             : safePoint is { Yaw: > 0 } ? (uint)safePoint.Yaw : 37864u;
 
-        session.ZoneId = safeZoneId;
-        session.X = safeX;
-        session.Y = safeY;
-        session.Z = safeZ;
-        session.Heading = safeHeading;
-        session.CurrentHp = session.MaxHp > 0 ? session.MaxHp : 5562;
-        session.MaxHp = session.MaxHp > 0 ? session.MaxHp : 5562;
-        session.CurrentMp = session.MaxMp > 0 ? session.MaxMp : 3000;
-        session.MaxMp = session.MaxMp > 0 ? session.MaxMp : 3000;
-        session.CurrentStamina = session.MaxStamina > 0 ? session.MaxStamina : 200;
+        float curX;
+        float curY;
+        lock (session.SyncRoot)
+        {
+            curX = session.HasPlaintextPosition ? session.X : session.AnchorX;
+            curY = session.HasPlaintextPosition ? session.Y : session.AnchorY;
+        }
+
+        if (safeZoneId == OpenWorldZoneId &&
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryResolveNearestSafeWaypoint(
+                gameDataRepository, curX, curY, safeX, safeY, safeZ, out TeleportTemplateRecord? wp) &&
+            wp is not null)
+        {
+            safeX = wp.PosX;
+            safeY = wp.PosY;
+            safeZ = wp.PosZ;
+        }
+
+        lock (session.SyncRoot)
+        {
+            session.ZoneId = safeZoneId;
+            session.X = safeX;
+            session.Y = safeY;
+            session.Z = safeZ;
+            session.AnchorX = safeX;
+            session.AnchorY = safeY;
+            session.AnchorZ = safeZ;
+            session.HasPlaintextPosition = true;
+            session.Heading = safeHeading;
+            session.CurrentHp = session.MaxHp > 0 ? session.MaxHp : 5562;
+            session.MaxHp = session.MaxHp > 0 ? session.MaxHp : 5562;
+            session.CurrentMp = session.MaxMp > 0 ? session.MaxMp : 3000;
+            session.MaxMp = session.MaxMp > 0 ? session.MaxMp : 3000;
+            session.CurrentStamina = session.MaxStamina > 0 ? session.MaxStamina : 200;
+            session.ActiveAbnormals.Clear();
+            session.PendingPlayerHits.Clear();
+            session.PendingCastEndAtUtc = null;
+            session.ActionLockUntilUtc = DateTimeOffset.MinValue;
+            session.CurrentTargetEntityId = 0;
+            session.InCombatStance = false;
+            session.AutoAttackEngaged = false;
+            session.IsMorphed = false;
+            session.MoveSpeed = 600.0f;
+            if (safeZoneId != TutorialZoneId)
+            {
+                session.CutsceneCompleted = true;
+                session.ActiveCutsceneName = string.Empty;
+            }
+        }
 
         await characterRepository
             .UpdateCharacterPositionAsync(session.CharacterId, (int)safeZoneId, safeX, safeY, safeZ, cancellationToken)
@@ -1320,10 +1684,15 @@ public sealed partial class WorldPacketRouter
             new RawPacketFrame(WorldOpcodes.ZoneActorStateNotifyS2C, actorState.ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneMapEnterNotifyS2C, mapEnter.ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZonePlayerAppearanceNotifyS2C, BuildAppearanceNotify(session, timestamp).ToByteArray()),
-            new RawPacketFrame(WorldOpcodes.ZoneCurrentZoneNotifyS2C, new ZoneCurrentZoneNotify { ZoneId = safeZoneId }.ToByteArray())
+            new RawPacketFrame(WorldOpcodes.ZoneCurrentZoneNotifyS2C, new ZoneCurrentZoneNotify { ZoneId = safeZoneId }.ToByteArray()),
+            new RawPacketFrame(WorldOpcodes.ZoneInputControlNotifyS2C, new ZoneInputControlNotify { UnknownField2 = 1 }.ToByteArray())
         ];
 
         outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.Lz4BatchS2C, Lz4BlockCodec.EncodeBatchedFrames(reviveBatch)));
+        if (safeZoneId == OpenWorldZoneId)
+        {
+            await EnsureOpenWorldHubPopulatedAsync(session, outboundWriter, cancellationToken).ConfigureAwait(false);
+        }
         logger.LogInformation(
             "World revived CharacterId={CharacterId} at safe place Zone={Zone} ({X}, {Y}, {Z}) HP={Hp}/{MaxHp}.",
             session.CharacterId,
@@ -1513,4 +1882,155 @@ public sealed partial class WorldPacketRouter
 
     private static WorldVector3 ToWorldVector3((float X, float Y, float Z) pos) =>
         new() { X = pos.X, Y = pos.Y, Z = pos.Z };
+
+    /// <summary>
+    /// Ensures nearby Open-World (Zone 20212) Laslan hub NPCs (Kastleton Town, Kastleton Harbor,
+    /// Blackhowl Plains, Golden Rye Pastures, Windhill Shores) are spawned and broadcast after
+    /// same-zone warps or teleports. Idempotent and respects 35s respawn timers.
+    /// </summary>
+    public Task<int> EnsureOpenWorldHubPopulatedAsync(
+        WorldSessionState session,
+        ChannelWriter<RawPacketFrame> outboundWriter,
+        CancellationToken cancellationToken)
+    {
+        _ = cancellationToken;
+        if (session.ZoneId != OpenWorldZoneId || gameDataRepository is null)
+        {
+            return Task.FromResult(0);
+        }
+
+        List<RawPacketFrame> spawnBatch = [];
+        int count;
+        lock (session.SyncRoot)
+        {
+            count = TryStreamNearbyOpenWorldHubsLocked(session, gameDataRepository, spawnBatch);
+        }
+
+        if (spawnBatch.Count > 0)
+        {
+            outboundWriter.TryWrite(new RawPacketFrame(
+                WorldOpcodes.Lz4BatchS2C,
+                Lz4BlockCodec.EncodeBatchedFrames([.. spawnBatch])));
+        }
+
+        return Task.FromResult(count);
+    }
+
+    /// <summary>
+    /// Synchronous, lock-held proximity hub streamer for Zone 20212 map loads, same-zone teleports,
+    /// and on-foot exploration in <see cref="WorldSimulationEngine"/>. Deduplicates against both
+    /// active <see cref="WorldSessionState.SpawnedNpcs"/> and pending <see cref="WorldSessionState.RespawningNpcs"/>
+    /// so killed mobs always honor their 35s respawn queue.
+    /// </summary>
+    public static int TryStreamNearbyOpenWorldHubsLocked(
+        WorldSessionState session,
+        IGameDataRepository? gameDataRepository,
+        List<RawPacketFrame> outboundBatch)
+    {
+        if (session.ZoneId != OpenWorldZoneId ||
+            gameDataRepository?.CachedCatalog is not { Npcs.Count: > 0 } catalog)
+        {
+            return 0;
+        }
+
+        const float hubRadiusCm = 25_000.0f;
+        const float hubRadiusSq = hubRadiusCm * hubRadiusCm;
+        float px = session.HasPlaintextPosition ? session.X : session.AnchorX;
+        float py = session.HasPlaintextPosition ? session.Y : session.AnchorY;
+
+        int spawnedTotal = 0;
+        HashSet<int>? existingTemplates = null;
+
+        foreach (OpenWorldHubDefinition hub in OpenWorldLaslanHubs)
+        {
+            float dx = px - hub.Center.X;
+            float dy = py - hub.Center.Y;
+            if (((dx * dx) + (dy * dy)) > hubRadiusSq)
+            {
+                continue;
+            }
+
+            if (existingTemplates is null)
+            {
+                existingTemplates = [];
+                foreach (NpcRuntimeState n in session.SpawnedNpcs.Values)
+                {
+                    if (n.CurrentHp > 0)
+                    {
+                        existingTemplates.Add(n.NpcTemplateId);
+                    }
+                }
+
+                foreach (NpcRuntimeState r in session.RespawningNpcs)
+                {
+                    existingTemplates.Add(r.NpcTemplateId);
+                }
+            }
+
+            for (int i = 0; i < hub.Spawns.Length; i++)
+            {
+                (int npcId, float ox, float oy) = hub.Spawns[i];
+                if (existingTemplates.Contains(npcId) ||
+                    !catalog.Npcs.TryGetValue(npcId, out NpcTemplateEntity? tmpl))
+                {
+                    continue;
+                }
+
+                int maxHp = tmpl.MaxHp > 0 ? tmpl.MaxHp : 2600;
+                float runSpeed = tmpl.MoveSpeed > 0 ? tmpl.MoveSpeed : 400.0f;
+                float sx = hub.Center.X + ox;
+                float sy = hub.Center.Y + oy;
+                float sz = hub.Center.Z;
+                ulong npcEntityId = hub.EntityIdBase + (ulong)i;
+
+                IReadOnlyList<NpcPatrolWaypoint> patrolWaypoints = [];
+                if (hub.IsHostile)
+                {
+                    float roamDx = (i % 2) == 0 ? 260.0f : -260.0f;
+                    float roamDy = i < 2 ? 220.0f : -220.0f;
+                    patrolWaypoints =
+                    [
+                        new NpcPatrolWaypoint(sx, sy, sz),
+                        new NpcPatrolWaypoint(sx + roamDx, sy + roamDy, sz)
+                    ];
+                }
+
+                var npcState = new NpcRuntimeState
+                {
+                    EntityId = npcEntityId,
+                    NpcTemplateId = npcId,
+                    MaxHp = maxHp,
+                    Level = tmpl.Level > 0 ? tmpl.Level : 1,
+                    MoveSpeed = runSpeed,
+                    WalkSpeed = hub.IsHostile ? 180.0f : 220.0f,
+                    RunSpeed = runSpeed,
+                    PatrolWaypoints = patrolWaypoints,
+                    PatrolWaypointIndex = patrolWaypoints.Count >= 2 ? 1 : 0,
+                    AggroRangeCm = hub.IsHostile ? ResolveNpcAggroRangeCm(tmpl) : 0.0f,
+                    IsHostile = hub.IsHostile,
+                    HomeX = sx,
+                    HomeY = sy,
+                    HomeZ = sz,
+                    HomeHeading = session.Heading,
+                    CurrentHp = maxHp,
+                    X = sx,
+                    Y = sy,
+                    Z = sz,
+                    Heading = session.Heading
+                };
+
+                session.SpawnedNpcs[npcEntityId] = npcState;
+                existingTemplates.Add(npcId);
+                if (hub.IsHostile && session.PrimaryCombatNpcEntityId == 0)
+                {
+                    session.PrimaryCombatNpcEntityId = npcEntityId;
+                }
+
+                outboundBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneNpcSpawnNotifyS2C, BuildNpcSpawnNotify(npcState).ToByteArray()));
+                spawnedTotal++;
+            }
+        }
+
+        return spawnedTotal;
+    }
 }

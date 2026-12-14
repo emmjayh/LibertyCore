@@ -607,21 +607,43 @@ public sealed class EmbeddedJsonCatalogLoader : IGameDataRepository
         {
             int itemId = GetInt(r, "item_id");
             if (itemId <= 0) continue;
+            string category = GetString(r, "category", "Misc");
+            string weaponType = GetString(r, "weapon_type");
+            if (string.IsNullOrWhiteSpace(weaponType))
+            {
+                weaponType = InferWeaponTypeFromCategory(category);
+            }
+
             dict[itemId] = new ItemTemplateEntity
             {
                 ItemId = itemId,
                 NameKey = GetString(r, "name_key"),
                 DisplayName = GetString(r, "display_name"),
-                Category = GetString(r, "category", "Misc"),
+                Category = category,
                 EquipSlot = GetNullableInt(r, "equip_slot"),
                 ItemSlotIndex = GetNullableInt(r, "item_slot_index"),
-                WeaponType = GetString(r, "weapon_type"),
+                WeaponType = weaponType,
                 Grade = GetInt(r, "grade")
             };
         }
 
         return dict.ToFrozenDictionary();
     }
+
+    private static string InferWeaponTypeFromCategory(string category) => category switch
+    {
+        "EItemCategory::kSword2h" => "Greatsword",
+        "EItemCategory::kBow" => "Longbow",
+        "EItemCategory::kCrossbow" => "Crossbow",
+        "EItemCategory::kDagger" => "Dagger",
+        "EItemCategory::kStaff" => "Staff",
+        "EItemCategory::kWand" => "Wand",
+        "EItemCategory::kSpear" => "Spear",
+        "EItemCategory::kSword" => "Sword",
+        "EItemCategory::kOrb" => "Orb",
+        "EItemCategory::kGauntlet" => "Gauntlet",
+        _ => string.Empty
+    };
 
     private FrozenDictionary<int, QuestTemplateEntity> LoadQuests()
     {

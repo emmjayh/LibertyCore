@@ -80,6 +80,38 @@ public sealed partial class WorldPacketRouter(
                         session.CurrentMp,
                         session.MaxMp,
                         cancellationToken).ConfigureAwait(false);
+                    await characterRepository.UpdateCharacterProgressionAsync(
+                        session.CharacterId,
+                        session.Level,
+                        session.Experience,
+                        cancellationToken).ConfigureAwait(false);
+
+                    List<CharacterInventoryEntity> dirtyItems = [];
+                    lock (session.SyncRoot)
+                    {
+                        if (session.DirtyInventorySlots.Count > 0)
+                        {
+                            foreach (CharacterInventoryEntity inv in session.Inventory)
+                            {
+                                if (session.DirtyInventorySlots.Contains(inv.BagSlot))
+                                {
+                                    dirtyItems.Add(inv);
+                                }
+                            }
+                            session.DirtyInventorySlots.Clear();
+                        }
+                    }
+
+                    foreach (CharacterInventoryEntity inv in dirtyItems)
+                    {
+                        await characterRepository.UpsertInventoryItemAsync(
+                            session.CharacterId,
+                            inv.BagSlot,
+                            inv.ItemTemplateId,
+                            inv.Quantity,
+                            inv.ItemGuid,
+                            cancellationToken).ConfigureAwait(false);
+                    }
                 }
 
                 logger.LogInformation(
@@ -253,10 +285,13 @@ public sealed partial class WorldPacketRouter(
                 return true;
 
             case WorldOpcodes.ZoneDashMorphEquipC2S:
-                session.ActiveMorphId = 1000202u;
+                if (session.ActiveMorphId == 0)
+                {
+                    session.ActiveMorphId = 1000202u;
+                }
                 outboundWriter.TryWrite(new RawPacketFrame(
                     WorldOpcodes.ZoneDashMorphEquipAckS2C,
-                    new ZoneMorphAckNotify { MorphId = 1000202u }.ToByteArray()));
+                    new ZoneMorphAckNotify { MorphId = session.ActiveMorphId }.ToByteArray()));
                 return true;
 
             case WorldOpcodes.ZoneGlideMorphEquipC2S:
@@ -278,6 +313,19 @@ public sealed partial class WorldPacketRouter(
                 return HandleEntityWarpRequest(session, outboundWriter);
 
             case WorldOpcodes.ZonePropInteract1C2S:
+                if (session.ZoneId != TutorialZoneId)
+                {
+                    ulong targetPropId = session.CurrentTargetEntityId > 1 ? session.CurrentTargetEntityId : 0UL;
+                    outboundWriter.TryWrite(new RawPacketFrame(
+                        WorldOpcodes.ZonePropInteract1S2C,
+                        new ZonePropInteractReply
+                        {
+                            PropEntityId = targetPropId,
+                            Detail5 = new ZonePropInteractDetail { ItemOrActionId = 18000008u }
+                        }.ToByteArray()));
+                    return true;
+                }
+
                 outboundWriter.TryWrite(new RawPacketFrame(
                     WorldOpcodes.ZonePropInteract1S2C,
                     new ZonePropInteractReply
@@ -288,6 +336,19 @@ public sealed partial class WorldPacketRouter(
                 return true;
 
             case WorldOpcodes.ZonePropInteract2C2S:
+                if (session.ZoneId != TutorialZoneId)
+                {
+                    ulong targetPropId = session.CurrentTargetEntityId > 1 ? session.CurrentTargetEntityId : 0UL;
+                    outboundWriter.TryWrite(new RawPacketFrame(
+                        WorldOpcodes.ZonePropInteract2S2C,
+                        new ZonePropInteractReply
+                        {
+                            PropEntityId = targetPropId,
+                            Detail6 = new ZonePropInteractDetail { ItemOrActionId = 18000008u }
+                        }.ToByteArray()));
+                    return true;
+                }
+
                 outboundWriter.TryWrite(new RawPacketFrame(
                     WorldOpcodes.ZonePropInteract2S2C,
                     new ZonePropInteractReply

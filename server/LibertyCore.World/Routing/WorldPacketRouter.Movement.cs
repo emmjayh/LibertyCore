@@ -30,6 +30,19 @@ public sealed partial class WorldPacketRouter
         int seqB;
         lock (session.SyncRoot)
         {
+            if (session.ZoneId != TutorialZoneId && (!session.IsAlive || session.HasMoveDisableAbnormal))
+            {
+                outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.ZoneMorphCancelAckS2C, new ZoneMorphAckNotify { MorphId = 0u }.ToByteArray()));
+                outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.ZoneInputControlNotifyS2C, new ZoneInputControlNotify { UnknownField2 = 1 }.ToByteArray()));
+                logger.LogDebug(
+                    "World [C2S] DashMorphActivate (0x{Opcode:X8}) blocked in Open World (Alive={Alive}, MoveDisabled={MoveDisabled}) on session {SessionId}.",
+                    WorldOpcodes.ZoneMorphActivateC2S,
+                    session.IsAlive,
+                    session.HasMoveDisableAbnormal,
+                    session.SessionId);
+                return true;
+            }
+
             morphId = session.ActiveMorphId != 0 ? session.ActiveMorphId : 1000202u;
             if (gameDataRepository is not null &&
                 gameDataRepository.Morphs.TryGetValue((int)morphId, out MorphTemplateRecord? morphRecord) &&
@@ -163,10 +176,86 @@ public sealed partial class WorldPacketRouter
         return true;
     }
 
+    public static bool AppendMorphCleanupFramesLocked(WorldSessionState session, List<RawPacketFrame> batch)
+    {
+        if (!session.IsMorphed)
+        {
+            return false;
+        }
+
+        session.IsMorphed = false;
+        session.MoveSpeed = 600.0f;
+        int seqA = session.MorphStateSeqA > 0 ? session.MorphStateSeqA : 228;
+        int seqB = session.MorphStateSeqB > 0 ? session.MorphStateSeqB : 240;
+        session.MorphStateSeqA = 0;
+        session.MorphStateSeqB = 0;
+
+        batch.Add(new RawPacketFrame(
+            WorldOpcodes.ZoneActorStateRemoveNotifyS2C,
+            new ZoneActorStateRemoveNotify
+            {
+                StateHash = 1926950088u,
+                EntityId = session.EntityId,
+                SlotType = 286u,
+                TargetEntityId = session.EntityId,
+                Sequence = seqA,
+                Flag6 = 1
+            }.ToByteArray()));
+        batch.Add(new RawPacketFrame(WorldOpcodes.ZoneMorphPhysicsNotifyS2C, ReadOnlyMemory<byte>.Empty));
+        batch.Add(new RawPacketFrame(
+            WorldOpcodes.ZoneMorphTransformNotifyS2C,
+            new ZoneMorphTransformNotify
+            {
+                EntityId = session.EntityId,
+                MorphId = 2u,
+                Flag6 = 1
+            }.ToByteArray()));
+        batch.Add(new RawPacketFrame(
+            WorldOpcodes.ZoneActorStateRemoveNotifyS2C,
+            new ZoneActorStateRemoveNotify
+            {
+                StateHash = 1900079508u,
+                EntityId = session.EntityId,
+                SlotType = 284u,
+                TargetEntityId = session.EntityId,
+                Sequence = seqB,
+                Flag6 = 1
+            }.ToByteArray()));
+        return true;
+    }
+
     private bool HandlePropInteractComplete(
         WorldSessionState session,
         ChannelWriter<RawPacketFrame> outboundWriter)
     {
+        if (session.ZoneId != TutorialZoneId)
+        {
+            ulong targetPropId = session.CurrentTargetEntityId > 1 ? session.CurrentTargetEntityId : 0UL;
+            RawPacketFrame[] owBatch =
+            [
+                new RawPacketFrame(
+                    WorldOpcodes.ZonePropInteract3S2C,
+                    new ZonePropInteractReply
+                    {
+                        PropEntityId = targetPropId,
+                        Detail5 = new ZonePropInteractDetail { ItemOrActionId = 18000008u }
+                    }.ToByteArray()),
+                new RawPacketFrame(
+                    WorldOpcodes.ZoneActiveSkillBarNotifyS2C,
+                    BuildActiveSkillBar(session, unlockAll: true).ToByteArray()),
+                new RawPacketFrame(
+                    WorldOpcodes.ZoneInputControlNotifyS2C,
+                    new ZoneInputControlNotify { UnknownField2 = 1 }.ToByteArray())
+            ];
+            outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.Lz4BatchS2C, Lz4BlockCodec.EncodeBatchedFrames(owBatch)));
+            logger.LogInformation(
+                "World [C2S] Open-World PropInteract3 (0x{Opcode:X8}) -> ack Target={Target} + unlocked controls on session {SessionId}.",
+                WorldOpcodes.ZonePropInteract3C2S,
+                targetPropId,
+                session.SessionId);
+            return true;
+        }
+
         const ulong ForgePropEntityId = 26279418UL;
         WorldObjectRecord? propRecord = gameDataRepository is not null &&
             gameDataRepository.WorldObjects.TryGetValue(ForgePropEntityId, out WorldObjectRecord? foundProp)
@@ -220,6 +309,8 @@ public sealed partial class WorldPacketRouter
         int castSeq;
         int actionSlot;
         ulong targetId;
+        uint chargeSkillHash = 1929163952u;
+        float chargeRangeCm = 2172.0f;
         lock (session.SyncRoot)
         {
             x = session.HasPlaintextPosition ? session.X : session.AnchorX;
@@ -235,9 +326,25 @@ public sealed partial class WorldPacketRouter
             actionSlot = session.ActionSlotSequence += 2;
             targetId = session.CurrentTargetEntityId > 1 ? session.CurrentTargetEntityId : 1UL;
             session.DashGraceUntilUtc = DateTimeOffset.UtcNow.AddSeconds(3);
-            // Verified 231357.pcapng [1287..1292]: 0x12344443 -> 0x12344444 starts a charged bow cast (1929163952u);
-            // save its exact CastSequence + ActionSlot3 so the release 0x12344473 emits matching 0x12344474.
-            session.PendingChargeSkillHash = 1929163952u;
+
+            if (session.ZoneId != TutorialZoneId)
+            {
+                string equipped = _equipmentHandler.ResolveEquippedWeaponCategory(session, session.ActiveWeaponSlot);
+                if (!equipped.Equals("Longbow", StringComparison.OrdinalIgnoreCase))
+                {
+                    (_, List<uint> buttons, _) = _equipmentHandler.ResolveWeaponHotbarFromCatalog(equipped);
+                    if (buttons.Count > 0)
+                    {
+                        chargeSkillHash = buttons[0];
+                        DamageType dmgType = CombatDamageCalculator.InferDamageType(equipped, session.ActiveWeaponSlot);
+                        chargeRangeCm = dmgType == DamageType.Melee ? 350.0f : 1450.0f;
+                    }
+                }
+            }
+
+            // Verified 231357.pcapng [1287..1292]: 0x12344443 -> 0x12344444 starts a charged skill cast;
+            // save its exact SkillHash + CastSequence + ActionSlot3 so the release 0x12344473 emits matching 0x12344474.
+            session.PendingChargeSkillHash = chargeSkillHash;
             session.PendingChargeSequence = castSeq;
             session.PendingChargeActionSlot3 = actionSlot;
             session.PendingChargeStartedUtc = DateTimeOffset.UtcNow;
@@ -247,12 +354,12 @@ public sealed partial class WorldPacketRouter
         var ack = new ZoneSkillChargeAck
         {
             CasterEntityId = session.EntityId,
-            SkillHash = 1929163952u,
+            SkillHash = chargeSkillHash,
             CastSequence = castSeq,
             ActionSlot3 = actionSlot,
             Heading = heading,
             TargetEntityId = targetId,
-            RangeCm = 2172.0f,
+            RangeCm = chargeRangeCm,
             Transform = new WorldTransform
             {
                 Position = new WorldVector3 { X = x, Y = y, Z = z },
@@ -293,13 +400,29 @@ public sealed partial class WorldPacketRouter
             }
             else
             {
-                // ESC -> Escape / Unstuck warp: resolve the zone's safe point from tools/data/zones.json
-                // and clear combat/action locks so the player lands safely unstuck.
-                (x, y, z) = ResolveSafeSpawn(session.ZoneId);
-                heading = gameDataRepository is not null &&
-                          gameDataRepository.Zones.TryGetValue((int)session.ZoneId, out ZoneTemplateRecord? safeZone)
-                    ? unchecked((uint)Math.Max(0, safeZone.Yaw))
-                    : session.Heading;
+                // ESC -> Escape / Unstuck warp: in Open World (20212), resolve nearest town/field waypoint
+                // (e.g. LA_CastlerTown) before falling back to zones.json safe point.
+                float curX = session.HasPlaintextPosition ? session.X : session.AnchorX;
+                float curY = session.HasPlaintextPosition ? session.Y : session.AnchorY;
+                (float fbX, float fbY, float fbZ) = ResolveSafeSpawn(session.ZoneId);
+                if (session.ZoneId == OpenWorldZoneId &&
+                    LibertyCore.World.OpenWorld.OpenWorldRpgService.TryResolveNearestSafeWaypoint(
+                        gameDataRepository, curX, curY, fbX, fbY, fbZ, out TeleportTemplateRecord? nearestWp) &&
+                    nearestWp is not null)
+                {
+                    x = nearestWp.PosX;
+                    y = nearestWp.PosY;
+                    z = nearestWp.PosZ;
+                    heading = session.Heading;
+                }
+                else
+                {
+                    (x, y, z) = (fbX, fbY, fbZ);
+                    heading = gameDataRepository is not null &&
+                              gameDataRepository.Zones.TryGetValue((int)session.ZoneId, out ZoneTemplateRecord? safeZone)
+                        ? unchecked((uint)Math.Max(0, safeZone.Yaw))
+                        : session.Heading;
+                }
                 session.CurrentTargetEntityId = 0;
                 session.PendingPlayerHits.Clear();
                 session.PendingCastEndAtUtc = null;
@@ -586,7 +709,8 @@ public sealed partial class WorldPacketRouter
         float dy = nextEncounter.Y - session.AnchorY;
         float dist2D = MathF.Sqrt((dx * dx) + (dy * dy));
         const float approachStopDist = 350.0f;
-        if (dist2D <= approachStopDist)
+        const float maxOpenWorldPullDist = 10_000.0f;
+        if (dist2D <= approachStopDist || (session.ZoneId != TutorialZoneId && dist2D > maxOpenWorldPullDist))
         {
             return;
         }
@@ -672,7 +796,7 @@ public sealed partial class WorldPacketRouter
         float kiteStepCm = session.IsMorphed ? 380.0f : 260.0f;
         float rawNextX = session.AnchorX + (dirX * kiteStepCm);
         float rawNextY = session.AnchorY + (dirY * kiteStepCm);
-        if (floorGrid is not null && floorGrid.HasZone(session.ZoneId))
+        if (floorGrid is not null && floorGrid.HasCoverageNear(session.ZoneId, session.AnchorX, session.AnchorY))
         {
             if (floorGrid.TryClampDashPath(
                 session.ZoneId,
@@ -789,6 +913,17 @@ public sealed partial class WorldPacketRouter
             casterY = session.HasPlaintextPosition ? session.Y : session.AnchorY;
             casterZ = session.HasPlaintextPosition ? session.Z : session.AnchorZ;
             casterHeading = session.Heading;
+
+            if (session.ZoneId == OpenWorldZoneId &&
+                LibertyCore.World.OpenWorld.OpenWorldRpgService.TryResolveNearestSafeWaypoint(
+                    gameDataRepository, casterX, casterY, destX, destY, destZ, out TeleportTemplateRecord? wp) &&
+                wp is not null)
+            {
+                destX = wp.PosX;
+                destY = wp.PosY;
+                destZ = wp.PosZ;
+            }
+
             castSeq = session.CastSequence += 2;
             stateSeq = session.ActorStateSequence += 2;
 
@@ -903,6 +1038,11 @@ public sealed partial class WorldPacketRouter
             await characterRepository
                 .UpdateCharacterPositionAsync(characterId, (int)zoneId, x, y, z, cancellationToken)
                 .ConfigureAwait(false);
+        }
+
+        if (zoneId == OpenWorldZoneId)
+        {
+            await EnsureOpenWorldHubPopulatedAsync(session, outboundWriter, cancellationToken).ConfigureAwait(false);
         }
 
         DateTimeOffset now = DateTimeOffset.UtcNow;
@@ -1020,6 +1160,9 @@ public sealed partial class WorldPacketRouter
         int maxHp;
         int curMp;
         int maxMp;
+        int level;
+        long experience;
+        List<CharacterInventoryEntity> dirtyItems = [];
         List<ulong> spawnedEntityIds;
         lock (session.SyncRoot)
         {
@@ -1032,6 +1175,19 @@ public sealed partial class WorldPacketRouter
             maxHp = session.MaxHp;
             curMp = session.CurrentMp;
             maxMp = session.MaxMp;
+            level = session.Level;
+            experience = session.Experience;
+            if (session.DirtyInventorySlots.Count > 0)
+            {
+                foreach (CharacterInventoryEntity inv in session.Inventory)
+                {
+                    if (session.DirtyInventorySlots.Contains(inv.BagSlot))
+                    {
+                        dirtyItems.Add(inv);
+                    }
+                }
+                session.DirtyInventorySlots.Clear();
+            }
             session.PendingEscapeWarpAtUtc = null;
             session.PendingPlayerHits.Clear();
             spawnedEntityIds = session.SpawnedNpcs.Keys.ToList();
@@ -1045,6 +1201,15 @@ public sealed partial class WorldPacketRouter
             await characterRepository
                 .UpdateCharacterVitalsAsync(characterId, curHp, maxHp, curMp, maxMp, cancellationToken)
                 .ConfigureAwait(false);
+            await characterRepository
+                .UpdateCharacterProgressionAsync(characterId, level, experience, cancellationToken)
+                .ConfigureAwait(false);
+            foreach (CharacterInventoryEntity inv in dirtyItems)
+            {
+                await characterRepository
+                    .UpsertInventoryItemAsync(characterId, inv.BagSlot, inv.ItemTemplateId, inv.Quantity, inv.ItemGuid, cancellationToken)
+                    .ConfigureAwait(false);
+            }
         }
 
         string reconnectTicket = Guid.NewGuid().ToString("D").ToUpperInvariant();

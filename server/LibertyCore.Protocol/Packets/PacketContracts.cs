@@ -58,6 +58,8 @@ public static class GateOpcodes
     public const uint CreateCharacterRequestC2S = 0x1234F612u;
     public const uint CreateCharacterResponseS2C = 0x1234F613u;
     public const uint CharacterNameCheckRequestC2S = 0x1234F650u;
+    // TODO: Unverified wire field — response opcode follows verified +1 Gate pattern; payload mirrors verified ZoneNameCheckResponse (0x12347F77).
+    public const uint CharacterNameCheckResponseS2C = 0x1234F651u;
 
     // Enter World & Zone Transfer Handoff (captures/tcp_10000_live_20261205_225257.pcapng)
     public const uint EnterWorldRequestC2S = 0x1234F622u;

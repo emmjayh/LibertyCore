@@ -158,7 +158,8 @@ public static class CombatDamageCalculator
         if (!string.IsNullOrWhiteSpace(weaponType))
         {
             if (weaponType.Contains("Staff", StringComparison.OrdinalIgnoreCase) ||
-                weaponType.Contains("Wand", StringComparison.OrdinalIgnoreCase))
+                weaponType.Contains("Wand", StringComparison.OrdinalIgnoreCase) ||
+                weaponType.Contains("Orb", StringComparison.OrdinalIgnoreCase))
             {
                 return DamageType.Magic;
             }
@@ -171,7 +172,8 @@ public static class CombatDamageCalculator
 
             if (weaponType.Contains("Sword", StringComparison.OrdinalIgnoreCase) ||
                 weaponType.Contains("Dagger", StringComparison.OrdinalIgnoreCase) ||
-                weaponType.Contains("Spear", StringComparison.OrdinalIgnoreCase))
+                weaponType.Contains("Spear", StringComparison.OrdinalIgnoreCase) ||
+                weaponType.Contains("Gauntlet", StringComparison.OrdinalIgnoreCase))
             {
                 return DamageType.Melee;
             }

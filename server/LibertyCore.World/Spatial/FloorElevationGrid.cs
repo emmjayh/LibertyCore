@@ -19,6 +19,15 @@ public sealed class FloorElevationGrid
     public bool HasZone(uint zoneId) =>
         _zones.TryGetValue(zoneId, out FloorCell[]? cells) && cells.Length > 0;
 
+    /// <summary>
+    /// Returns true only when <paramref name="zoneId"/> has loaded nav cells AND at least one cell lies within
+    /// <paramref name="radiusCm"/> of (<paramref name="x"/>, <paramref name="y"/>). Prevents unmapped sub-regions
+    /// of Zone 20212 (such as Kastleton / Blackhowl Plains, ~4.1 km from Whispering Island) from being falsely
+    /// treated as out-of-bounds cliffs.
+    /// </summary>
+    public bool HasCoverageNear(uint zoneId, float x, float y, float radiusCm = 2500.0f) =>
+        HasZone(zoneId) && IsOnWalkableFloor(zoneId, x, y, radiusCm, out _);
+
     public static FloorElevationGrid LoadFromCatalogOrDisk(IGameDataRepository? repository, string? explicitPath = null)
     {
         Stream? catalogStream = repository?.OpenNavGridStream();

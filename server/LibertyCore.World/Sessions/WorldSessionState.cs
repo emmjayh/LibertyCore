@@ -31,6 +31,10 @@ public sealed class WorldSessionState(Guid sessionId, int listenPort)
 
     public int BodyType { get; set; } = 2;
 
+    public int Level { get; set; } = 1;
+
+    public long Experience { get; set; }
+
     public byte[] AppearanceBlob { get; set; } = new byte[200];
 
     public uint ZoneId { get; set; } = 20202;
@@ -212,6 +216,127 @@ public sealed class WorldSessionState(Guid sessionId, int listenPort)
     public List<NpcRuntimeState> RespawningNpcs { get; } = [];
 
     public List<PendingPlayerSkillImpact> PendingPlayerHits { get; } = [];
+
+    public HashSet<int> DirtyInventorySlots { get; } = [];
+
+    public long Sollant { get; set; } = 10_000L;
+
+    public Dictionary<int, ActiveQuestState> ActiveQuests { get; } = [];
+
+    public Dictionary<int, AchievementProgressState> Achievements { get; } = [];
+
+    public int LastSocialActionId { get; set; }
+
+    public DateTimeOffset LastSocialActionUtc { get; set; } = DateTimeOffset.MinValue;
+
+    public Dictionary<int, ActiveAbnormalState> ActiveAbnormals { get; } = [];
+
+    public bool HasMoveDisableAbnormal => ActiveAbnormals.Values.Any(a => a.DisablesMove);
+
+    public bool HasAttackDisableAbnormal => ActiveAbnormals.Values.Any(a => a.DisablesAttack);
+
+    public bool HasDefenseDisableAbnormal => ActiveAbnormals.Values.Any(a => a.DisablesDefense);
+
+    public CharacterInventoryEntity GrantInventoryItem(int itemTemplateId, int quantity)
+    {
+        int safeQty = Math.Max(1, quantity);
+        List<CharacterInventoryEntity> list = Inventory as List<CharacterInventoryEntity> ?? [.. Inventory];
+        CharacterInventoryEntity? existing = list.FirstOrDefault(i => i.ItemTemplateId == itemTemplateId);
+        if (existing is not null)
+        {
+            existing.Quantity += safeQty;
+            Inventory = list;
+            DirtyInventorySlots.Add(existing.BagSlot);
+            return existing;
+        }
+
+        var usedSlots = list.Select(i => i.BagSlot).ToHashSet();
+        int bagSlot = 0;
+        while (usedSlots.Contains(bagSlot))
+        {
+            bagSlot++;
+        }
+
+        long itemGuid = 2_892_951_727_577_600_000L + (Math.Abs(unchecked((long)CharacterId)) % 1_000_000L) + 200L + bagSlot;
+        var created = new CharacterInventoryEntity
+        {
+            CharacterId = unchecked((long)CharacterId),
+            BagSlot = bagSlot,
+            ItemTemplateId = itemTemplateId,
+            Quantity = safeQty,
+            ItemGuid = itemGuid,
+            AcquiredAt = DateTimeOffset.UtcNow
+        };
+        list.Add(created);
+        Inventory = list;
+        DirtyInventorySlots.Add(bagSlot);
+        return created;
+    }
+
+    public ActiveAbnormalState ApplyAbnormal(AbnormalTemplateRecord template, int durationMs, DateTimeOffset now)
+    {
+        int cap = Math.Max(1, template.StackCap);
+        DateTimeOffset expiresAt = now.AddMilliseconds(Math.Max(100, durationMs));
+        if (ActiveAbnormals.TryGetValue(template.AbnormalId, out ActiveAbnormalState? existing))
+        {
+            existing.Stacks = Math.Min(cap, existing.Stacks + 1);
+            if (expiresAt > existing.ExpiresAtUtc)
+            {
+                existing.ExpiresAtUtc = expiresAt;
+            }
+
+            return existing;
+        }
+
+        var state = new ActiveAbnormalState
+        {
+            AbnormalId = template.AbnormalId,
+            NameKey = template.NameKey,
+            IsDebuff = template.IsDebuff,
+            Stacks = 1,
+            StackCap = cap,
+            DisablesMove = template.DisablesMove,
+            DisablesAttack = template.DisablesAttack,
+            DisablesDefense = template.DisablesDefense,
+            ExpiresAtUtc = expiresAt
+        };
+        ActiveAbnormals[template.AbnormalId] = state;
+        return state;
+    }
+}
+
+public sealed class ActiveQuestState
+{
+    public required int QuestId { get; init; }
+    public required string NameKey { get; init; }
+    public required string Chapter { get; init; }
+    public int Progress { get; set; }
+    public int Goal { get; init; } = 1;
+    public bool Completed { get; set; }
+    public required DateTimeOffset AcceptedAtUtc { get; init; }
+}
+
+public sealed class AchievementProgressState
+{
+    public required int AchievementId { get; init; }
+    public required string RewardKey { get; init; }
+    public int Progress { get; set; }
+    public int GoalPoint { get; init; } = 1;
+    public bool Completed { get; set; }
+    public DateTimeOffset? CompletedAtUtc { get; set; }
+}
+
+public sealed class ActiveAbnormalState
+{
+    public required int AbnormalId { get; init; }
+    public required string NameKey { get; init; }
+    public required bool IsDebuff { get; init; }
+    public int Stacks { get; set; } = 1;
+    public required int StackCap { get; init; }
+    public required bool DisablesMove { get; init; }
+    public required bool DisablesAttack { get; init; }
+    public required bool DisablesDefense { get; init; }
+    public required DateTimeOffset ExpiresAtUtc { get; set; }
 }
 
 /// <summary>
@@ -260,6 +385,7 @@ public sealed class NpcRuntimeState
 {
     public required ulong EntityId { get; init; }
     public required int NpcTemplateId { get; init; }
+    public bool IsWireEncodedNpcId { get; init; }
     public required int MaxHp { get; set; }
     public int Level { get; init; } = 18;
     public float MoveSpeed { get; set; } = 400.0f;

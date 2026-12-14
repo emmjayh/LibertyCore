@@ -192,7 +192,7 @@ public sealed class PacketRouter(
         GateSelectWorldRequestPacket selectWorld => HandleSelectWorldRequest(sessionId, selectWorld, envelope, outboundWriter),
         GateLobbyStateNotifyPacket lobbyState => HandleLobbyStateNotify(sessionId, lobbyState),
         GateLobbySettingNotifyPacket lobbySetting => HandleLobbySettingNotify(sessionId, lobbySetting),
-        GateCharacterNameCheckRequestPacket nameCheck => await HandleCharacterNameCheckRequestAsync(sessionId, nameCheck, cancellationToken),
+        GateCharacterNameCheckRequestPacket nameCheck => await HandleCharacterNameCheckRequestAsync(sessionId, nameCheck, outboundWriter, cancellationToken),
         GateCreateCharacterRequestPacket createChar => await HandleCreateCharacterRequestAsync(sessionId, createChar, envelope, outboundWriter, cancellationToken),
         GateEnterWorldRequestPacket enterWorld => await HandleEnterWorldRequestAsync(sessionId, enterWorld, envelope, outboundWriter, cancellationToken),
         UnknownPacket unknown => HandleUnknownOpcode(sessionId, envelope, new UnknownOpcodeResult(unknown.Opcode, unknown.Payload)),
@@ -480,6 +480,7 @@ public sealed class PacketRouter(
     private async ValueTask<bool> HandleCharacterNameCheckRequestAsync(
         Guid sessionId,
         GateCharacterNameCheckRequestPacket nameCheck,
+        ChannelWriter<RawPacketFrame> outboundWriter,
         CancellationToken cancellationToken)
     {
         string name = nameCheck.Payload.CharacterName.Replace("\0", string.Empty, StringComparison.Ordinal).Trim();
@@ -490,13 +491,23 @@ public sealed class PacketRouter(
 
         bool available = await characterRepository.IsNameAvailableAsync(84, name, cancellationToken).ConfigureAwait(false);
 
-        // TODO: Unverified wire field — [S2C] 0x1234F651 name-check reply payload requires live capture;
-        // do not emit guessed S2C frames until captured cleanly.
+        // TODO: Unverified wire field — 0x1234F651 mirrors verified ZoneNameCheckResponse (0x12347F77: #1 error_code, #2 character_name)
+        // so build 1.494.12.11121 character creation does not hang waiting on name validation.
+        var response = new ZoneNameCheckResponse
+        {
+            ErrorCode = available ? 0 : 7,
+            CharacterName = name
+        };
+        byte[] payload = response.ToByteArray();
+        outboundWriter.TryWrite(new RawPacketFrame(GateOpcodes.CharacterNameCheckResponseS2C, payload));
+
         logger.LogInformation(
-            "Gate [C2S] CharacterNameCheckRequest (0x{Opcode:X8}, Name={Name}, Available={Available}) on session {SessionId}; S2C reply uncaptured.",
+            "Gate [C2S] CharacterNameCheckRequest (0x{ReqOpcode:X8}, Name={Name}, Available={Available}) -> [S2C] 0x{ResOpcode:X8} ({Bytes}B) on session {SessionId}.",
             GateOpcodes.CharacterNameCheckRequestC2S,
             name,
             available,
+            GateOpcodes.CharacterNameCheckResponseS2C,
+            payload.Length,
             sessionId);
         return true;
     }
@@ -715,7 +726,22 @@ public sealed class PacketRouter(
         if (!string.IsNullOrWhiteSpace(rawName) &&
             !string.Equals(rawName, ClientTutorialPlaceholderName, StringComparison.Ordinal))
         {
-            return rawName;
+            if (await characterRepository.IsNameAvailableAsync(worldCode, rawName, cancellationToken).ConfigureAwait(false))
+            {
+                return rawName;
+            }
+
+            for (int attempt = 2; attempt <= 99; attempt++)
+            {
+                string suffix = attempt.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                int maxPrefixLen = Math.Max(1, 16 - suffix.Length);
+                string prefix = rawName.Length > maxPrefixLen ? rawName[..maxPrefixLen] : rawName;
+                string candidate = $"{prefix}{suffix}";
+                if (await characterRepository.IsNameAvailableAsync(worldCode, candidate, cancellationToken).ConfigureAwait(false))
+                {
+                    return candidate;
+                }
+            }
         }
 
         if (_sessionCheckedNames.TryGetValue(sessionId, out string? checkedName) &&

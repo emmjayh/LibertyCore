@@ -3,6 +3,7 @@ using System.Threading.Channels;
 using Google.Protobuf;
 using LibertyCore.Shared.Ipc;
 using LibertyCore.Shared.Packets;
+using LibertyCore.Shared.Persistence;
 using LibertyCore.Shared.Protocol;
 using LibertyCore.Shared.World;
 using LibertyCore.World.Configuration;
@@ -17,7 +18,18 @@ namespace LibertyCore.World.Tests;
 internal static class Program
 {
     private static int _passed;
+    private static int _skipped;
     private static int _failed;
+
+    private sealed class FixtureMissingException(string message) : Exception(message);
+
+    private static void RequireFixture(string path)
+    {
+        if (!File.Exists(path))
+        {
+            throw new FixtureMissingException($"Live capture missing: {path}");
+        }
+    }
 
     public static async Task<int> Main(string[] args)
     {
@@ -63,7 +75,7 @@ internal static class Program
 
         await RunTestAsync("1. Full 591-Frame PCAP Chronological Replay & Opcode Parity Audit", async () =>
         {
-            Assert(File.Exists(pcapPath), $"Live capture missing: {pcapPath}");
+            RequireFixture(pcapPath);
             PcapAuditSummary audit = await PcapParityAuditor.RunFullPcapReplayAsync(pcapPath);
             Console.WriteLine($"   Captured: {audit.TotalCapturedFrames} frames ({audit.CapturedC2SCount} C2S / {audit.UniqueC2SOpcodes} unique, {audit.CapturedS2CCount} S2C / {audit.UniqueS2COpcodes} unique)");
             Console.WriteLine($"   Emitted : {audit.EmittedS2CCount} unpacked S2C frames ({audit.UniqueEmittedS2COpcodes} unique opcodes)");
@@ -347,6 +359,7 @@ internal static class Program
 
         await RunTestAsync("6. Retail PCAP AttackSpeed Stat Encoding, LMB Combo-Chain & Animation Lock Parity", async () =>
         {
+            RequireFixture(pcapPath);
             // 1. Compare emitted 0x12347F79 #47 AttackSpeed/ActionSpeed/MoveSpeed stats directly against retail 231357.pcapng
             IReadOnlyList<CapturedWorldFrame> retailFrames = PcapNgWorldStreamReader.ReadPort11000Frames(pcapPath);
             CapturedWorldFrame retailEnterFrame = retailFrames.First(f => f.Direction == PacketDirection.S2C && f.Opcode == WorldOpcodes.ZonePlayerLoadResponseS2C);
@@ -806,6 +819,7 @@ internal static class Program
 
         await RunTestAsync("11. Hex-Exact Retail Parity for Quickslot/Settings/SkillGroup/SkillSet LMB & RMB Slots", async () =>
         {
+            RequireFixture(pcapPath);
             IReadOnlyList<CapturedWorldFrame> retail = PcapNgWorldStreamReader.ReadPort11000Frames(pcapPath);
 
             var charRepo = new InMemoryCharacterRepository();
@@ -1354,8 +1368,2316 @@ internal static class Program
                 "Boss 4 cutscene must emit S2C 0x12344454 (STOP) for CS_FI_FD_NightmareGuide");
         });
 
+        await RunTestAsync("18. Open World (20212) Spawn Unlock (No Cutscene Root Lock, 15 NPCs & Features Unlocked)", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            charRepo.Character.ZoneId = (int)WorldPacketRouter.OpenWorldZoneId;
+            charRepo.Character.PosX = -881360.25f;
+            charRepo.Character.PosY = 617221.8125f;
+            charRepo.Character.PosZ = -43119.6172f;
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+            var session = new WorldSessionState(Guid.NewGuid(), 11003);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+
+            byte[] enterReq = new ZoneEnterRequest
+            {
+                SessionLabel = "KastletonTest",
+                Ticket = new GateWorldTransferTicket { TransferTicket = "test-20212" }
+            }.ToByteArray();
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneEnterRequestC2S, enterReq), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneMapEnterAckC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneMapLoadedAckC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+
+            IReadOnlyList<RawPacketFrame> frames = DrainUnpacked(outbound);
+            bool hasCutsceneRootAdd = frames.Any(f =>
+                f.Opcode == WorldOpcodes.ZoneActorStateNotifyS2C &&
+                ZoneActorStateNotify.Parser.ParseFrom(f.Payload.Span).StateHash is 1891494238u or 1901294888u);
+            Assert(!hasCutsceneRootAdd, "Open World (20212) must NOT emit tutorial cutscene root-lock actor states 1891494238/1901294888");
+
+            uint[] removedHashes = frames
+                .Where(f => f.Opcode == WorldOpcodes.ZoneActorStateRemoveNotifyS2C)
+                .Select(f => ZoneActorStateRemoveNotify.Parser.ParseFrom(f.Payload.Span).StateHash)
+                .ToArray();
+            Assert(removedHashes.Contains(1891494238u) && removedHashes.Contains(1901294888u),
+                "Open World (20212) must emit ZoneActorStateRemoveNotifyS2C for both 1891494238 and 1901294888");
+
+            bool hasInputUnlock = frames.Any(f =>
+                f.Opcode == WorldOpcodes.ZoneInputControlNotifyS2C &&
+                !f.Payload.IsEmpty &&
+                ZoneInputControlNotify.Parser.ParseFrom(f.Payload.Span).UnknownField2 == 1);
+            Assert(hasInputUnlock, "Open World (20212) must emit ZoneInputControlNotifyS2C with UnknownField2=1");
+            Assert(frames.Any(f => f.Opcode == WorldOpcodes.ZonePlayerUnlockPosNotifyS2C),
+                "Open World (20212) must emit ZonePlayerUnlockPosNotifyS2C");
+            Assert(session.CutsceneCompleted, "Open World (20212) must mark CutsceneCompleted=true");
+            Assert(session.SpawnedNpcs.Count == 15, $"Expected 15 spawned NPCs in Zone 20212, got {session.SpawnedNpcs.Count}");
+        });
+
+        await RunTestAsync("19. Open World (20212) Direct Kastleton Map Transition, Relog Anchor & Catalog NPC Spawn", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+            var session = new WorldSessionState(Guid.NewGuid(), 11000) { ZoneId = WorldPacketRouter.TutorialZoneId };
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+
+            const float kX = -466434.72f;
+            const float kY = 569385.0f;
+            const float kZ = -50012.0f;
+            await router.TriggerMapTransitionAsync(session, WorldPacketRouter.OpenWorldZoneId, outbound.Writer, CancellationToken.None, kX, kY, kZ);
+
+            IReadOnlyList<RawPacketFrame> transFrames = DrainUnpacked(outbound);
+            RawPacketFrame mapEnterFrame = transFrames.FirstOrDefault(f => f.Opcode == WorldOpcodes.ZoneMapEnterNotifyS2C);
+            Assert(mapEnterFrame.Opcode == WorldOpcodes.ZoneMapEnterNotifyS2C, "TriggerMapTransitionAsync must emit ZoneMapEnterNotifyS2C");
+            var mapEnter = ZoneMapEnterNotify.Parser.ParseFrom(mapEnterFrame.Payload.Span);
+            Assert(mapEnter.ZoneId == WorldPacketRouter.OpenWorldZoneId, $"Expected ZoneId 20212, got {mapEnter.ZoneId}");
+            Assert(MathF.Abs(mapEnter.Position.X - kX) < 0.1f && MathF.Abs(mapEnter.Position.Y - kY) < 0.1f && MathF.Abs(mapEnter.Position.Z - kZ) < 0.1f,
+                "ZoneMapEnterNotifyS2C must carry direct Kastleton override coordinates");
+            Assert(charRepo.SavedPositions.Any(p => p.ZoneId == 20212 && MathF.Abs(p.X - kX) < 0.1f && MathF.Abs(p.Y - kY) < 0.1f),
+                "Direct Kastleton transition must persist coordinates to character repository");
+
+            // Relog into Kastleton must initialize AnchorX/Y/Z and HasPlaintextPosition
+            charRepo.Character.ZoneId = (int)WorldPacketRouter.OpenWorldZoneId;
+            charRepo.Character.PosX = kX;
+            charRepo.Character.PosY = kY;
+            charRepo.Character.PosZ = kZ;
+            var relogSession = new WorldSessionState(Guid.NewGuid(), 11003);
+            var relogOutbound = Channel.CreateUnbounded<RawPacketFrame>();
+            byte[] enterReq = new ZoneEnterRequest
+            {
+                SessionLabel = "KastletonRelog",
+                Ticket = new GateWorldTransferTicket { TransferTicket = "test-kastleton-relog" }
+            }.ToByteArray();
+            await router.HandleFrameAsync(relogSession, new RawPacketFrame(WorldOpcodes.ZoneEnterRequestC2S, enterReq), relogOutbound.Writer, CancellationToken.None);
+            Assert(relogSession.HasPlaintextPosition && MathF.Abs(relogSession.AnchorX - kX) < 0.1f && MathF.Abs(relogSession.AnchorY - kY) < 0.1f,
+                "Relogging into Kastleton must initialize AnchorX/Y/Z and HasPlaintextPosition=true");
+
+            // Spawn an authentic catalog NPC (2010057) next to the player
+            NpcRuntimeState? spawned = await router.SpawnCatalogNpcAsync(relogSession, 2010057, kX + 250.0f, kY, kZ, hostileOverride: true, relogOutbound.Writer, CancellationToken.None);
+            Assert(spawned is not null && relogSession.SpawnedNpcs.ContainsKey(spawned.EntityId),
+                "SpawnCatalogNpcAsync must register authentic catalog NPC in SpawnedNpcs");
+            IReadOnlyList<RawPacketFrame> spawnFrames = DrainUnpacked(relogOutbound);
+            Assert(spawnFrames.Any(f => f.Opcode == WorldOpcodes.ZoneNpcSpawnNotifyS2C),
+                "SpawnCatalogNpcAsync must emit ZoneNpcSpawnNotifyS2C (0x12346F68)");
+        });
+
+        await RunTestAsync("20. Open World (20212) Kill Loop: 35s Respawn Queue, XP & Level-Up via levels.json (No Tutorial Triggers)", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var director = new LibertyCore.World.Handlers.TutorialDirector(
+                NullLogger<LibertyCore.World.Handlers.TutorialDirector>.Instance,
+                embeddedRepo);
+            var combatEngine = new LibertyCore.World.Handlers.CombatAndSkillEngine(
+                NullLogger<LibertyCore.World.Handlers.CombatAndSkillEngine>.Instance,
+                director,
+                embeddedRepo);
+
+            var session = new WorldSessionState(Guid.NewGuid(), 11000)
+            {
+                EntityId = 20000001UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                Level = 1,
+                Experience = 0,
+                X = -466434.72f,
+                Y = 569385.0f,
+                Z = -50012.0f,
+                HasPlaintextPosition = true
+            };
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+
+            var mob1 = new NpcRuntimeState
+            {
+                EntityId = 26900001UL,
+                NpcTemplateId = 2010057,
+                Level = 10, // 10 * 120 = 1200 XP > level 1 threshold (1028)
+                MaxHp = 100,
+                CurrentHp = 100,
+                IsHostile = true,
+                X = -466234.72f,
+                Y = 569385.0f,
+                Z = -50012.0f
+            };
+            session.SpawnedNpcs[mob1.EntityId] = mob1;
+            session.PendingPlayerHits.Add(new PendingPlayerSkillImpact
+            {
+                TargetEntityId = mob1.EntityId,
+                SkillHash = 0x710143DCu,
+                EffectId = 1,
+                CastSequence = 1,
+                RawDamage = 200,
+                ReactionFlags = 0,
+                CooldownFeatureId = 0,
+                ActionSlot3 = 100,
+                IsFinalHitOfCast = true,
+                HitTimeMs = 200,
+                DueAtUtc = now.AddMilliseconds(-10),
+                ExecSyncDueAtUtc = now.AddMilliseconds(-50),
+                ExecSyncSent = true
+            });
+
+            combatEngine.StepPendingPlayerHits(session, outbound.Writer, now);
+            DrainUnpacked(outbound);
+
+            Assert(session.RespawningNpcs.Count == 1 && session.RespawningNpcs[0].RespawnAtUtc > now.AddSeconds(30),
+                $"Open World (20212) kill must queue 35s respawn, got RespawningNpcs={session.RespawningNpcs.Count}");
+            Assert(session.Experience >= 1028, $"Expected Experience >= 1028, got {session.Experience}");
+            Assert(session.Level == 2, $"Expected Level-up 1 -> 2 via levels.json, got Level={session.Level}");
+            Assert(session.TutorialStage == 0, $"Open World (20212) kill must NOT trigger TutorialDirector stages, got {session.TutorialStage}");
+        });
+
+        await RunTestAsync("21. Open World (20212) NPC Respawn Reset, Dead-Player Regen Guard & Safe-Place Revive", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            IOptions<WorldOptions> worldOptions = Options.Create(new WorldOptions());
+            var aoiGrid = new AoiGrid(worldOptions);
+            var sessions = new WorldSessionRegistry();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+            var sim = new WorldSimulationEngine(NullLogger<WorldSimulationEngine>.Instance, worldOptions, cmdChannel, aoiGrid, sessions, embeddedRepo);
+
+            var session = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000001UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                CurrentHp = 0,
+                MaxHp = 5562,
+                LastDamageTakenUtc = DateTimeOffset.UtcNow.AddSeconds(-10),
+                X = -466434.72f,
+                Y = 569385.0f,
+                Z = -50012.0f,
+                HasPlaintextPosition = true
+            };
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+
+            var deadNpc = new NpcRuntimeState
+            {
+                EntityId = 26900099UL,
+                NpcTemplateId = 2010057,
+                MaxHp = 100,
+                CurrentHp = 0,
+                HasDiedOnce = true,
+                AiState = NpcAiState.Chase,
+                RespawnAtUtc = now.AddSeconds(-1),
+                HomeX = -466200.0f,
+                HomeY = 569385.0f,
+                HomeZ = -50012.0f
+            };
+            session.RespawningNpcs.Add(deadNpc);
+
+            MethodInfo stepRespawns = typeof(WorldSimulationEngine).GetMethod("StepSessionRespawns", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            stepRespawns.Invoke(sim, [session, outbound.Writer, now]);
+            MethodInfo stepRegen = typeof(WorldSimulationEngine).GetMethod("StepSessionVitalsRegen", BindingFlags.Static | BindingFlags.NonPublic)!;
+            stepRegen.Invoke(null, [session, outbound.Writer, now]);
+
+            IReadOnlyList<RawPacketFrame> tickFrames = DrainUnpacked(outbound);
+            Assert(!deadNpc.HasDiedOnce && deadNpc.CurrentHp == deadNpc.MaxHp && deadNpc.AiState == NpcAiState.Idle,
+                "Respawned NPC must reset HasDiedOnce=false, CurrentHp=MaxHp, and AiState=Idle");
+            Assert(session.SpawnedNpcs.ContainsKey(deadNpc.EntityId) && session.RespawningNpcs.Count == 0,
+                "Respawned NPC must move from RespawningNpcs back into SpawnedNpcs");
+            Assert(tickFrames.Any(f => f.Opcode == WorldOpcodes.ZoneNpcSpawnNotifyS2C),
+                "StepSessionRespawns must emit ZoneNpcSpawnNotifyS2C (0x12346F68)");
+            Assert(session.CurrentHp == 0 && !session.IsAlive,
+                "Dead player (CurrentHp == 0) must not regenerate HP while dead");
+
+            await router.RespawnAtSafePlaceAsync(session, outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> reviveFrames = DrainUnpacked(outbound);
+            Assert(session.CurrentHp == session.MaxHp && session.IsAlive,
+                $"RespawnAtSafePlaceAsync must restore full HP, got {session.CurrentHp}/{session.MaxHp}");
+            Assert(reviveFrames.Any(f => f.Opcode == WorldOpcodes.ZonePlayerStatsUpdateS2C) &&
+                   reviveFrames.Any(f => f.Opcode == WorldOpcodes.ZoneMapEnterNotifyS2C),
+                "RespawnAtSafePlaceAsync must emit ZonePlayerStatsUpdateS2C and ZoneMapEnterNotifyS2C");
+        });
+
+        await RunTestAsync("22. Open World (20212) Loot-to-Inventory Persistence & Abnormals Runtime", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+
+            var itemByNameKey = catalog.Items.Values
+                .Where(i => !string.IsNullOrWhiteSpace(i.NameKey))
+                .GroupBy(i => i.NameKey, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+            LootTemplateRecord? matchedLoot = null;
+            ItemTemplateEntity? expectedItem = null;
+            foreach (LootTemplateRecord l in embeddedRepo.Loot.Values)
+            {
+                string key = !string.IsNullOrWhiteSpace(l.ItemKey) ? l.ItemKey : l.NameKey;
+                if (!string.IsNullOrWhiteSpace(key) && itemByNameKey.TryGetValue(key, out ItemTemplateEntity? item))
+                {
+                    matchedLoot = l;
+                    expectedItem = item;
+                    break;
+                }
+            }
+
+            Assert(matchedLoot is not null && expectedItem is not null, "Embedded catalog must contain at least one loot->item match");
+            Assert(embeddedRepo.Abnormals.Count > 0, "Embedded catalog must contain abnormals.json records");
+
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            IOptions<WorldOptions> worldOptions = Options.Create(new WorldOptions());
+            var aoiGrid = new AoiGrid(worldOptions);
+            var sessions = new WorldSessionRegistry();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+            var sim = new WorldSimulationEngine(NullLogger<WorldSimulationEngine>.Instance, worldOptions, cmdChannel, aoiGrid, sessions, embeddedRepo);
+
+            var session = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000002UL,
+                CharacterId = (ulong)charRepo.Character.CharacterId,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                X = -466434.72f,
+                Y = 569385.0f,
+                Z = -50012.0f,
+                HasPlaintextPosition = true
+            };
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+
+            // Spawn open-world NPC whose templateId matches matchedLoot.LootId, kill it, and verify loot grant + dirty slot
+            var targetNpc = new NpcRuntimeState
+            {
+                EntityId = 880000001UL,
+                NpcTemplateId = matchedLoot!.LootId,
+                CurrentHp = 100,
+                MaxHp = 100,
+                Level = 3,
+                X = session.X + 100f,
+                Y = session.Y,
+                Z = session.Z,
+                HomeX = session.X + 100f,
+                HomeY = session.Y,
+                HomeZ = session.Z,
+                IsHostile = true
+            };
+            session.SpawnedNpcs[targetNpc.EntityId] = targetNpc;
+            session.PendingPlayerHits.Add(new PendingPlayerSkillImpact
+            {
+                ExecSyncDueAtUtc = DateTimeOffset.UtcNow.AddSeconds(-1),
+                DueAtUtc = DateTimeOffset.UtcNow.AddSeconds(-1),
+                TargetEntityId = targetNpc.EntityId,
+                CastSequence = 1,
+                ActionSlot3 = 1,
+                SkillHash = 1912351328u,
+                EffectId = 1u,
+                RawDamage = 500,
+                HitTimeMs = 100,
+                ReactionFlags = 0,
+                CooldownFeatureId = 120,
+                IsFinalHitOfCast = true
+            });
+
+            InvokeStepPendingPlayerHits(sim, session, outbound.Writer, DateTimeOffset.UtcNow);
+            Assert(session.Inventory.Any(i => i.ItemTemplateId == expectedItem!.ItemId),
+                $"Open-world kill must grant loot ItemId={expectedItem!.ItemId} into session.Inventory");
+            Assert(session.DirtyInventorySlots.Count > 0, "Granted loot must mark DirtyInventorySlots");
+
+            // Disconnect must flush dirty inventory slots to ICharacterRepository
+            bool keepAlive = await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneDisconnectNotifyC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            Assert(!keepAlive, "ZoneDisconnectNotifyC2S must close session");
+            Assert(charRepo.SavedInventoryItems.Any(s => s.ItemTemplateId == expectedItem!.ItemId),
+                $"Disconnect must persist granted loot ItemId={expectedItem!.ItemId} via UpsertInventoryItemAsync");
+
+            // Abnormals runtime: apply authentic abnormal twice, check stack cap + disable flags, then expire via StepSessionAbnormals
+            AbnormalTemplateRecord abn = embeddedRepo.Abnormals.Values.First(a => a.DisablesMove || a.DisablesAttack || a.DisablesDefense);
+            DateTimeOffset t0 = DateTimeOffset.UtcNow;
+            ActiveAbnormalState first = session.ApplyAbnormal(abn, 5000, t0);
+            ActiveAbnormalState second = session.ApplyAbnormal(abn, 5000, t0.AddMilliseconds(500));
+            Assert(second.Stacks == Math.Min(Math.Max(1, abn.StackCap), 2),
+                $"Abnormal stacks must respect StackCap={abn.StackCap}, got {second.Stacks}");
+            Assert(session.HasMoveDisableAbnormal == abn.DisablesMove &&
+                   session.HasAttackDisableAbnormal == abn.DisablesAttack &&
+                   session.HasDefenseDisableAbnormal == abn.DisablesDefense,
+                "Abnormal disable flags must match template record");
+            int expired = WorldSimulationEngine.StepSessionAbnormals(session, t0.AddSeconds(10));
+            Assert(expired == 1 && session.ActiveAbnormals.Count == 0,
+                $"StepSessionAbnormals must expire abnormal after duration (expired={expired}, remaining={session.ActiveAbnormals.Count})");
+        });
+
+        await RunTestAsync("23. Open World (20212) Vendor Shop Buy/Sell & Kastleton Quest Kill-Completion Loop", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+
+            ShopTemplateRecord? matchedShop = null;
+            ItemTemplateEntity? shopItem = null;
+            foreach (ShopTemplateRecord s in embeddedRepo.Shops.Values)
+            {
+                ItemTemplateEntity? item = LibertyCore.World.OpenWorld.OpenWorldRpgService.ResolveShopItemTemplate(embeddedRepo, s);
+                if (item is not null)
+                {
+                    matchedShop = s;
+                    shopItem = item;
+                    break;
+                }
+            }
+            Assert(matchedShop is not null && shopItem is not null, "Embedded catalog must contain at least one shop->item match");
+
+            QuestTemplateEntity? castlerQuest = catalog.Quests.Values.FirstOrDefault(
+                q => q.NameKey.Contains("Castler", StringComparison.OrdinalIgnoreCase));
+            Assert(castlerQuest is not null, "Embedded catalog must contain a Kastleton (Castler) quest");
+
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            IOptions<WorldOptions> worldOptions = Options.Create(new WorldOptions());
+            var aoiGrid = new AoiGrid(worldOptions);
+            var sessions = new WorldSessionRegistry();
+            var sim = new WorldSimulationEngine(NullLogger<WorldSimulationEngine>.Instance, worldOptions, cmdChannel, aoiGrid, sessions, embeddedRepo);
+
+            var session = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000003UL,
+                CharacterId = (ulong)charRepo.Character.CharacterId,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                X = -466434.72f,
+                Y = 569385.0f,
+                Z = -50012.0f,
+                HasPlaintextPosition = true
+            };
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+
+            long startSollant = session.Sollant;
+            var buyRes = LibertyCore.World.OpenWorld.OpenWorldRpgService.TryBuyShopItem(session, embeddedRepo, matchedShop!.ShopId, quantity: 2);
+            Assert(buyRes.Ok && session.Sollant < startSollant, $"TryBuyShopItem must succeed and deduct Sollant: {buyRes.Message}");
+            Assert(session.Inventory.Any(i => i.ItemTemplateId == shopItem!.ItemId && i.Quantity == 2),
+                "Purchased item must be added to session.Inventory");
+            Assert(session.DirtyInventorySlots.Contains(buyRes.BagSlot), "Purchased bag slot must be marked dirty");
+
+            long afterBuySollant = session.Sollant;
+            var sellRes = LibertyCore.World.OpenWorld.OpenWorldRpgService.TrySellInventorySlot(session, buyRes.BagSlot, quantity: 1);
+            Assert(sellRes.Ok && session.Sollant > afterBuySollant, $"TrySellInventorySlot must credit Sollant: {sellRes.Message}");
+            Assert(session.Inventory.First(i => i.BagSlot == buyRes.BagSlot).Quantity == 1, "Selling 1 of 2 must leave Quantity=1");
+
+            var accRes = LibertyCore.World.OpenWorld.OpenWorldRpgService.AcceptQuest(session, embeddedRepo, castlerQuest!.QuestId, goal: 1, outbound.Writer);
+            Assert(accRes.Ok && session.ActiveQuests.ContainsKey(castlerQuest.QuestId), $"AcceptQuest failed: {accRes.Message}");
+            IReadOnlyList<RawPacketFrame> accFrames = DrainUnpacked(outbound);
+            Assert(accFrames.Any(f => f.Opcode == WorldOpcodes.ZoneQuestObjectiveProgressS2C),
+                "AcceptQuest must emit ZoneQuestObjectiveProgressS2C");
+
+            // Kill an open-world NPC -> must auto-complete the active quest and grant XP + Sollant
+            var targetNpc = new NpcRuntimeState
+            {
+                EntityId = 880000002UL,
+                NpcTemplateId = 2010057,
+                CurrentHp = 100,
+                MaxHp = 100,
+                Level = 2,
+                X = session.X + 100f,
+                Y = session.Y,
+                Z = session.Z,
+                HomeX = session.X + 100f,
+                HomeY = session.Y,
+                HomeZ = session.Z,
+                IsHostile = true
+            };
+            session.SpawnedNpcs[targetNpc.EntityId] = targetNpc;
+            session.PendingPlayerHits.Add(new PendingPlayerSkillImpact
+            {
+                ExecSyncDueAtUtc = DateTimeOffset.UtcNow.AddSeconds(-1),
+                DueAtUtc = DateTimeOffset.UtcNow.AddSeconds(-1),
+                TargetEntityId = targetNpc.EntityId,
+                CastSequence = 1,
+                ActionSlot3 = 1,
+                SkillHash = 1912351328u,
+                EffectId = 1u,
+                RawDamage = 500,
+                HitTimeMs = 100,
+                ReactionFlags = 0,
+                CooldownFeatureId = 120,
+                IsFinalHitOfCast = true
+            });
+
+            long expBeforeKill = session.Experience;
+            long sollantBeforeKill = session.Sollant;
+            InvokeStepPendingPlayerHits(sim, session, outbound.Writer, DateTimeOffset.UtcNow);
+            IReadOnlyList<RawPacketFrame> killFrames = DrainUnpacked(outbound);
+
+            Assert(session.ActiveQuests[castlerQuest.QuestId].Completed, "Open-world kill must complete active 1-kill quest");
+            Assert(session.Experience > expBeforeKill && session.Sollant > sollantBeforeKill,
+                "Quest completion on kill must award XP and Sollant");
+            Assert(killFrames.Any(f => f.Opcode == WorldOpcodes.ZoneQuestObjectiveDoneS2C),
+                "Quest completion must emit ZoneQuestObjectiveDoneS2C");
+        });
+
+        await RunTestAsync("24. Open World (20212) Crafting (crafts.json -> items.json) & Kastleton Town Hub NPCs", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+
+            CraftRecipeRecord? matchedCraft = null;
+            ItemTemplateEntity? craftItem = null;
+            foreach (CraftRecipeRecord c in embeddedRepo.Crafts.Values)
+            {
+                ItemTemplateEntity? item = LibertyCore.World.OpenWorld.OpenWorldRpgService.ResolveCraftResultItem(embeddedRepo, c);
+                if (item is not null)
+                {
+                    matchedCraft = c;
+                    craftItem = item;
+                    break;
+                }
+            }
+            Assert(matchedCraft is not null && craftItem is not null, "Embedded catalog must contain at least one craft->item match");
+
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            var session = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000004UL,
+                CharacterId = (ulong)charRepo.Character.CharacterId,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                X = -466434.72f,
+                Y = 569385.0f,
+                Z = -50012.0f,
+                HasPlaintextPosition = true
+            };
+
+            long startSollant = session.Sollant;
+            var craftRes = LibertyCore.World.OpenWorld.OpenWorldRpgService.TryCraftRecipe(session, embeddedRepo, matchedCraft!.CraftId, count: 1);
+            Assert(craftRes.Ok && session.Sollant < startSollant, $"TryCraftRecipe failed: {craftRes.Message}");
+            Assert(session.Inventory.Any(i => i.ItemTemplateId == craftItem!.ItemId), "Crafted item must be in session.Inventory");
+            Assert(session.DirtyInventorySlots.Contains(craftRes.BagSlot), "Crafted bag slot must be marked dirty");
+
+            int[] townIds = [2010063, 2010064, 2010045, 2010071];
+            foreach (int tid in townIds)
+            {
+                Assert(catalog.Npcs.ContainsKey(tid), $"Missing authentic Kastleton FD_CT_ NPC template {tid} in npcs.json");
+                NpcRuntimeState? spawned = await router.SpawnCatalogNpcAsync(
+                    session, tid, session.X + 200f, session.Y, session.Z, hostileOverride: false, outbound.Writer, CancellationToken.None);
+                Assert(spawned is not null && !spawned.IsHostile && spawned.NpcTemplateId == tid, $"Town NPC {tid} must spawn non-hostile");
+            }
+            DrainUnpacked(outbound);
+        });
+
+        await RunTestAsync("25. Open World (20212) Achievements (achievements.json) & Social Actions (social.json)", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+
+            Assert(embeddedRepo.Achievements.Count > 0 && embeddedRepo.Social.Count > 0,
+                "Embedded catalog must contain achievements.json and social.json records");
+
+            AchievementTemplateRecord achv = embeddedRepo.Achievements.Values.First();
+            SocialTemplateRecord soc = embeddedRepo.Social.Values.First();
+
+            var session = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000005UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true
+            };
+
+            long startExp = session.Experience;
+            long startSollant = session.Sollant;
+            var achvRes = LibertyCore.World.OpenWorld.OpenWorldRpgService.AdvanceAchievement(
+                session, embeddedRepo, achv.AchievementId, Math.Max(1, achv.GoalPoint));
+            Assert(achvRes.Ok && achvRes.Completed, $"Achievement must complete: {achvRes.Message}");
+            Assert(session.Experience > startExp && session.Sollant > startSollant,
+                "Achievement completion must award XP and Sollant");
+
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            var socRes = LibertyCore.World.OpenWorld.OpenWorldRpgService.TriggerSocialAction(session, embeddedRepo, soc.SocialId, now);
+            Assert(socRes.Ok && session.LastSocialActionId == soc.SocialId && session.LastSocialActionUtc == now,
+                $"Social action trigger failed: {socRes.Message}");
+        });
+
+        await RunTestAsync("26. Open World (20212) Nearest Waypoint Revive & ESC Escape (Kastleton -> LA_CastlerTown)", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+
+            // 1. Dead player near Kastleton revives at LA_CastlerTown (-466434.72, 569385.0, -50012.0), not Whispering Island
+            var kastletonSession = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000006UL,
+                CharacterId = (ulong)charRepo.Character.CharacterId,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                CurrentHp = 0,
+                MaxHp = 5562,
+                X = -466000.0f,
+                Y = 569000.0f,
+                Z = -50012.0f,
+                HasPlaintextPosition = true
+            };
+            await router.RespawnAtSafePlaceAsync(kastletonSession, outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            Assert(MathF.Abs(kastletonSession.X - (-466434.72f)) < 1.0f &&
+                   MathF.Abs(kastletonSession.AnchorX - (-466434.72f)) < 1.0f &&
+                   kastletonSession.CurrentHp == kastletonSession.MaxHp,
+                $"Kastleton revive must warp to LA_CastlerTown (-466434.72), got X={kastletonSession.X:F2}");
+
+            // 2. ESC -> Escape near Kastleton targets LA_CastlerTown
+            await router.HandleFrameAsync(kastletonSession, new RawPacketFrame(WorldOpcodes.ZoneEscapeRequestC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            Assert(MathF.Abs(kastletonSession.PendingEscapeDestX - (-466434.72f)) < 1.0f,
+                $"Kastleton Escape must target LA_CastlerTown (-466434.72), got {kastletonSession.PendingEscapeDestX:F2}");
+
+            // 3. Dead player near Whispering Island still revives at Whispering Island
+            var whispSession = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000007UL,
+                CharacterId = (ulong)charRepo.Character.CharacterId,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                CurrentHp = 0,
+                MaxHp = 5562,
+                X = -881000.0f,
+                Y = 617000.0f,
+                Z = -43119.0f,
+                HasPlaintextPosition = true
+            };
+            await router.RespawnAtSafePlaceAsync(whispSession, outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            Assert(whispSession.X < -800000.0f,
+                $"Whispering Island revive must stay near Whispering Island, got X={whispSession.X:F2}");
+        });
+
+        await RunTestAsync("27. Open World (20212) Dual-Weapon Equip (10 Weapon Categories) & Blackhowl Plains Wolf Camp", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+
+            var weaponCategories = catalog.Items.Values
+                .Where(i => !string.IsNullOrWhiteSpace(i.WeaponType))
+                .Select(i => i.WeaponType)
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            Assert(weaponCategories.Count >= 6 &&
+                   weaponCategories.Contains("Dagger") &&
+                   weaponCategories.Contains("Staff") &&
+                   weaponCategories.Contains("Spear") &&
+                   weaponCategories.Contains("Crossbow") &&
+                   weaponCategories.Contains("Wand") &&
+                   weaponCategories.Contains("Sword"),
+                $"Expected inferred weapon categories in items.json, got: {string.Join(", ", weaponCategories)}");
+
+            ItemTemplateEntity staffItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Staff", StringComparison.OrdinalIgnoreCase));
+            ItemTemplateEntity daggerItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Dagger", StringComparison.OrdinalIgnoreCase));
+
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+            var equipHandler = new LibertyCore.World.Handlers.EquipmentAndWeaponHandler(NullLogger<LibertyCore.World.Handlers.EquipmentAndWeaponHandler>.Instance, embeddedRepo);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            var session = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000008UL,
+                CharacterId = (ulong)charRepo.Character.CharacterId,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                X = -460778.1f,
+                Y = 512259.3f,
+                Z = -48148.8f,
+                HasPlaintextPosition = true
+            };
+
+            var r0 = LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, embeddedRepo, 0, staffItem.ItemId);
+            var r1 = LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, embeddedRepo, 1, daggerItem.ItemId);
+            Assert(r0.Ok && r1.Ok, $"TryEquipWeapon failed: {r0.Message} / {r1.Message}");
+            Assert(equipHandler.ResolveEquippedWeaponCategory(session, 0) == "Staff" &&
+                   equipHandler.ResolveEquippedWeaponCategory(session, 1) == "Dagger",
+                "ResolveEquippedWeaponCategory must return Staff (slot 0) and Dagger (slot 1)");
+
+            int[] wolfIds = [1000022, 1000023, 1000024, 1000050];
+            foreach (int wid in wolfIds)
+            {
+                Assert(catalog.Npcs.ContainsKey(wid), $"Missing authentic wolf template {wid} in npcs.json");
+                NpcRuntimeState? wolf = await router.SpawnCatalogNpcAsync(
+                    session, wid, session.X + 200f, session.Y, session.Z, hostileOverride: true, outbound.Writer, CancellationToken.None);
+                Assert(wolf is not null && wolf.IsHostile && wolf.NpcTemplateId == wid, $"Wolf {wid} must spawn hostile");
+            }
+            DrainUnpacked(outbound);
+        });
+
+        await RunTestAsync("28. Open World (20212) Dynamic Dual-Weapon Slot Resolution (Staff+Dagger, Spear+Greatsword)", () =>
+        {
+            Assert(LibertyCore.World.OpenWorld.OpenWorldRpgService.ResolveWeaponSlotForType("Staff", "Staff", "Dagger", 1) == 0,
+                "Staff equipped in Slot 0 must resolve to Slot 0");
+            Assert(LibertyCore.World.OpenWorld.OpenWorldRpgService.ResolveWeaponSlotForType("Dagger", "Staff", "Dagger", 0) == 1,
+                "Dagger equipped in Slot 1 must resolve to Slot 1");
+            Assert(LibertyCore.World.OpenWorld.OpenWorldRpgService.ResolveWeaponSlotForType("Greatsword", "Spear", "Greatsword", 0) == 1,
+                "Greatsword equipped in Slot 1 must resolve to Slot 1");
+            Assert(LibertyCore.World.OpenWorld.OpenWorldRpgService.ResolveWeaponSlotForType("Spear", "Spear", "Greatsword", 1) == 0,
+                "Spear equipped in Slot 0 must resolve to Slot 0");
+            return Task.CompletedTask;
+        });
+
+        await RunTestAsync("29. Open World (20212) Custom Dual-Weapon ZoneEntry Serialization (SlotIndex 0 & 2)", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+
+            ItemTemplateEntity staffItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Staff", StringComparison.OrdinalIgnoreCase));
+            ItemTemplateEntity daggerItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Dagger", StringComparison.OrdinalIgnoreCase));
+
+            var charRepo = new InMemoryCharacterRepository();
+            charRepo.Character.ZoneId = (int)WorldPacketRouter.OpenWorldZoneId;
+            charRepo.Character.PosX = -466434.72f;
+            charRepo.Character.PosY = 569385.0f;
+            charRepo.Character.PosZ = -50012.0f;
+            charRepo.Character.EquipmentItems =
+            [
+                new CharacterEquipmentEntity { CharacterId = charRepo.Character.CharacterId, EquipSlot = 7, ItemTemplateId = staffItem.ItemId, ItemGuid = 900001L },
+                new CharacterEquipmentEntity { CharacterId = charRepo.Character.CharacterId, EquipSlot = 8, ItemTemplateId = daggerItem.ItemId, ItemGuid = 900002L }
+            ];
+
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            var session = new WorldSessionState(Guid.NewGuid(), 11003);
+
+            byte[] enterReq = new ZoneEnterRequest
+            {
+                SessionLabel = "RelogDualWeapon",
+                Ticket = new GateWorldTransferTicket { TransferTicket = "relog-dual" }
+            }.ToByteArray();
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneEnterRequestC2S, enterReq), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> frames = DrainUnpacked(outbound);
+            RawPacketFrame loadFrame = frames.First(f => f.Opcode == WorldOpcodes.ZonePlayerLoadResponseS2C);
+            ZonePlayerLoadResponse load = ZonePlayerLoadResponse.Parser.ParseFrom(loadFrame.Payload.Span);
+
+            Assert(load.GearItems.Any(g => g.ItemTemplateId == staffItem.ItemId && g.SlotIndex == 0),
+                "Custom Staff in EquipSlot 7 must serialize with SlotIndex=0 on ZoneEntry");
+            Assert(load.GearItems.Any(g => g.ItemTemplateId == daggerItem.ItemId && g.SlotIndex == 2),
+                "Custom Dagger in EquipSlot 8 must serialize with SlotIndex=2 on ZoneEntry");
+        });
+
+        await RunTestAsync("30. Open World (20212) Kastleton Town NPC Role Resolution (Vendor/Storage/Crafter/QuestGiver)", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+
+            Assert(LibertyCore.World.OpenWorld.OpenWorldRpgService.ResolveNpcRole(catalog.Npcs[2010063].NameKey) == "Vendor", "2010063 must be Vendor");
+            Assert(LibertyCore.World.OpenWorld.OpenWorldRpgService.ResolveNpcRole(catalog.Npcs[2010064].NameKey) == "Storage", "2010064 must be Storage");
+            Assert(LibertyCore.World.OpenWorld.OpenWorldRpgService.ResolveNpcRole(catalog.Npcs[2010045].NameKey) == "Crafter", "2010045 must be Crafter");
+            Assert(LibertyCore.World.OpenWorld.OpenWorldRpgService.ResolveNpcRole(catalog.Npcs[2010071].NameKey) == "QuestGiver", "2010071 must be QuestGiver");
+        });
+
+        await RunTestAsync("31. Open World (20212) Equipped Weapon Damage Types (Magic/Ranged/Melee) & Morph Catalog", async () =>
+        {
+            Assert(CombatDamageCalculator.InferDamageType("Staff", 0) == DamageType.Magic, "Staff must be Magic");
+            Assert(CombatDamageCalculator.InferDamageType("Wand", 1) == DamageType.Magic, "Wand must be Magic");
+            Assert(CombatDamageCalculator.InferDamageType("Orb", 0) == DamageType.Magic, "Orb must be Magic");
+            Assert(CombatDamageCalculator.InferDamageType("Longbow", 1) == DamageType.Ranged, "Longbow must be Ranged");
+            Assert(CombatDamageCalculator.InferDamageType("Crossbow", 0) == DamageType.Ranged, "Crossbow must be Ranged");
+            Assert(CombatDamageCalculator.InferDamageType("Greatsword", 0) == DamageType.Melee, "Greatsword must be Melee");
+            Assert(CombatDamageCalculator.InferDamageType("Dagger", 1) == DamageType.Melee, "Dagger must be Melee");
+            Assert(CombatDamageCalculator.InferDamageType("Spear", 0) == DamageType.Melee, "Spear must be Melee");
+            Assert(CombatDamageCalculator.InferDamageType("Sword", 0) == DamageType.Melee, "Sword must be Melee");
+            Assert(CombatDamageCalculator.InferDamageType("Gauntlet", 1) == DamageType.Melee, "Gauntlet must be Melee");
+
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            Assert(embeddedRepo.Morphs.Count > 100 && embeddedRepo.Morphs.Values.All(m => m.MorphId > 0),
+                $"Expected >100 authentic morphs in morphs.json, got {embeddedRepo.Morphs.Count}");
+        });
+
+        await RunTestAsync("32. Open World (20212) Dynamic 10-Weapon SkillBar (0x12346878) from skill_sets.json (Staff+Dagger)", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+
+            ItemTemplateEntity staffItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Staff", StringComparison.OrdinalIgnoreCase));
+            ItemTemplateEntity daggerItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Dagger", StringComparison.OrdinalIgnoreCase));
+
+            var equipHandler = new LibertyCore.World.Handlers.EquipmentAndWeaponHandler(
+                NullLogger<LibertyCore.World.Handlers.EquipmentAndWeaponHandler>.Instance, embeddedRepo);
+            var session = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000009UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                ActiveWeaponSlot = 0
+            };
+
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, embeddedRepo, 0, staffItem.ItemId);
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, embeddedRepo, 1, daggerItem.ItemId);
+
+            ZoneActiveSkillBarNotify bar0 = equipHandler.BuildActiveSkillBar(session, unlockAll: true, hotbarOnly: true);
+            Assert(bar0.Entries.Count >= 6 && bar0.Entries[0].SkillId == 1895887488u && bar0.Entries[0].UnknownField3 == 1,
+                $"Slot 0 Staff kPrimeSkill must be 1895887488u at index 0, got {(bar0.Entries.Count > 0 ? bar0.Entries[0].SkillId : 0u)}");
+            Assert(bar0.Entries.All(e => e.SkillId != 1897506892u),
+                "Dynamic Staff+Dagger bar must not include hardcoded GreatswordAutoBaseId");
+            Assert(bar0.Entries.Any(e => e.UnknownField6 == 0) && bar0.Entries.Any(e => e.UnknownField6 == 6),
+                "Dynamic bar must have active skills unlocked (0) and inactive weapon skills locked (6)");
+
+            session.ActiveWeaponSlot = 1;
+            ZoneActiveSkillBarNotify bar1 = equipHandler.BuildActiveSkillBar(session, unlockAll: true, hotbarOnly: true);
+            Assert(bar1.Entries.Count >= 6 && bar1.Entries[0].SkillId == 1895130772u && bar1.Entries[0].UnknownField3 == 1,
+                $"Slot 1 Dagger kPrimeSkill must be 1895130772u at index 0, got {(bar1.Entries.Count > 0 ? bar1.Entries[0].SkillId : 0u)}");
+        });
+
+        await RunTestAsync("33. Open World (20212) Dynamic Weapon Combat Casts (Staff LMB 1895887488u & Dagger LMB 1895130772u)", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+
+            ItemTemplateEntity staffItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Staff", StringComparison.OrdinalIgnoreCase));
+            ItemTemplateEntity daggerItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Dagger", StringComparison.OrdinalIgnoreCase));
+
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            var session = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000010UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                X = -460778.1f,
+                Y = 512259.3f,
+                Z = -48148.8f,
+                HasPlaintextPosition = true,
+                ActiveWeaponSlot = 0
+            };
+
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, embeddedRepo, 0, staffItem.ItemId);
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, embeddedRepo, 1, daggerItem.ItemId);
+            NpcRuntimeState? wolf = await router.SpawnCatalogNpcAsync(
+                session, 1000022, session.X + 200f, session.Y, session.Z, hostileOverride: true, outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            session.CurrentTargetEntityId = wolf!.EntityId;
+
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[54]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> staffFrames = DrainUnpacked(outbound);
+            RawPacketFrame staffCombat = staffFrames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C);
+            Assert(ZoneEntityCombatStateNotify.Parser.ParseFrom(staffCombat.Payload.Span).StateHash == 1895887488u,
+                "Slot 0 Staff LMB must emit StateHash=1895887488u");
+
+            session.ActiveWeaponSlot = 1;
+            session.ActionLockUntilUtc = DateTimeOffset.MinValue;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[54]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> daggerFrames = DrainUnpacked(outbound);
+            RawPacketFrame daggerCombat = daggerFrames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C);
+            Assert(ZoneEntityCombatStateNotify.Parser.ParseFrom(daggerCombat.Payload.Span).StateHash == 1895130772u,
+                "Slot 1 Dagger LMB must emit StateHash=1895130772u");
+        });
+
+        await RunTestAsync("34. Open World (20212) Dynamic 10-Weapon Hotbar 1-4 Cycling & Q-Block (Staff+Dagger)", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+
+            ItemTemplateEntity staffItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Staff", StringComparison.OrdinalIgnoreCase));
+            ItemTemplateEntity daggerItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Dagger", StringComparison.OrdinalIgnoreCase));
+
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var equipHandler = new LibertyCore.World.Handlers.EquipmentAndWeaponHandler(
+                NullLogger<LibertyCore.World.Handlers.EquipmentAndWeaponHandler>.Instance, embeddedRepo);
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo, equipmentHandler: equipHandler);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            var session = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000011UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                X = -460778.1f,
+                Y = 512259.3f,
+                Z = -48148.8f,
+                HasPlaintextPosition = true,
+                ActiveWeaponSlot = 0
+            };
+
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, embeddedRepo, 0, staffItem.ItemId);
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, embeddedRepo, 1, daggerItem.ItemId);
+            NpcRuntimeState? wolf = await router.SpawnCatalogNpcAsync(
+                session, 1000022, session.X + 200f, session.Y, session.Z, hostileOverride: true, outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            session.CurrentTargetEntityId = wolf!.EntityId;
+
+            // Cast 55B hotbar skill on Slot 0 (Staff)
+            (_, List<uint> staffButtons, _) = equipHandler.ResolveWeaponHotbarFromCatalog("Staff");
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[55]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> hotbarFrames = DrainUnpacked(outbound);
+            RawPacketFrame hotbarCombat = hotbarFrames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C);
+            uint hotbarHash = ZoneEntityCombatStateNotify.Parser.ParseFrom(hotbarCombat.Payload.Span).StateHash;
+            Assert(staffButtons.Contains(hotbarHash), $"Slot 0 Staff hotbar cast must emit a Weapon_Staff button hash, got {hotbarHash}");
+
+            // Switch to Slot 1 (Dagger) and cast 66B Q-Block -> must keep ActiveWeaponSlot == 1 and emit Dagger defense skill
+            session.ActiveWeaponSlot = 1;
+            session.ActionLockUntilUtc = DateTimeOffset.MinValue;
+            (_, _, uint daggerDefId) = equipHandler.ResolveWeaponHotbarFromCatalog("Dagger");
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[66]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> blockFrames = DrainUnpacked(outbound);
+            RawPacketFrame blockCombat = blockFrames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C);
+            uint blockHash = ZoneEntityCombatStateNotify.Parser.ParseFrom(blockCombat.Payload.Span).StateHash;
+            Assert(session.ActiveWeaponSlot == 1 && blockHash == daggerDefId,
+                $"Slot 1 Dagger Q-Block must stay on Slot 1 and emit {daggerDefId}, got slot={session.ActiveWeaponSlot} hash={blockHash}");
+        });
+
+        await RunTestAsync("35. Open World (20212) Clean Swap (No Tutorial Modal), All-Weapon Cast Complete & Hub Auto-Population", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+
+            var equipHandler = new LibertyCore.World.Handlers.EquipmentAndWeaponHandler(NullLogger<LibertyCore.World.Handlers.EquipmentAndWeaponHandler>.Instance, embeddedRepo);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+
+            // 1. EmitWeaponSwapBatch in Zone 20212 must omit ZoneTutorialStepEndNotifyS2C; Zone 20202 must keep it
+            var owSession = new WorldSessionState(Guid.NewGuid(), 11020)
+            {
+                EntityId = 20000010UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                X = WorldPacketRouter.KastletonTownHubCenter.X,
+                Y = WorldPacketRouter.KastletonTownHubCenter.Y,
+                Z = WorldPacketRouter.KastletonTownHubCenter.Z,
+                HasPlaintextPosition = true
+            };
+            var owOut = Channel.CreateUnbounded<RawPacketFrame>();
+            equipHandler.EmitWeaponSwapBatch(owSession, 1, owOut.Writer, DateTimeOffset.UtcNow);
+            IReadOnlyList<RawPacketFrame> owSwapFrames = DrainUnpacked(owOut);
+            Assert(!owSwapFrames.Any(f => f.Opcode == WorldOpcodes.ZoneTutorialStepEndNotifyS2C),
+                "Open World (20212) weapon swap must not emit ZoneTutorialStepEndNotifyS2C");
+
+            var tutSession = new WorldSessionState(Guid.NewGuid(), 11021)
+            {
+                EntityId = 20000011UL,
+                ZoneId = WorldPacketRouter.TutorialZoneId,
+                CutsceneCompleted = true
+            };
+            var tutOut = Channel.CreateUnbounded<RawPacketFrame>();
+            equipHandler.EmitWeaponSwapBatch(tutSession, 1, tutOut.Writer, DateTimeOffset.UtcNow);
+            IReadOnlyList<RawPacketFrame> tutSwapFrames = DrainUnpacked(tutOut);
+            Assert(tutSwapFrames.Any(f => f.Opcode == WorldOpcodes.ZoneTutorialStepEndNotifyS2C),
+                "Tutorial (20202) weapon swap must still emit ZoneTutorialStepEndNotifyS2C");
+
+            // 2. ResolveActivePrimeSkillId + EmitCastCompletePackets must end Staff's PrimeSkillId in Zone 20212
+            ItemTemplateEntity staffItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Staff", StringComparison.OrdinalIgnoreCase));
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(owSession, embeddedRepo, 0, staffItem.ItemId);
+            owSession.ActiveWeaponSlot = 0;
+            uint staffPrimeId = LibertyCore.World.Handlers.EquipmentAndWeaponHandler.ResolveActivePrimeSkillId(owSession, embeddedRepo);
+            Assert(staffPrimeId != 0u, "ResolveActivePrimeSkillId must resolve non-zero Staff PrimeSkillId");
+            LibertyCore.World.Handlers.CombatAndSkillEngine.EmitCastCompletePackets(owSession, owOut.Writer, extraAutoBaseId: staffPrimeId);
+            IReadOnlyList<RawPacketFrame> castEndFrames = DrainUnpacked(owOut);
+            var endedHashes = castEndFrames
+                .Where(f => f.Opcode == WorldOpcodes.ZoneSkillInstanceEndNotifyS2C)
+                .Select(f => ZoneSkillInstanceEndNotify.Parser.ParseFrom(f.Payload.Span).InstanceHash)
+                .ToHashSet();
+            Assert(endedHashes.Contains(staffPrimeId),
+                $"EmitCastCompletePackets must emit ZoneSkillInstanceEndNotifyS2C for Staff PrimeSkillId {staffPrimeId}");
+
+            // 3. HandleMapLoadedAckAsync at Kastleton auto-spawns all 4 non-hostile FD_CT_ NPCs
+            await router.HandleFrameAsync(owSession, new RawPacketFrame(WorldOpcodes.ZoneMapEnterAckC2S, ReadOnlyMemory<byte>.Empty), owOut.Writer, CancellationToken.None);
+            DrainUnpacked(owOut);
+            await router.HandleFrameAsync(owSession, new RawPacketFrame(WorldOpcodes.ZoneMapLoadedAckC2S, ReadOnlyMemory<byte>.Empty), owOut.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> kastletonLoadFrames = DrainUnpacked(owOut);
+            int[] expectedTownIds = [2010063, 2010064, 2010045, 2010071];
+            foreach (int townNpcId in expectedTownIds)
+            {
+                NpcRuntimeState? found = owSession.SpawnedNpcs.Values.FirstOrDefault(n => n.NpcTemplateId == townNpcId);
+                Assert(found is not null && !found.IsHostile,
+                    $"Kastleton map load must auto-spawn non-hostile NPC {townNpcId}");
+            }
+            Assert(kastletonLoadFrames.Any(f => f.Opcode == WorldOpcodes.ZoneNpcSpawnNotifyS2C),
+                "Kastleton map load must emit ZoneNpcSpawnNotifyS2C frames");
+
+            // 4. HandleMapLoadedAckAsync at Blackhowl Plains auto-spawns all 4 hostile wolves
+            var wolfSession = new WorldSessionState(Guid.NewGuid(), 11022)
+            {
+                EntityId = 20000012UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                ActiveCutsceneName = string.Empty,
+                X = WorldPacketRouter.BlackhowlWolfCampCenter.X,
+                Y = WorldPacketRouter.BlackhowlWolfCampCenter.Y,
+                Z = WorldPacketRouter.BlackhowlWolfCampCenter.Z,
+                HasPlaintextPosition = true
+            };
+            var wolfOut = Channel.CreateUnbounded<RawPacketFrame>();
+            await router.HandleFrameAsync(wolfSession, new RawPacketFrame(WorldOpcodes.ZoneMapEnterAckC2S, ReadOnlyMemory<byte>.Empty), wolfOut.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(wolfSession, new RawPacketFrame(WorldOpcodes.ZoneMapLoadedAckC2S, ReadOnlyMemory<byte>.Empty), wolfOut.Writer, CancellationToken.None);
+            DrainUnpacked(wolfOut);
+            int[] expectedWolfIds = [1000022, 1000023, 1000024, 1000050];
+            foreach (int wolfId in expectedWolfIds)
+            {
+                NpcRuntimeState? found = wolfSession.SpawnedNpcs.Values.FirstOrDefault(n => n.NpcTemplateId == wolfId);
+                Assert(found is not null && found.IsHostile,
+                    $"Blackhowl Plains map load must auto-spawn hostile wolf {wolfId}");
+            }
+        });
+
+        await RunTestAsync("36. Open World (20212) Nav-Coverage Dash/Kite Fix, CharSelect Save, Morph Preserve & Same-Zone Hub Auto-Spawn", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            FloorElevationGrid floorGrid = FloorElevationGrid.LoadFromCatalogOrDisk(embeddedRepo);
+
+            // 1. FloorElevationGrid.HasCoverageNear distinguishes Whispering Island (covered) vs Kastleton (unmapped)
+            Assert(floorGrid.HasZone(WorldPacketRouter.OpenWorldZoneId), "Zone 20212 nav grid must be loaded");
+            Assert(floorGrid.HasCoverageNear(WorldPacketRouter.OpenWorldZoneId, -881256.62f, 616855.88f),
+                "Whispering Island Zone 20212 nav cell must report HasCoverageNear=true");
+            Assert(!floorGrid.HasCoverageNear(WorldPacketRouter.OpenWorldZoneId, WorldPacketRouter.KastletonTownHubCenter.X, WorldPacketRouter.KastletonTownHubCenter.Y),
+                "Kastleton (4.1km from Whispering Island) must report HasCoverageNear=false");
+
+            // Untargeted Precision Dash in Kastleton must travel forward (>200cm), not freeze at 0cm
+            var dashSession = new WorldSessionState(Guid.NewGuid(), 11025)
+            {
+                EntityId = 20000015UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                X = WorldPacketRouter.KastletonTownHubCenter.X,
+                Y = WorldPacketRouter.KastletonTownHubCenter.Y,
+                Z = WorldPacketRouter.KastletonTownHubCenter.Z,
+                AnchorX = WorldPacketRouter.KastletonTownHubCenter.X,
+                AnchorY = WorldPacketRouter.KastletonTownHubCenter.Y,
+                AnchorZ = WorldPacketRouter.KastletonTownHubCenter.Z,
+                HasPlaintextPosition = true
+            };
+            var dashSpec = new ResolvedSkillExecution(
+                MpCost: 0,
+                StaminaCost: 0,
+                MinRangeCm: 0,
+                MaxRangeCm: 1200,
+                CooldownMs: 6000,
+                WeaponSlot: 0,
+                EffectType: "Dash",
+                TargetType: "Single",
+                DamageMultiplier: 1.0f,
+                DashDistanceCm: 1050,
+                StopOffsetCm: 150,
+                TimerAMs: 675);
+            (float destX, float destY, _, _) = SkillExecutionEngine.ApplyDashMovement(
+                dashSession,
+                dashSpec,
+                dashSession.X,
+                dashSession.Y,
+                dashSession.Z,
+                heading: 0u,
+                targetNpc: null,
+                (_, _, _, fz) => fz,
+                DateTimeOffset.UtcNow,
+                floorGrid);
+            float dashTravel = MathF.Sqrt(((destX - WorldPacketRouter.KastletonTownHubCenter.X) * (destX - WorldPacketRouter.KastletonTownHubCenter.X)) +
+                                          ((destY - WorldPacketRouter.KastletonTownHubCenter.Y) * (destY - WorldPacketRouter.KastletonTownHubCenter.Y)));
+            Assert(dashTravel > 200.0f, $"Untargeted Precision Dash in Kastleton must move >200cm, moved {dashTravel:F1}cm");
+
+            // Kiting away from hostile Blackhowl wolf must advance Anchor (not freeze on HasZone(20212))
+            float preKiteX = WorldPacketRouter.BlackhowlWolfCampCenter.X;
+            float preKiteY = WorldPacketRouter.BlackhowlWolfCampCenter.Y;
+            dashSession.X = preKiteX;
+            dashSession.Y = preKiteY;
+            dashSession.Z = WorldPacketRouter.BlackhowlWolfCampCenter.Z;
+            dashSession.AnchorX = preKiteX;
+            dashSession.AnchorY = preKiteY;
+            dashSession.AnchorZ = WorldPacketRouter.BlackhowlWolfCampCenter.Z;
+            dashSession.SpawnedNpcs[990001UL] = new NpcRuntimeState
+            {
+                EntityId = 990001UL,
+                NpcTemplateId = 1000022,
+                IsHostile = true,
+                IsAggroed = true,
+                CurrentHp = 1000,
+                MaxHp = 1000,
+                X = preKiteX + 120.0f,
+                Y = preKiteY,
+                Z = WorldPacketRouter.BlackhowlWolfCampCenter.Z,
+                HomeX = preKiteX + 120.0f,
+                HomeY = preKiteY,
+                HomeZ = WorldPacketRouter.BlackhowlWolfCampCenter.Z
+            };
+            MethodInfo kiteMethod = typeof(WorldPacketRouter).GetMethod("AdvanceAnchorAwayFromAggroedNpc", BindingFlags.Static | BindingFlags.NonPublic)!;
+            kiteMethod.Invoke(null, [dashSession, floorGrid]);
+            float kiteMoved = MathF.Sqrt(((dashSession.AnchorX - preKiteX) * (dashSession.AnchorX - preKiteX)) +
+                                         ((dashSession.AnchorY - preKiteY) * (dashSession.AnchorY - preKiteY)));
+            Assert(kiteMoved > 100.0f, $"Kiting Blackhowl wolf must move anchor >100cm, moved {kiteMoved:F1}cm");
+
+            // 2. ReturnToCharSelect (0x12347F60) persists Level, Experience & DirtyInventorySlots
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+            var saveSession = new WorldSessionState(Guid.NewGuid(), 11026)
+            {
+                EntityId = 20000016UL,
+                CharacterId = (ulong)charRepo.Character.CharacterId,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                X = WorldPacketRouter.KastletonTownHubCenter.X,
+                Y = WorldPacketRouter.KastletonTownHubCenter.Y,
+                Z = WorldPacketRouter.KastletonTownHubCenter.Z,
+                HasPlaintextPosition = true,
+                Level = 3,
+                Experience = 1234L
+            };
+            saveSession.GrantInventoryItem(27, 2);
+            var saveOut = Channel.CreateUnbounded<RawPacketFrame>();
+            await router.HandleFrameAsync(saveSession, new RawPacketFrame(WorldOpcodes.ZoneReturnToCharSelectRequestC2S, ReadOnlyMemory<byte>.Empty), saveOut.Writer, CancellationToken.None);
+            DrainUnpacked(saveOut);
+            Assert(charRepo.Character.Level == 3 && charRepo.Character.Experience == 1234L,
+                $"ReturnToCharSelect must persist Level=3/Exp=1234, got Lv.{charRepo.Character.Level} Exp={charRepo.Character.Experience}");
+            Assert(charRepo.SavedInventoryItems.Any(i => i.ItemTemplateId == 27 && i.Quantity == 2),
+                "ReturnToCharSelect must flush DirtyInventorySlots to repository");
+
+            // 3. ZoneDashMorphEquipC2S preserves custom equipped ActiveMorphId (510405) and defaults to 1000202 when unset
+            saveSession.ActiveMorphId = 510405u;
+            await router.HandleFrameAsync(saveSession, new RawPacketFrame(WorldOpcodes.ZoneDashMorphEquipC2S, ReadOnlyMemory<byte>.Empty), saveOut.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> morphAckFrames = DrainUnpacked(saveOut);
+            uint ackedMorphId = ZoneMorphAckNotify.Parser.ParseFrom(morphAckFrames.First(f => f.Opcode == WorldOpcodes.ZoneDashMorphEquipAckS2C).Payload.Span).MorphId;
+            Assert(ackedMorphId == 510405u && saveSession.ActiveMorphId == 510405u,
+                $"ZoneDashMorphEquipC2S must preserve custom morph 510405, got {ackedMorphId}");
+
+            // 4. EnsureOpenWorldHubPopulatedAsync auto-spawns 4 hostile Blackhowl wolves on same-zone arrival and is idempotent
+            saveSession.X = WorldPacketRouter.BlackhowlWolfCampCenter.X;
+            saveSession.Y = WorldPacketRouter.BlackhowlWolfCampCenter.Y;
+            saveSession.Z = WorldPacketRouter.BlackhowlWolfCampCenter.Z;
+            int spawnedFirst = await router.EnsureOpenWorldHubPopulatedAsync(saveSession, saveOut.Writer, CancellationToken.None);
+            int spawnedSecond = await router.EnsureOpenWorldHubPopulatedAsync(saveSession, saveOut.Writer, CancellationToken.None);
+            Assert(spawnedFirst == 4 && spawnedSecond == 0,
+                $"EnsureOpenWorldHubPopulatedAsync at Blackhowl must spawn 4 then 0, got {spawnedFirst} then {spawnedSecond}");
+        });
+
+        await RunTestAsync("37. Open World (20212) Auto-Learn Equipped Weapon Skills, Morph Arming on Entry, Unstuck Waypoint & Clean Prop Interact", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var equipHandler = new LibertyCore.World.Handlers.EquipmentAndWeaponHandler(NullLogger<LibertyCore.World.Handlers.EquipmentAndWeaponHandler>.Instance, embeddedRepo);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+
+            // 1. Equipping Staff + Dagger in Zone 20212 automatically learns both weapons' skill_sets.json skills
+            var owSession = new WorldSessionState(Guid.NewGuid(), 11027)
+            {
+                EntityId = 20000017UL,
+                CharacterId = (ulong)charRepo.Character.CharacterId,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                X = WorldPacketRouter.KastletonTownHubCenter.X,
+                Y = WorldPacketRouter.KastletonTownHubCenter.Y,
+                Z = WorldPacketRouter.KastletonTownHubCenter.Z,
+                HasPlaintextPosition = true
+            };
+            ItemTemplateEntity staffItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Staff", StringComparison.OrdinalIgnoreCase));
+            ItemTemplateEntity daggerItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Dagger", StringComparison.OrdinalIgnoreCase));
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(owSession, embeddedRepo, 0, staffItem.ItemId);
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(owSession, embeddedRepo, 1, daggerItem.ItemId);
+            int learned = equipHandler.EnsureEquippedWeaponSkillsLearned(owSession);
+            int learnedAgain = equipHandler.EnsureEquippedWeaponSkillsLearned(owSession);
+            (uint staffPrime, List<uint> staffBtns, uint staffDef) = equipHandler.ResolveWeaponHotbarFromCatalog("Staff");
+            (uint daggerPrime, List<uint> daggerBtns, uint daggerDef) = equipHandler.ResolveWeaponHotbarFromCatalog("Dagger");
+            ZoneSkillListNotify skillList = WorldPacketRouter.BuildSkillList(owSession);
+            var listedIds = skillList.Skills.Select(sk => sk.SkillId).ToHashSet();
+            Assert(learned >= 6 && learnedAgain == 0, $"EnsureEquippedWeaponSkillsLearned must learn >=6 unique skills once, got {learned} then {learnedAgain}");
+            Assert(listedIds.Contains(staffPrime) && listedIds.Contains(staffDef) && staffBtns.All(listedIds.Contains),
+                "ZoneSkillListNotify must contain all Staff SkillSet hashes");
+            Assert(listedIds.Contains(daggerPrime) && listedIds.Contains(daggerDef) && daggerBtns.All(listedIds.Contains),
+                "ZoneSkillListNotify must contain all Dagger SkillSet hashes");
+
+            // 2. Open World (20212) MapLoadedAck arms Dash (1000202) & Glide (1000402) morphs immediately
+            var owOut = Channel.CreateUnbounded<RawPacketFrame>();
+            await router.HandleFrameAsync(owSession, new RawPacketFrame(WorldOpcodes.ZoneMapEnterAckC2S, ReadOnlyMemory<byte>.Empty), owOut.Writer, CancellationToken.None);
+            DrainUnpacked(owOut);
+            await router.HandleFrameAsync(owSession, new RawPacketFrame(WorldOpcodes.ZoneMapLoadedAckC2S, ReadOnlyMemory<byte>.Empty), owOut.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> unlockFrames = DrainUnpacked(owOut);
+            Assert(unlockFrames.Any(f => f.Opcode == WorldOpcodes.ZoneDashMorphEquipAckS2C) &&
+                   unlockFrames.Any(f => f.Opcode == WorldOpcodes.ZoneGlideMorphEquipAckS2C),
+                "Zone 20212 MapLoadedAck must arm Dash & Glide morphs");
+
+            // 3. ZoneEntityWarpRequestC2S in Kastleton warps to nearest waypoint (LA_CastlerTown), not Whispering Island
+            owSession.X = WorldPacketRouter.KastletonTownHubCenter.X + 400.0f;
+            owSession.Y = WorldPacketRouter.KastletonTownHubCenter.Y - 300.0f;
+            await router.HandleFrameAsync(owSession, new RawPacketFrame(WorldOpcodes.ZoneEntityWarpRequestC2S, ReadOnlyMemory<byte>.Empty), owOut.Writer, CancellationToken.None);
+            DrainUnpacked(owOut);
+            Assert(MathF.Abs(owSession.X - WorldPacketRouter.KastletonTownHubCenter.X) < 50.0f,
+                $"Open-World ZoneEntityWarpRequestC2S near Kastleton must land at LA_CastlerTown, got X={owSession.X:F2}");
+
+            // 4. ZonePropInteract3C2S in Zone 20212 must NOT emit Tutorial codex prompt or Forge prop despawn
+            await router.HandleFrameAsync(owSession, new RawPacketFrame(WorldOpcodes.ZonePropInteract3C2S, ReadOnlyMemory<byte>.Empty), owOut.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> propFrames = DrainUnpacked(owOut);
+            Assert(propFrames.Any(f => f.Opcode == WorldOpcodes.ZonePropInteract3S2C) &&
+                   !propFrames.Any(f => f.Opcode == WorldOpcodes.ZoneCodexPromptTriggerS2C) &&
+                   !propFrames.Any(f => f.Opcode == WorldOpcodes.ZonePropDespawnNotifyS2C),
+                "Open-World PropInteract3 must not emit Tutorial CD_Tutorial_Map_001 or Forge prop despawn");
+        });
+
+        await RunTestAsync("38. Open World (20212) Player Death Cleanup, Dead/CC Cast Rejection, Weapon-Accurate Parry & Mid-Cast Swap", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            IOptions<WorldOptions> worldOptions = Options.Create(new WorldOptions());
+            var aoiGrid = new AoiGrid(worldOptions);
+            var sessions = new WorldSessionRegistry();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+            var sim = new WorldSimulationEngine(NullLogger<WorldSimulationEngine>.Instance, worldOptions, cmdChannel, aoiGrid, sessions, embeddedRepo);
+            var equipHandler = new LibertyCore.World.Handlers.EquipmentAndWeaponHandler(NullLogger<LibertyCore.World.Handlers.EquipmentAndWeaponHandler>.Instance, embeddedRepo);
+
+            var session = new WorldSessionState(Guid.NewGuid(), 11028)
+            {
+                EntityId = 20000018UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                CurrentHp = 100,
+                MaxHp = 5562,
+                X = WorldPacketRouter.BlackhowlWolfCampCenter.X,
+                Y = WorldPacketRouter.BlackhowlWolfCampCenter.Y,
+                Z = WorldPacketRouter.BlackhowlWolfCampCenter.Z,
+                HasPlaintextPosition = true
+            };
+            // Verify Zone 20212 MapLoadedAck clears default SNR_FI_CS_01_Nightmare ActiveCutsceneName so AI is never frozen
+            var initOut = Channel.CreateUnbounded<RawPacketFrame>();
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneMapEnterAckC2S, ReadOnlyMemory<byte>.Empty), initOut.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneMapLoadedAckC2S, ReadOnlyMemory<byte>.Empty), initOut.Writer, CancellationToken.None);
+            DrainUnpacked(initOut);
+            Assert(string.IsNullOrEmpty(session.ActiveCutsceneName),
+                $"Zone 20212 unlock must clear ActiveCutsceneName so Open-World AI is active, got '{session.ActiveCutsceneName}'");
+            session.SpawnedNpcs.Clear();
+            ItemTemplateEntity staffItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Staff", StringComparison.OrdinalIgnoreCase));
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, embeddedRepo, 0, staffItem.ItemId);
+            session.ActiveWeaponSlot = 0;
+
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+
+            // 1. Q-Block perfect parry while holding Staff emits Staff's DefenseSkillId (not Greatsword's)
+            uint expectedStaffDef = LibertyCore.World.Handlers.EquipmentAndWeaponHandler.ResolveActiveDefenseSkillId(session, embeddedRepo);
+            Assert(expectedStaffDef != LibertyCore.World.Handlers.EquipmentAndWeaponHandler.GreatswordDefenseBaseId,
+                "Staff DefenseSkillId must differ from GreatswordDefenseBaseId");
+            session.BlockActiveUntilUtc = now.AddSeconds(2);
+            var wolf1 = new NpcRuntimeState
+            {
+                EntityId = 991001UL,
+                NpcTemplateId = 1000022,
+                IsHostile = true,
+                IsAggroed = true,
+                AiState = NpcAiState.Attack,
+                CurrentHp = 1200,
+                MaxHp = 1200,
+                X = session.X + 120.0f,
+                Y = session.Y,
+                Z = session.Z,
+                HomeX = session.X + 120.0f,
+                HomeY = session.Y,
+                HomeZ = session.Z,
+                PendingHitAtUtc = now.AddMilliseconds(-10),
+                PendingDamage = 500,
+                PendingSkillHash = 1882401476u,
+                PendingEffectId = 1,
+                NpcCastSequence = 10
+            };
+            session.SpawnedNpcs[wolf1.EntityId] = wolf1;
+            InvokeStepTutorialNpcAi(sim, session, outbound.Writer, now);
+            IReadOnlyList<RawPacketFrame> parryFrames = DrainUnpacked(outbound);
+            RawPacketFrame? parryBarFrame = parryFrames.Cast<RawPacketFrame?>().FirstOrDefault(f => f!.Value.Opcode == WorldOpcodes.ZoneActiveSkillBarNotifyS2C);
+            Assert(parryBarFrame is not null,
+                $"Expected ZoneActiveSkillBarNotifyS2C in parryFrames (count={parryFrames.Count}, ops={string.Join(",", parryFrames.Select(f => $"0x{f.Opcode:X8}"))})");
+            ZoneActiveSkillBarNotify parryBar = ZoneActiveSkillBarNotify.Parser.ParseFrom(parryBarFrame!.Value.Payload.Span);
+            Assert(parryBar.Entries.Any(e => e.SkillId == expectedStaffDef),
+                $"Open-World Staff Q-parry must emit Staff defense SkillId {expectedStaffDef}");
+
+            // 2. Lethal wolf hit reduces HP to 0, emits ZoneNpcDeathStateNotifyS2C for player, clears target & disengages mobs to Evade
+            session.BlockActiveUntilUtc = DateTimeOffset.MinValue;
+            session.CurrentTargetEntityId = wolf1.EntityId;
+            session.CurrentHp = 20;
+            wolf1.PendingHitAtUtc = now.AddMilliseconds(-10);
+            wolf1.PendingDamage = 800;
+            InvokeStepTutorialNpcAi(sim, session, outbound.Writer, now);
+            IReadOnlyList<RawPacketFrame> deathFrames = DrainUnpacked(outbound);
+            Assert(!session.IsAlive && session.CurrentHp == 0, $"Player must be dead (0 HP), got {session.CurrentHp}");
+            Assert(session.CurrentTargetEntityId == 0 && wolf1.AiState == NpcAiState.Evade && !wolf1.IsAggroed,
+                $"Player death must clear target and set hostile mobs to Evade, got Target={session.CurrentTargetEntityId} AiState={wolf1.AiState}");
+            Assert(deathFrames.Any(f => f.Opcode == WorldOpcodes.ZoneNpcDeathStateNotifyS2C &&
+                                        ZoneNpcDeathStateNotify.Parser.ParseFrom(f.Payload.Span).EntityId == session.EntityId),
+                "Player death must emit ZoneNpcDeathStateNotifyS2C for player EntityId");
+
+            // 3. Dead player cannot cast skills (cleanly rejected with ZoneSkillCastEndNotifyS2C and no pending hits)
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[53]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> deadCastFrames = DrainUnpacked(outbound);
+            Assert(session.PendingPlayerHits.Count == 0 && deadCastFrames.Any(f => f.Opcode == WorldOpcodes.ZoneSkillCastEndNotifyS2C),
+                "Dead player cast must be rejected cleanly with ZoneSkillCastEndNotifyS2C and 0 hits queued");
+
+            // 4. Attack-disabled abnormal (abnormals.json) rejects offensive casts cleanly
+            session.CurrentHp = session.MaxHp;
+            AbnormalTemplateRecord atkDisable = embeddedRepo.Abnormals.Values.First(a => a.DisablesAttack);
+            session.ApplyAbnormal(atkDisable, 10_000, now);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[53]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> ccCastFrames = DrainUnpacked(outbound);
+            Assert(session.PendingPlayerHits.Count == 0 && ccCastFrames.Any(f => f.Opcode == WorldOpcodes.ZoneSkillCastEndNotifyS2C),
+                "Attack-disabled abnormal must reject offensive skill casts cleanly");
+
+            // 5. Mid-cast weapon swap ('Y') from Staff emits ZoneSkillInstanceEndNotifyS2C for Staff PrimeSkillId
+            session.ActiveAbnormals.Clear();
+            uint staffPrimeId = LibertyCore.World.Handlers.EquipmentAndWeaponHandler.ResolveActivePrimeSkillId(session, embeddedRepo);
+            session.PendingCastEndAtUtc = now.AddSeconds(1);
+            equipHandler.HandleWeaponSwap(session, outbound.Writer, WorldOpcodes.ZoneWeaponSwapRequestC2S);
+            IReadOnlyList<RawPacketFrame> swapFrames = DrainUnpacked(outbound);
+            var endedHashes = swapFrames
+                .Where(f => f.Opcode == WorldOpcodes.ZoneSkillInstanceEndNotifyS2C)
+                .Select(f => ZoneSkillInstanceEndNotify.Parser.ParseFrom(f.Payload.Span).InstanceHash)
+                .ToHashSet();
+            Assert(endedHashes.Contains(staffPrimeId),
+                $"Mid-cast weapon swap from Staff must end Staff PrimeSkillId {staffPrimeId}");
+        });
+
+        await RunTestAsync("39. Open World (20212) Friendly NPC Protection, Slot-0 Staff Ranged Auto-Target & 5-Hub Laslan Proximity Streaming", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+
+            var session = new WorldSessionState(Guid.NewGuid(), 11029)
+            {
+                EntityId = 20000019UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                ActiveCutsceneName = string.Empty,
+                X = WorldPacketRouter.KastletonTownHubCenter.X,
+                Y = WorldPacketRouter.KastletonTownHubCenter.Y,
+                Z = WorldPacketRouter.KastletonTownHubCenter.Z,
+                HasPlaintextPosition = true
+            };
+            ItemTemplateEntity staffItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Staff", StringComparison.OrdinalIgnoreCase));
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, embeddedRepo, 0, staffItem.ItemId);
+            session.ActiveWeaponSlot = 0;
+
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+
+            // 1. Proximity streaming at Kastleton spawns both Kastleton Town (4) and nearby Kastleton Harbor (3) non-hostile NPCs
+            List<RawPacketFrame> kastletonBatch = [];
+            int kSpawned = WorldPacketRouter.TryStreamNearbyOpenWorldHubsLocked(session, embeddedRepo, kastletonBatch);
+            Assert(kSpawned == 7, $"Kastleton + nearby Harbor proximity stream must spawn 7 friendly NPCs, got {kSpawned}");
+            NpcRuntimeState merchant = session.SpawnedNpcs.Values.First(n => n.NpcTemplateId == 2010063);
+            Assert(!merchant.IsHostile && session.SpawnedNpcs.Values.Any(n => n.NpcTemplateId == 2020704),
+                "Kastleton Merchant (2010063) and Harbor DockKeeper (2020704) must both be spawned non-hostile");
+
+            // 2. Explicitly targeting friendly Kastleton Merchant and casting LMB must reject cleanly (TargetNotHostile, 0 hits queued)
+            session.CurrentTargetEntityId = merchant.EntityId;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[53]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> friendlyCastFrames = DrainUnpacked(outbound);
+            Assert(session.PendingPlayerHits.Count == 0 &&
+                   merchant.CurrentHp == merchant.MaxHp &&
+                   friendlyCastFrames.Any(f => f.Opcode == WorldOpcodes.ZoneSkillCastEndNotifyS2C),
+                "Attacking a friendly town NPC must be rejected cleanly with 0 damage and ZoneSkillCastEndNotifyS2C");
+
+            // 3. Slot-0 Staff auto-targets a hostile mob at 1200cm (>450cm melee cap) and queues combat hits
+            session.CurrentTargetEntityId = 0;
+            session.ActionLockUntilUtc = DateTimeOffset.MinValue;
+            var farBoar = new NpcRuntimeState
+            {
+                EntityId = 992001UL,
+                NpcTemplateId = 1000019,
+                IsHostile = true,
+                CurrentHp = 2600,
+                MaxHp = 2600,
+                X = session.X + 1200.0f,
+                Y = session.Y,
+                Z = session.Z,
+                HomeX = session.X + 1200.0f,
+                HomeY = session.Y,
+                HomeZ = session.Z
+            };
+            session.SpawnedNpcs[farBoar.EntityId] = farBoar;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[53]), outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            Assert(session.CurrentTargetEntityId == farBoar.EntityId && session.PendingPlayerHits.Count > 0,
+                $"Slot-0 Staff must auto-target hostile mob at 1200cm and queue hit, target={session.CurrentTargetEntityId} hits={session.PendingPlayerHits.Count}");
+
+            // 4. Walking to Golden Rye Pastures & Windhill Shores streams hostile Laslan hubs AND respects RespawningNpcs
+            session.SpawnedNpcs.Clear();
+            session.X = WorldPacketRouter.GoldenRyeFarmHubCenter.X;
+            session.Y = WorldPacketRouter.GoldenRyeFarmHubCenter.Y;
+            session.Z = WorldPacketRouter.GoldenRyeFarmHubCenter.Z;
+            List<RawPacketFrame> ryeBatch = [];
+            int ryeSpawned = WorldPacketRouter.TryStreamNearbyOpenWorldHubsLocked(session, embeddedRepo, ryeBatch);
+            Assert(ryeSpawned == 3 && session.SpawnedNpcs.Values.Any(n => n.NpcTemplateId == 1000019 && n.IsHostile),
+                $"Golden Rye Pastures stream must spawn 3 hostile mobs, got {ryeSpawned}");
+
+            // Simulate killing 1000019 (moved to RespawningNpcs) -> proximity streamer must NOT prematurely respawn it
+            NpcRuntimeState deadBoar = session.SpawnedNpcs.Values.First(n => n.NpcTemplateId == 1000019);
+            session.SpawnedNpcs.Remove(deadBoar.EntityId);
+            deadBoar.RespawnAtUtc = DateTimeOffset.UtcNow.AddSeconds(35);
+            session.RespawningNpcs.Add(deadBoar);
+            List<RawPacketFrame> retryBatch = [];
+            int reSpawned = WorldPacketRouter.TryStreamNearbyOpenWorldHubsLocked(session, embeddedRepo, retryBatch);
+            Assert(reSpawned == 0, $"Proximity streaming must honor 35s RespawningNpcs queue, but respawned {reSpawned}");
+
+            session.X = WorldPacketRouter.WindhillShoresHubCenter.X;
+            session.Y = WorldPacketRouter.WindhillShoresHubCenter.Y;
+            session.Z = WorldPacketRouter.WindhillShoresHubCenter.Z;
+            List<RawPacketFrame> shoreBatch = [];
+            int shoreSpawned = WorldPacketRouter.TryStreamNearbyOpenWorldHubsLocked(session, embeddedRepo, shoreBatch);
+            Assert(shoreSpawned == 3 && session.SpawnedNpcs.Values.Any(n => n.NpcTemplateId == 1000008 && n.IsHostile),
+                $"Windhill Shores stream must spawn 3 hostile coastal mobs, got {shoreSpawned}");
+        });
+
+        await RunTestAsync("40. Open World (20212) Kastleton Encrypted SplineMove Does Not Drift Anchor Toward Distant Whispering Island", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+
+            var session = new WorldSessionState(Guid.NewGuid(), 11030)
+            {
+                EntityId = 20000020UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                ActiveCutsceneName = string.Empty,
+                X = WorldPacketRouter.KastletonTownHubCenter.X,
+                Y = WorldPacketRouter.KastletonTownHubCenter.Y,
+                Z = WorldPacketRouter.KastletonTownHubCenter.Z,
+                AnchorX = WorldPacketRouter.KastletonTownHubCenter.X,
+                AnchorY = WorldPacketRouter.KastletonTownHubCenter.Y,
+                AnchorZ = WorldPacketRouter.KastletonTownHubCenter.Z,
+                HasPlaintextPosition = true
+            };
+            // Distant Whispering Island hostile mob 4.1km away (as loaded from world_npcs.json)
+            session.SpawnedNpcs[993001UL] = new NpcRuntimeState
+            {
+                EntityId = 993001UL,
+                NpcTemplateId = 2020018,
+                IsHostile = true,
+                CurrentHp = 2600,
+                MaxHp = 2600,
+                X = -865212.0f,
+                Y = 638857.0f,
+                Z = -50000.0f,
+                HomeX = -865212.0f,
+                HomeY = 638857.0f,
+                HomeZ = -50000.0f
+            };
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+
+            // Send 5 encrypted SplineMove packets in Kastleton (matching live TL.exe log)
+            byte[] encryptedSpline = new byte[118];
+            Array.Fill<byte>(encryptedSpline, 0xAB);
+            for (int i = 0; i < 5; i++)
+            {
+                await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneSplineMoveC2S, encryptedSpline), outbound.Writer, CancellationToken.None);
+            }
+
+            float drift = MathF.Sqrt(((session.AnchorX - WorldPacketRouter.KastletonTownHubCenter.X) * (session.AnchorX - WorldPacketRouter.KastletonTownHubCenter.X)) +
+                                     ((session.AnchorY - WorldPacketRouter.KastletonTownHubCenter.Y) * (session.AnchorY - WorldPacketRouter.KastletonTownHubCenter.Y)));
+            Assert(drift < 1.0f, $"Encrypted movement in Kastleton must NOT drift anchor toward 4.1km Whispering Island mob, drifted {drift:F1}cm");
+
+            // Local hostile mob 20m away (inside 100m cap) SHOULD advance anchor smoothly
+            session.SpawnedNpcs[993002UL] = new NpcRuntimeState
+            {
+                EntityId = 993002UL,
+                NpcTemplateId = 1000022,
+                IsHostile = true,
+                CurrentHp = 2600,
+                MaxHp = 2600,
+                X = WorldPacketRouter.KastletonTownHubCenter.X + 2000.0f,
+                Y = WorldPacketRouter.KastletonTownHubCenter.Y,
+                Z = WorldPacketRouter.KastletonTownHubCenter.Z,
+                HomeX = WorldPacketRouter.KastletonTownHubCenter.X + 2000.0f,
+                HomeY = WorldPacketRouter.KastletonTownHubCenter.Y,
+                HomeZ = WorldPacketRouter.KastletonTownHubCenter.Z
+            };
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneSplineMoveC2S, encryptedSpline), outbound.Writer, CancellationToken.None);
+            Assert(session.AnchorX > WorldPacketRouter.KastletonTownHubCenter.X + 200.0f,
+                $"Encrypted movement near local hostile mob (<100m) must advance anchor, AnchorX={session.AnchorX:F1}");
+        });
+
+        await RunTestAsync("41. Open World (20212) TargetSelect Range/Town Fallback, Staff Sheathe Cleanup & Escape Arrival Hub Spawn", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+
+            var session = new WorldSessionState(Guid.NewGuid(), 11031)
+            {
+                EntityId = 20000021UL,
+                CharacterId = (ulong)charRepo.Character.CharacterId,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                ActiveCutsceneName = string.Empty,
+                X = WorldPacketRouter.KastletonTownHubCenter.X,
+                Y = WorldPacketRouter.KastletonTownHubCenter.Y,
+                Z = WorldPacketRouter.KastletonTownHubCenter.Z,
+                AnchorX = WorldPacketRouter.KastletonTownHubCenter.X,
+                AnchorY = WorldPacketRouter.KastletonTownHubCenter.Y,
+                AnchorZ = WorldPacketRouter.KastletonTownHubCenter.Z,
+                HasPlaintextPosition = false,
+                EncryptedMoveCreditCm = 3000.0f
+            };
+            // Distant Whispering Island hostile 4.1km away + nearby Kastleton merchant 4m away
+            session.SpawnedNpcs[994001UL] = new NpcRuntimeState
+            {
+                EntityId = 994001UL,
+                NpcTemplateId = 2020018,
+                IsHostile = true,
+                CurrentHp = 2600,
+                MaxHp = 2600,
+                X = -865212.0f,
+                Y = 638857.0f,
+                Z = -50000.0f,
+                HomeX = -865212.0f,
+                HomeY = 638857.0f,
+                HomeZ = -50000.0f
+            };
+            session.SpawnedNpcs[994002UL] = new NpcRuntimeState
+            {
+                EntityId = 994002UL,
+                NpcTemplateId = 2010063,
+                IsHostile = false,
+                CurrentHp = 2600,
+                MaxHp = 2600,
+                X = WorldPacketRouter.KastletonTownHubCenter.X + 350.0f,
+                Y = WorldPacketRouter.KastletonTownHubCenter.Y + 150.0f,
+                Z = WorldPacketRouter.KastletonTownHubCenter.Z,
+                HomeX = WorldPacketRouter.KastletonTownHubCenter.X + 350.0f,
+                HomeY = WorldPacketRouter.KastletonTownHubCenter.Y + 150.0f,
+                HomeZ = WorldPacketRouter.KastletonTownHubCenter.Z
+            };
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+
+            // 1. Encrypted 5B TargetSelect in Kastleton must NOT select 4.1km Whispering Island mob or drift Anchor; selects nearby Merchant
+            byte[] encryptedSelect = [0xAA, 0xBB, 0xCC, 0xDD, 0xEE];
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneTargetSelectC2S, encryptedSelect), outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            Assert(session.CurrentTargetEntityId == 994002UL,
+                $"Kastleton TargetSelect must select nearby town Merchant (994002), not 4.1km hostile, got {session.CurrentTargetEntityId}");
+            Assert(session.PrimaryCombatNpcEntityId == 0UL,
+                $"Selecting friendly town NPC must not set PrimaryCombatNpcEntityId, got {session.PrimaryCombatNpcEntityId}");
+            Assert(MathF.Abs(session.AnchorX - WorldPacketRouter.KastletonTownHubCenter.X) < 1.0f,
+                $"Selecting friendly NPC must not drift Anchor, got {session.AnchorX:F1}");
+
+            // 2. Adding two local Blackhowl wolves (<50m) makes TargetSelect prioritize & cycle hostiles
+            session.SpawnedNpcs[994003UL] = new NpcRuntimeState
+            {
+                EntityId = 994003UL,
+                NpcTemplateId = 1000022,
+                IsHostile = true,
+                CurrentHp = 2600,
+                MaxHp = 2600,
+                X = WorldPacketRouter.KastletonTownHubCenter.X + 800.0f,
+                Y = WorldPacketRouter.KastletonTownHubCenter.Y,
+                Z = WorldPacketRouter.KastletonTownHubCenter.Z,
+                HomeX = WorldPacketRouter.KastletonTownHubCenter.X + 800.0f,
+                HomeY = WorldPacketRouter.KastletonTownHubCenter.Y,
+                HomeZ = WorldPacketRouter.KastletonTownHubCenter.Z
+            };
+            session.SpawnedNpcs[994004UL] = new NpcRuntimeState
+            {
+                EntityId = 994004UL,
+                NpcTemplateId = 1000023,
+                IsHostile = true,
+                CurrentHp = 2600,
+                MaxHp = 2600,
+                X = WorldPacketRouter.KastletonTownHubCenter.X + 1100.0f,
+                Y = WorldPacketRouter.KastletonTownHubCenter.Y,
+                Z = WorldPacketRouter.KastletonTownHubCenter.Z,
+                HomeX = WorldPacketRouter.KastletonTownHubCenter.X + 1100.0f,
+                HomeY = WorldPacketRouter.KastletonTownHubCenter.Y,
+                HomeZ = WorldPacketRouter.KastletonTownHubCenter.Z
+            };
+            session.HasPlaintextPosition = true;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneTargetSelectC2S, encryptedSelect), outbound.Writer, CancellationToken.None);
+            ulong firstHostile = session.CurrentTargetEntityId;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneTargetSelectC2S, encryptedSelect), outbound.Writer, CancellationToken.None);
+            ulong secondHostile = session.CurrentTargetEntityId;
+            DrainUnpacked(outbound);
+            Assert(firstHostile == 994003UL && secondHostile == 994004UL,
+                $"Local TargetSelect must pick & cycle wolves (994003 -> 994004), got {firstHostile} -> {secondHostile}");
+
+            // 3. HandleCombatStateToggle while holding Staff ends Staff PrimeSkillId
+            ItemTemplateEntity staffItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Staff", StringComparison.OrdinalIgnoreCase));
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, embeddedRepo, 0, staffItem.ItemId);
+            session.ActiveWeaponSlot = 0;
+            uint staffPrimeId = LibertyCore.World.Handlers.EquipmentAndWeaponHandler.ResolveActivePrimeSkillId(session, embeddedRepo);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneCombatStateToggleC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> sheatheFrames = DrainUnpacked(outbound);
+            var endedHashes = sheatheFrames
+                .Where(f => f.Opcode == WorldOpcodes.ZoneSkillInstanceEndNotifyS2C)
+                .Select(f => ZoneSkillInstanceEndNotify.Parser.ParseFrom(f.Payload.Span).InstanceHash)
+                .ToHashSet();
+            Assert(endedHashes.Contains(staffPrimeId),
+                $"CombatStateToggle while holding Staff must end Staff PrimeSkillId {staffPrimeId}");
+
+            // 4. HandleEscapeWarpAckAsync arriving at Kastleton auto-populates Kastleton hub NPCs
+            session.SpawnedNpcs.Clear();
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneEscapeWarpAckC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> escapeFrames = DrainUnpacked(outbound);
+            Assert(session.SpawnedNpcs.Values.Any(n => n.NpcTemplateId == 2010063) &&
+                   escapeFrames.Any(f => f.Opcode == WorldOpcodes.ZoneNpcSpawnNotifyS2C),
+                "EscapeWarpAck arriving at Kastleton must auto-populate Kastleton hub NPCs");
+        });
+
+        await RunTestAsync("42. Open World (20212) Revive Cleanup & Hub Spawn, All-Weapon Reject Clear & Single-Hit Staff Spell Cadence", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+
+            var session = new WorldSessionState(Guid.NewGuid(), 11032)
+            {
+                EntityId = 20000022UL,
+                CharacterId = (ulong)charRepo.Character.CharacterId,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                ActiveCutsceneName = string.Empty,
+                CurrentHp = 0,
+                MaxHp = 5562,
+                IsMorphed = true,
+                MoveSpeed = 1000.0f,
+                CurrentTargetEntityId = 99999UL,
+                X = WorldPacketRouter.KastletonTownHubCenter.X + 400.0f,
+                Y = WorldPacketRouter.KastletonTownHubCenter.Y - 300.0f,
+                Z = WorldPacketRouter.KastletonTownHubCenter.Z,
+                HasPlaintextPosition = true
+            };
+            ItemTemplateEntity staffItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Staff", StringComparison.OrdinalIgnoreCase));
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, embeddedRepo, 0, staffItem.ItemId);
+            session.ActiveWeaponSlot = 0;
+            uint staffPrimeId = LibertyCore.World.Handlers.EquipmentAndWeaponHandler.ResolveActivePrimeSkillId(session, embeddedRepo);
+
+            // 1. Rejected cast while dead with Staff emits ZoneSkillInstanceEndNotifyS2C for Staff PrimeSkillId
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[55]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> rejectFrames = DrainUnpacked(outbound);
+            var rejectEnded = rejectFrames
+                .Where(f => f.Opcode == WorldOpcodes.ZoneSkillInstanceEndNotifyS2C)
+                .Select(f => ZoneSkillInstanceEndNotify.Parser.ParseFrom(f.Payload.Span).InstanceHash)
+                .ToHashSet();
+            Assert(rejectEnded.Contains(staffPrimeId),
+                $"Rejected Staff cast in Zone 20212 must end Staff PrimeSkillId {staffPrimeId}");
+
+            // 2. RespawnAtSafePlaceAsync clears debuffs/morph/target, unlocks input, and populates LA_CastlerTown hub NPCs
+            AbnormalTemplateRecord debuff = embeddedRepo.Abnormals.Values.First(a => a.DisablesAttack);
+            session.ApplyAbnormal(debuff, 10_000, DateTimeOffset.UtcNow);
+            await router.RespawnAtSafePlaceAsync(session, outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> reviveFrames = DrainUnpacked(outbound);
+            Assert(session.IsAlive && session.ActiveAbnormals.Count == 0 && !session.IsMorphed && session.CurrentTargetEntityId == 0,
+                $"Revive must restore life and clear debuffs/morph/target, got Alive={session.IsAlive} Abn={session.ActiveAbnormals.Count} Morph={session.IsMorphed}");
+            Assert(reviveFrames.Any(f => f.Opcode == WorldOpcodes.ZoneInputControlNotifyS2C) &&
+                   session.SpawnedNpcs.Values.Any(n => n.NpcTemplateId == 2010063),
+                "Revive at Kastleton must emit ZoneInputControlNotifyS2C and auto-populate Kastleton hub NPCs");
+
+            // 3. Slot-0 Staff hotbar spell (55B) queues 1 hit (not Valiant Brawl's 3-hit melee cadence) at 1200cm range
+            var wolf = new NpcRuntimeState
+            {
+                EntityId = 995001UL,
+                NpcTemplateId = 1000022,
+                IsHostile = true,
+                CurrentHp = 2600,
+                MaxHp = 2600,
+                X = session.X + 1200.0f,
+                Y = session.Y,
+                Z = session.Z,
+                HomeX = session.X + 1200.0f,
+                HomeY = session.Y,
+                HomeZ = session.Z
+            };
+            session.SpawnedNpcs[wolf.EntityId] = wolf;
+            session.CurrentTargetEntityId = wolf.EntityId;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[55]), outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            Assert(session.PendingPlayerHits.Count == 1,
+                $"Slot-0 Staff hotbar spell must queue 1 hit (not 3-hit melee Valiant Brawl), got {session.PendingPlayerHits.Count}");
+        });
+
+        await RunTestAsync("43. Open World (20212) Dynamic 10-Weapon Charged Casts, Escape Aggro/Morph Reset & Unified Quest Level-Up Vitals", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            IOptions<WorldOptions> worldOptions = Options.Create(new WorldOptions());
+            var aoiGrid = new AoiGrid(worldOptions);
+            var sessions = new WorldSessionRegistry();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+            var sim = new WorldSimulationEngine(NullLogger<WorldSimulationEngine>.Instance, worldOptions, cmdChannel, aoiGrid, sessions, embeddedRepo);
+            var equipHandler = new LibertyCore.World.Handlers.EquipmentAndWeaponHandler(NullLogger<LibertyCore.World.Handlers.EquipmentAndWeaponHandler>.Instance, embeddedRepo);
+
+            var session = new WorldSessionState(Guid.NewGuid(), 11033)
+            {
+                EntityId = 20000023UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                ActiveCutsceneName = string.Empty,
+                IsMorphed = true,
+                MoveSpeed = 1000.0f,
+                Level = 1,
+                Experience = 900,
+                CurrentHp = 1200,
+                MaxHp = 5562,
+                CurrentMp = 200,
+                MaxMp = 3000,
+                X = WorldPacketRouter.BlackhowlWolfCampCenter.X,
+                Y = WorldPacketRouter.BlackhowlWolfCampCenter.Y,
+                Z = WorldPacketRouter.BlackhowlWolfCampCenter.Z,
+                HasPlaintextPosition = true
+            };
+            ItemTemplateEntity staffItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Staff", StringComparison.OrdinalIgnoreCase));
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, embeddedRepo, 0, staffItem.ItemId);
+            session.ActiveWeaponSlot = 0;
+
+            var wolf = new NpcRuntimeState
+            {
+                EntityId = 996001UL,
+                NpcTemplateId = 1000022,
+                IsHostile = true,
+                IsAggroed = true,
+                AiState = NpcAiState.Chase,
+                CurrentHp = 2600,
+                MaxHp = 2600,
+                X = session.X + 800.0f,
+                Y = session.Y,
+                Z = session.Z,
+                HomeX = session.X + 800.0f,
+                HomeY = session.Y,
+                HomeZ = session.Z
+            };
+            session.SpawnedNpcs[wolf.EntityId] = wolf;
+            session.CurrentTargetEntityId = wolf.EntityId;
+
+            // 1. Dynamic 10-weapon charged cast (0x12344443 -> 0x12344444 -> release 0x12344473) with Staff emits Staff buttons[0] & matching Sequence
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            (_, List<uint> staffButtons, _) = equipHandler.ResolveWeaponHotbarFromCatalog("Staff");
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneGrappleCastC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[55]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> chargeFrames = DrainUnpacked(outbound);
+            ZoneSkillChargeAck chargeAck = ZoneSkillChargeAck.Parser.ParseFrom(chargeFrames.First(f => f.Opcode == WorldOpcodes.ZoneGrappleCastAckS2C).Payload.Span);
+            ZoneEntityCombatStateNotify chargeExec = ZoneEntityCombatStateNotify.Parser.ParseFrom(chargeFrames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C).Payload.Span);
+            Assert(chargeAck.SkillHash == staffButtons[0] &&
+                   chargeExec.StateHash == staffButtons[0] &&
+                   chargeAck.CastSequence == chargeExec.Sequence,
+                $"Open-World Staff charged cast must match Staff hash {staffButtons[0]} and sequence {chargeAck.CastSequence}");
+
+            // 2. StepPendingEscapeWarp resets IsMorphed and wolf IsAggroed=false
+            session.PendingEscapeWarpAtUtc = DateTimeOffset.UtcNow.AddMilliseconds(-50);
+            session.PendingEscapeDestX = WorldPacketRouter.KastletonTownHubCenter.X;
+            session.PendingEscapeDestY = WorldPacketRouter.KastletonTownHubCenter.Y;
+            session.PendingEscapeDestZ = WorldPacketRouter.KastletonTownHubCenter.Z;
+            sim.StepPendingEscapeWarp(session, outbound.Writer, DateTimeOffset.UtcNow);
+            DrainUnpacked(outbound);
+            Assert(!session.IsMorphed && !wolf.IsAggroed && wolf.AiState == NpcAiState.Idle,
+                $"StepPendingEscapeWarp must clear IsMorphed & wolf IsAggroed, got Morph={session.IsMorphed} WolfAggro={wolf.IsAggroed}");
+
+            // 3. Completing a quest crossing levels.json 1028 threshold scales MaxHp/MaxMp, refills vitals, and emits 0x12346E77
+            QuestTemplateEntity anyQuest = catalog.Quests.Values.First();
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.AcceptQuest(session, embeddedRepo, anyQuest.QuestId, goal: 1, outbound.Writer);
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.AdvanceQuest(session, embeddedRepo, anyQuest.QuestId, delta: 1, outbound.Writer);
+            IReadOnlyList<RawPacketFrame> questFrames = DrainUnpacked(outbound);
+            Assert(session.Level == 2 && session.MaxHp == 5762 && session.MaxMp == 3100 && session.CurrentHp == session.MaxHp && session.CurrentMp == session.MaxMp,
+                $"Quest level-up must scale & refill vitals to 5762/3100, got Lv.{session.Level} {session.CurrentHp}/{session.MaxHp} MP={session.CurrentMp}/{session.MaxMp}");
+            Assert(questFrames.Any(f => f.Opcode == WorldOpcodes.ZonePlayerStatsUpdateS2C),
+                "Quest level-up must emit ZonePlayerStatsUpdateS2C (0x12346E77)");
+        });
+
+        await RunTestAsync("44. Open World (20212) Organic Wildlife Patrols & Evade/Leash HP Reset", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var cmdChannel = new WorldCommandChannel();
+            IOptions<WorldOptions> worldOptions = Options.Create(new WorldOptions());
+            var aoiGrid = new AoiGrid(worldOptions);
+            var sessions = new WorldSessionRegistry();
+            var sim = new WorldSimulationEngine(NullLogger<WorldSimulationEngine>.Instance, worldOptions, cmdChannel, aoiGrid, sessions, embeddedRepo);
+
+            // 1. Friendly Kastleton town NPCs remain stationary (0 waypoints), while hostile Blackhowl wolves get 2-point patrols
+            var townSession = new WorldSessionState(Guid.NewGuid(), 11034)
+            {
+                EntityId = 20000024UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                ActiveCutsceneName = string.Empty,
+                X = WorldPacketRouter.KastletonTownHubCenter.X,
+                Y = WorldPacketRouter.KastletonTownHubCenter.Y,
+                Z = WorldPacketRouter.KastletonTownHubCenter.Z,
+                HasPlaintextPosition = true
+            };
+            List<RawPacketFrame> townBatch = [];
+            WorldPacketRouter.TryStreamNearbyOpenWorldHubsLocked(townSession, embeddedRepo, townBatch);
+            NpcRuntimeState merchant = townSession.SpawnedNpcs.Values.First(n => n.NpcTemplateId == 2010063);
+            Assert(merchant.PatrolWaypoints.Count == 0, $"Friendly merchant must stay stationary (0 waypoints), got {merchant.PatrolWaypoints.Count}");
+
+            // Stand 4km away so wolves stay Idle and patrol peacefully via ZoneNpcMoveToNotifyS2C (0x12347A53)
+            var wolfSession = new WorldSessionState(Guid.NewGuid(), 11035)
+            {
+                EntityId = 20000025UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                ActiveCutsceneName = string.Empty,
+                X = WorldPacketRouter.BlackhowlWolfCampCenter.X,
+                Y = WorldPacketRouter.BlackhowlWolfCampCenter.Y,
+                Z = WorldPacketRouter.BlackhowlWolfCampCenter.Z,
+                HasPlaintextPosition = true
+            };
+            List<RawPacketFrame> wolfBatch = [];
+            WorldPacketRouter.TryStreamNearbyOpenWorldHubsLocked(wolfSession, embeddedRepo, wolfBatch);
+            NpcRuntimeState wolf = wolfSession.SpawnedNpcs.Values.First(n => n.NpcTemplateId == 1000022);
+            Assert(wolf.PatrolWaypoints.Count == 2 && wolf.WalkSpeed == 180.0f,
+                $"Hostile Blackhowl wolf must have 2-point patrol at 180 cm/s, got WPs={wolf.PatrolWaypoints.Count} Walk={wolf.WalkSpeed}");
+
+            // Move player >40m away so wolf is out of aggro range, tick AI -> must emit ZoneNpcMoveToNotifyS2C
+            wolfSession.X = WorldPacketRouter.BlackhowlWolfCampCenter.X + 4000.0f;
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            InvokeStepTutorialNpcAi(sim, wolfSession, outbound.Writer, now);
+            IReadOnlyList<RawPacketFrame> patrolFrames = DrainUnpacked(outbound);
+            Assert(patrolFrames.Any(f => f.Opcode == WorldOpcodes.ZoneNpcMoveToNotifyS2C),
+                "Un-aggroed Blackhowl wildlife must patrol via ZoneNpcMoveToNotifyS2C (0x12347A53)");
+
+            // 2. Damaged wolf in NpcAiState.Evade returning within 90cm of Home resets CurrentHp == MaxHp and AiState == Idle
+            wolf.CurrentHp = 500;
+            wolf.IsAggroed = false;
+            wolf.AiState = NpcAiState.Evade;
+            wolf.X = wolf.HomeX + 50.0f;
+            wolf.Y = wolf.HomeY;
+            wolf.Z = wolf.HomeZ;
+            wolf.NextMoveUtc = DateTimeOffset.MinValue;
+            InvokeStepTutorialNpcAi(sim, wolfSession, outbound.Writer, now.AddSeconds(1));
+            DrainUnpacked(outbound);
+            Assert(wolf.AiState == NpcAiState.Idle && wolf.CurrentHp == wolf.MaxHp,
+                $"Evading Open-World wolf returning home must reset HP ({wolf.CurrentHp}/{wolf.MaxHp}) & Idle ({wolf.AiState})");
+        });
+
+        await RunTestAsync("45. Out-of-Leash Damaged NPC No-Spam & Laslan Coordinate Auto-Promotion (20202 -> 20212)", async () =>
+        {
+            // 1. Out-of-leash damaged NPC must NOT enter an Aggro -> Evade spam loop when targeted from afar
+            (WorldPacketRouter _, WorldSimulationEngine sim, WorldSessionState session, Channel<RawPacketFrame> outbound, _) =
+                await CreateEnteredTutorialSessionAsync();
+
+            NpcRuntimeState mob = session.SpawnedNpcs.Values.First(n => n.NpcTemplateId == 2020018);
+            mob.CurrentHp = mob.MaxHp / 2;
+            mob.IsAggroed = false;
+            mob.AiState = NpcAiState.Idle;
+            session.CurrentTargetEntityId = mob.EntityId;
+            session.X = mob.HomeX + 4000.0f;
+            session.Y = mob.HomeY;
+            session.Z = mob.HomeZ;
+
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            InvokeStepTutorialNpcAi(sim, session, outbound.Writer, now);
+            IReadOnlyList<RawPacketFrame> farFrames = DrainUnpacked(outbound);
+            Assert(!mob.IsAggroed && !farFrames.Any(f => f.Opcode == WorldOpcodes.ZoneTargetSelectNotifyS2C),
+                $"Damaged NPC >40m away must NOT aggro (IsAggroed={mob.IsAggroed}, TargetSelectCount={farFrames.Count(f => f.Opcode == WorldOpcodes.ZoneTargetSelectNotifyS2C)})");
+
+            // Move player within 18m (< LeashRangeCm - 300) of mob's current position at same Z -> ranged pull on damaged target MUST aggro
+            session.X = mob.X + 1800.0f;
+            session.Y = mob.Y;
+            session.Z = mob.Z;
+            InvokeStepTutorialNpcAi(sim, session, outbound.Writer, now.AddSeconds(1));
+            IReadOnlyList<RawPacketFrame> nearFrames = DrainUnpacked(outbound);
+            Assert(mob.IsAggroed && nearFrames.Any(f => f.Opcode == WorldOpcodes.ZoneTargetSelectNotifyS2C),
+                "Damaged locked NPC within 18m & corridor Z must aggro normally");
+
+            // 2. Coordinate classifier distinguishes Whispering Island (20202) from Kastleton/Laslan (20212)
+            Assert(!WorldPacketRouter.IsOpenWorldLaslanCoordinates(-881360.25f, 617221.81f),
+                "Whispering Island default spawn must not classify as Laslan Open World");
+            Assert(!WorldPacketRouter.IsOpenWorldLaslanCoordinates(-856148.8f, 630716.6f),
+                "Tutorial beach coordinates must not classify as Laslan Open World");
+            Assert(WorldPacketRouter.IsOpenWorldLaslanCoordinates(WorldPacketRouter.KastletonTownHubCenter.X, WorldPacketRouter.KastletonTownHubCenter.Y),
+                "Kastleton Town Center must classify as Laslan Open World");
+            Assert(WorldPacketRouter.IsOpenWorldLaslanCoordinates(-460778.1f, 512259.3f),
+                "Blackhowl Plains coordinates must classify as Laslan Open World");
+
+            // 3. Character saved with ZoneId=20202 at Blackhowl Plains auto-promotes to Zone 20212 on ZoneEnter
+            var charRepo = new InMemoryCharacterRepository();
+            charRepo.Character.ZoneId = (int)WorldPacketRouter.TutorialZoneId;
+            charRepo.Character.PosX = -460778.1f;
+            charRepo.Character.PosY = 512259.3f;
+            charRepo.Character.PosZ = -48148.8f;
+            var gameData = new InMemoryGameDataRepository();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, new WorldCommandChannel(), gameData);
+            var promoSession = new WorldSessionState(Guid.NewGuid(), 11000);
+            var promoOutbound = Channel.CreateUnbounded<RawPacketFrame>();
+            byte[] enterReq = new ZoneEnterRequest
+            {
+                SessionLabel = "Vaelor",
+                Ticket = new GateWorldTransferTicket { TransferTicket = "test-ticket" }
+            }.ToByteArray();
+            await router.HandleFrameAsync(promoSession, new RawPacketFrame(WorldOpcodes.ZoneEnterRequestC2S, enterReq), promoOutbound.Writer, CancellationToken.None);
+
+            Assert(promoSession.ZoneId == WorldPacketRouter.OpenWorldZoneId,
+                $"Laslan coordinates saved under Zone 20202 must auto-promote to Zone 20212, got {promoSession.ZoneId}");
+            Assert(promoSession.CutsceneCompleted && string.IsNullOrEmpty(promoSession.ActiveCutsceneName),
+                "Auto-promoted Open-World session must have CutsceneCompleted=true and empty ActiveCutsceneName");
+            Assert(charRepo.Character.ZoneId == (int)WorldPacketRouter.OpenWorldZoneId && charRepo.SavedPositions.Any(p => p.ZoneId == (int)WorldPacketRouter.OpenWorldZoneId),
+                "Auto-promotion must persist ZoneId=20212 back to character repository");
+        });
+
+        await RunTestAsync("46. Open World (20212) Clean PropInteract 1/2, Cutscene/Prompt Leak Guards & Morph Dead/CC/Combat Auto-Cancel", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            charRepo.Character.ZoneId = (int)WorldPacketRouter.OpenWorldZoneId;
+            charRepo.Character.PosX = WorldPacketRouter.KastletonTownHubCenter.X;
+            charRepo.Character.PosY = WorldPacketRouter.KastletonTownHubCenter.Y;
+            charRepo.Character.PosZ = WorldPacketRouter.KastletonTownHubCenter.Z;
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+            var session = new WorldSessionState(Guid.NewGuid(), 11000);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+
+            byte[] enterReq = new ZoneEnterRequest
+            {
+                SessionLabel = "Vaelor",
+                Ticket = new GateWorldTransferTicket { TransferTicket = "test-ticket" }
+            }.ToByteArray();
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneEnterRequestC2S, enterReq), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneMapEnterAckC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneMapLoadedAckC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+
+            // 1. PropInteract 1/2 in Zone 20212 must echo targeted prop/NPC ID instead of Tutorial Forge (26279418UL)
+            const ulong targetId = 26910001UL;
+            session.CurrentTargetEntityId = targetId;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZonePropInteract1C2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZonePropInteract2C2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> propFrames = DrainUnpacked(outbound);
+            ZonePropInteractReply p1 = ZonePropInteractReply.Parser.ParseFrom(propFrames.First(f => f.Opcode == WorldOpcodes.ZonePropInteract1S2C).Payload.Span);
+            ZonePropInteractReply p2 = ZonePropInteractReply.Parser.ParseFrom(propFrames.First(f => f.Opcode == WorldOpcodes.ZonePropInteract2S2C).Payload.Span);
+            Assert(p1.PropEntityId == targetId && p2.PropEntityId == targetId && p2.StatusCode == 0,
+                $"Open-World PropInteract 1/2 must echo target {targetId} cleanly, got p1={p1.PropEntityId} p2={p2.PropEntityId} status={p2.StatusCode}");
+
+            // 2. CutsceneFinish & TutorialPromptClose in Zone 20212 must never emit Tutorial steps, codex dialogs, or force Dash morph
+            session.CutsceneCompleted = false;
+            session.ActiveCutsceneName = "Test";
+            session.IsMorphed = false;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneCutsceneFinishC2S, new byte[24]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> finishFrames = DrainUnpacked(outbound);
+            Assert(session.CutsceneCompleted && string.IsNullOrEmpty(session.ActiveCutsceneName),
+                "Open-World CutsceneFinish must set CutsceneCompleted=true and clear ActiveCutsceneName");
+            Assert(!finishFrames.Any(f => f.Opcode == WorldOpcodes.ZoneTutorialStepNotifyS2C || f.Opcode == WorldOpcodes.ZoneLevelSequenceStartNotifyS2C),
+                "Open-World CutsceneFinish must never emit TutorialStep or NightmareWallLight sequence");
+
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneTutorialPromptCloseC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneTutorialPromptCloseC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> promptFrames = DrainUnpacked(outbound);
+            Assert(!promptFrames.Any(f => f.Opcode == WorldOpcodes.ZoneCodexDialogNotifyS2C || f.Opcode == WorldOpcodes.ZoneMorphTransformNotifyS2C) && !session.IsMorphed,
+                "Open-World TutorialPromptClose must never emit CD_Tutorial_* codex dialogs or force-morph");
+
+            // 3. Morph activation blocked while dead or move-disabled, and auto-cancelled when casting a combat skill
+            session.CurrentHp = 0;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneMorphActivateC2S, new byte[21]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> deadMorphFrames = DrainUnpacked(outbound);
+            Assert(!session.IsMorphed && !deadMorphFrames.Any(f => f.Opcode == WorldOpcodes.ZoneMorphTransformNotifyS2C),
+                "Dead player must not morph in Open World");
+
+            session.CurrentHp = session.MaxHp;
+            AbnormalTemplateRecord moveDisable = embeddedRepo.Abnormals.Values.FirstOrDefault(a => a.DisablesMove)
+                ?? new AbnormalTemplateRecord(999901, "TestMoveDisable", "Stun", true, 1, 10000, true, false, false);
+            session.ApplyAbnormal(moveDisable, 10_000, DateTimeOffset.UtcNow);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneMorphActivateC2S, new byte[21]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> ccMorphFrames = DrainUnpacked(outbound);
+            Assert(!session.IsMorphed && !ccMorphFrames.Any(f => f.Opcode == WorldOpcodes.ZoneMorphTransformNotifyS2C),
+                "Move-disabled player must not morph in Open World");
+
+            session.ActiveAbnormals.Clear();
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneMorphActivateC2S, new byte[21]), outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            Assert(session.IsMorphed && session.MoveSpeed > 600.0f,
+                $"Healthy Open-World player must morph cleanly (IsMorphed={session.IsMorphed}, Speed={session.MoveSpeed})");
+
+            // Spawn a hostile wolf nearby, cast LMB while morphed -> must auto-unmorph to Human (MorphId=2) before combat cast
+            NpcRuntimeState? wolf = await router.SpawnCatalogNpcAsync(session, 1000022, session.X + 180.0f, session.Y, session.Z, hostileOverride: true, outbound.Writer, CancellationToken.None);
+            Assert(wolf is not null, "SpawnCatalogNpcAsync must spawn hostile wolf 1000022");
+            session.CurrentTargetEntityId = wolf!.EntityId;
+            DrainUnpacked(outbound);
+
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[54]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> castFrames = DrainUnpacked(outbound);
+            Assert(!session.IsMorphed && MathF.Abs(session.MoveSpeed - 600.0f) < 0.01f,
+                $"Casting combat skill while morphed in Open World must unmorph (IsMorphed={session.IsMorphed}, Speed={session.MoveSpeed})");
+            int unmorphIdx = -1;
+            int combatIdx = -1;
+            for (int i = 0; i < castFrames.Count; i++)
+            {
+                if (unmorphIdx < 0 && castFrames[i].Opcode == WorldOpcodes.ZoneMorphTransformNotifyS2C)
+                {
+                    ZoneMorphTransformNotify m = ZoneMorphTransformNotify.Parser.ParseFrom(castFrames[i].Payload.Span);
+                    if (m.MorphId == 2u) unmorphIdx = i;
+                }
+                if (combatIdx < 0 && castFrames[i].Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C)
+                {
+                    combatIdx = i;
+                }
+            }
+            Assert(unmorphIdx >= 0 && combatIdx > unmorphIdx,
+                $"Combat cast while morphed must emit MorphId=2 unmorph before ZoneEntityCombatStateNotifyS2C (unmorphIdx={unmorphIdx}, combatIdx={combatIdx})");
+        });
+
+        await RunTestAsync("47. Complete Morph Controller Cleanup on Stamina Depletion & Escape Warp (1926950088/1900079508 + Human MorphId=2)", async () =>
+        {
+            var charRepo = new InMemoryCharacterRepository();
+            charRepo.Character.ZoneId = (int)WorldPacketRouter.OpenWorldZoneId;
+            charRepo.Character.PosX = WorldPacketRouter.KastletonTownHubCenter.X;
+            charRepo.Character.PosY = WorldPacketRouter.KastletonTownHubCenter.Y;
+            charRepo.Character.PosZ = WorldPacketRouter.KastletonTownHubCenter.Z;
+            var gameData = new InMemoryGameDataRepository();
+            var cmdChannel = new WorldCommandChannel();
+            IOptions<WorldOptions> worldOptions = Options.Create(new WorldOptions());
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, gameData);
+            var sim = new WorldSimulationEngine(NullLogger<WorldSimulationEngine>.Instance, worldOptions, cmdChannel, new AoiGrid(worldOptions), new WorldSessionRegistry(), gameData);
+            var session = new WorldSessionState(Guid.NewGuid(), 11000);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+
+            byte[] enterReq = new ZoneEnterRequest
+            {
+                SessionLabel = "Vaelor",
+                Ticket = new GateWorldTransferTicket { TransferTicket = "test-ticket" }
+            }.ToByteArray();
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneEnterRequestC2S, enterReq), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneMapEnterAckC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneMapLoadedAckC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+
+            // 1. Stamina depletion must emit full controller removal (1926950088 + 1900079508) + Human MorphId=2
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneMorphActivateC2S, new byte[21]), outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            Assert(session.IsMorphed && session.MorphStateSeqA > 0 && session.MorphStateSeqB > 0,
+                "MorphActivate must set IsMorphed=true and positive MorphStateSeqA/B");
+
+            session.CurrentStamina = 5;
+            MethodInfo regenMethod = typeof(WorldSimulationEngine).GetMethod("StepSessionVitalsRegen", BindingFlags.Static | BindingFlags.NonPublic)!;
+            regenMethod.Invoke(null, [session, outbound.Writer, DateTimeOffset.UtcNow]);
+            IReadOnlyList<RawPacketFrame> stamFrames = DrainUnpacked(outbound);
+            Assert(!session.IsMorphed && MathF.Abs(session.MoveSpeed - 600.0f) < 0.01f && session.MorphStateSeqA == 0 && session.MorphStateSeqB == 0,
+                "Stamina depletion must reset IsMorphed, MoveSpeed=600, and MorphStateSeqA/B");
+            HashSet<uint> stamRemoved = stamFrames
+                .Where(f => f.Opcode == WorldOpcodes.ZoneActorStateRemoveNotifyS2C)
+                .Select(f => ZoneActorStateRemoveNotify.Parser.ParseFrom(f.Payload.Span).StateHash)
+                .ToHashSet();
+            Assert(stamRemoved.Contains(1926950088u) && stamRemoved.Contains(1900079508u) &&
+                   stamFrames.Any(f => f.Opcode == WorldOpcodes.ZoneMorphTransformNotifyS2C && ZoneMorphTransformNotify.Parser.ParseFrom(f.Payload.Span).MorphId == 2u),
+                "Stamina depletion must emit ZoneActorStateRemoveNotifyS2C for 1926950088 & 1900079508 plus Human MorphId=2");
+
+            // 2. Escape warp completion must emit full controller removal (1926950088 + 1900079508) + Human MorphId=2
+            session.CurrentStamina = session.MaxStamina;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneMorphActivateC2S, new byte[21]), outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            session.PendingEscapeDestX = WorldPacketRouter.KastletonTownHubCenter.X;
+            session.PendingEscapeDestY = WorldPacketRouter.KastletonTownHubCenter.Y;
+            session.PendingEscapeDestZ = WorldPacketRouter.KastletonTownHubCenter.Z;
+            session.PendingEscapeWarpAtUtc = DateTimeOffset.UtcNow.AddSeconds(-1);
+            sim.StepPendingEscapeWarp(session, outbound.Writer, DateTimeOffset.UtcNow);
+            IReadOnlyList<RawPacketFrame> escFrames = DrainUnpacked(outbound);
+            Assert(!session.IsMorphed && MathF.Abs(session.MoveSpeed - 600.0f) < 0.01f,
+                "Escape warp completion must clear IsMorphed and restore MoveSpeed=600");
+            HashSet<uint> escRemoved = escFrames
+                .Where(f => f.Opcode == WorldOpcodes.ZoneActorStateRemoveNotifyS2C)
+                .Select(f => ZoneActorStateRemoveNotify.Parser.ParseFrom(f.Payload.Span).StateHash)
+                .ToHashSet();
+            Assert(escRemoved.Contains(1926950088u) && escRemoved.Contains(1900079508u) &&
+                   escFrames.Any(f => f.Opcode == WorldOpcodes.ZoneMorphTransformNotifyS2C && ZoneMorphTransformNotify.Parser.ParseFrom(f.Payload.Span).MorphId == 2u),
+                "Escape warp completion must emit ZoneActorStateRemoveNotifyS2C for 1926950088 & 1900079508 plus Human MorphId=2");
+        });
+
+        await RunTestAsync("48. Open World (20212) Non-Starter LMB Variant Integrity, Distinct Hotbar 1-4 Cooldowns & Swapped-Slot Greatsword", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            ItemTemplateEntity staffItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Staff", StringComparison.OrdinalIgnoreCase));
+            ItemTemplateEntity gsItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Greatsword", StringComparison.OrdinalIgnoreCase));
+
+            var charRepo = new InMemoryCharacterRepository();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, new WorldCommandChannel(), embeddedRepo);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            var session = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000048UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                X = WorldPacketRouter.KastletonTownHubCenter.X,
+                Y = WorldPacketRouter.KastletonTownHubCenter.Y,
+                Z = WorldPacketRouter.KastletonTownHubCenter.Z,
+                HasPlaintextPosition = true,
+                ActiveWeaponSlot = 0
+            };
+
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, embeddedRepo, 0, staffItem.ItemId);
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, embeddedRepo, 1, gsItem.ItemId);
+            NpcRuntimeState? wolf = await router.SpawnCatalogNpcAsync(session, 1000022, session.X + 200.0f, session.Y, session.Z, hostileOverride: true, outbound.Writer, CancellationToken.None);
+            session.CurrentTargetEntityId = wolf!.EntityId;
+            DrainUnpacked(outbound);
+
+            // 1. Staff LMB must keep Staff PrimeSkillId in ZoneActiveSkillBarNotifyS2C instead of a Greatsword combo variant
+            uint staffPrimeId = LibertyCore.World.Handlers.EquipmentAndWeaponHandler.ResolveActivePrimeSkillId(session, embeddedRepo);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[54]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> staffLmbFrames = DrainUnpacked(outbound);
+            ZoneActiveSkillBarNotify staffBar = ZoneActiveSkillBarNotify.Parser.ParseFrom(staffLmbFrames.First(f => f.Opcode == WorldOpcodes.ZoneActiveSkillBarNotifyS2C).Payload.Span);
+            Assert(staffBar.Entries.Any(e => e.SkillId == staffPrimeId && e.EquippedVariantOrFlag == staffPrimeId),
+                $"Slot-0 Staff LMB must preserve Staff PrimeSkillId ({staffPrimeId}) in 0x12346878, got {staffBar.Entries.FirstOrDefault()?.EquippedVariantOrFlag}");
+
+            // 2. Sequential Slot-0 Hotbar 1-4 casts must emit distinct radial CooldownFeatureIds (120 then 122)
+            session.ActionLockUntilUtc = DateTimeOffset.MinValue;
+            session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
+            session.AutoAttackEngagedUtc = DateTimeOffset.MinValue;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[56]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> hb1Frames = DrainUnpacked(outbound);
+            int hb1Feat = ZoneTutorialFeatureUnlockNotify.Parser.ParseFrom(hb1Frames.First(f => f.Opcode == WorldOpcodes.ZoneFeatureUnlockNotifyS2C).Payload.Span).Entries[0].FeatureId;
+            Assert(hb1Feat == 120, $"Slot-0 Hotbar 1 must emit FeatureId=120, got {hb1Feat}");
+
+            session.ActionLockUntilUtc = DateTimeOffset.MinValue;
+            session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[56]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> hb2Frames = DrainUnpacked(outbound);
+            int hb2Feat = ZoneTutorialFeatureUnlockNotify.Parser.ParseFrom(hb2Frames.First(f => f.Opcode == WorldOpcodes.ZoneFeatureUnlockNotifyS2C).Payload.Span).Entries[0].FeatureId;
+            Assert(hb2Feat == 122, $"Slot-0 Hotbar 2 must emit distinct FeatureId=122, got {hb2Feat}");
+
+            // 3. Swapped-slot Greatsword in Slot 1 must use Greatsword LMB combo chain (1895908316 -> 1896825994) and Slot-1 FeatureId=152
+            session.ActiveWeaponSlot = 1;
+            session.AutoAttackComboStep = 0;
+            session.HotbarCycleIndex = 0;
+            session.ActionLockUntilUtc = DateTimeOffset.MinValue;
+            session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
+            session.AutoAttackEngagedUtc = DateTimeOffset.MinValue;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[54]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> gsLmbFrames = DrainUnpacked(outbound);
+            uint gsCastHash = ZoneEntityCombatStateNotify.Parser.ParseFrom(gsLmbFrames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C).Payload.Span).StateHash;
+            ZoneActiveSkillBarNotify gsBar = ZoneActiveSkillBarNotify.Parser.ParseFrom(gsLmbFrames.First(f => f.Opcode == WorldOpcodes.ZoneActiveSkillBarNotifyS2C).Payload.Span);
+            Assert(gsCastHash == 1895908316u && gsBar.Entries.Any(e => e.EquippedVariantOrFlag == 1896825994u),
+                $"Slot-1 Greatsword LMB must cast Hit0 (1895908316) & queue Hit1 (1896825994), got cast={gsCastHash}");
+
+            session.ActionLockUntilUtc = DateTimeOffset.MinValue;
+            session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
+            session.AutoAttackEngagedUtc = DateTimeOffset.MinValue;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[56]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> gsHb1Frames = DrainUnpacked(outbound);
+            int gsHb1Feat = ZoneTutorialFeatureUnlockNotify.Parser.ParseFrom(gsHb1Frames.First(f => f.Opcode == WorldOpcodes.ZoneFeatureUnlockNotifyS2C).Payload.Span).Entries[0].FeatureId;
+            Assert(gsHb1Feat == 152, $"Slot-1 Greatsword Hotbar 1 must emit Slot-1 FeatureId=152, got {gsHb1Feat}");
+        });
+
+        await RunTestAsync("49. Open World (20212) 10-Hub Laslan Streaming (Starlight, Nesting, Turayne, Carmine, Fonos) & Solisium Mainland Promotion", async () =>
+        {
+            Assert(WorldPacketRouter.OpenWorldLaslanHubs.Length == 10,
+                $"Expected 10 OpenWorldLaslanHubs, got {WorldPacketRouter.OpenWorldLaslanHubs.Length}");
+
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, new WorldCommandChannel(), embeddedRepo);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            var session = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000049UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                HasPlaintextPosition = true
+            };
+
+            // 1. Starlight Observatory (LA_ChallengerShelter): 3 friendly stationary Resistance NPCs
+            session.X = WorldPacketRouter.StarlightObservatoryHubCenter.X;
+            session.Y = WorldPacketRouter.StarlightObservatoryHubCenter.Y;
+            session.Z = WorldPacketRouter.StarlightObservatoryHubCenter.Z;
+            int starlightSpawned = await router.EnsureOpenWorldHubPopulatedAsync(session, outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            Assert(starlightSpawned == 3, $"Expected 3 friendly Starlight Observatory NPCs, got {starlightSpawned}");
+            List<NpcRuntimeState> starlightNpcs = session.SpawnedNpcs.Values.Where(n => n.NpcTemplateId is 2010072 or 2010073 or 2010074).ToList();
+            Assert(starlightNpcs.Count == 3 && starlightNpcs.All(n => !n.IsHostile && n.PatrolWaypoints.Count == 0),
+                "Starlight Observatory Resistance NPCs must be non-hostile and stationary");
+
+            // 2. Fonos Basin (LA_PhonosSettlement): 4 hostile patrolling Orcs
+            session.X = WorldPacketRouter.FonosBasinHubCenter.X;
+            session.Y = WorldPacketRouter.FonosBasinHubCenter.Y;
+            session.Z = WorldPacketRouter.FonosBasinHubCenter.Z;
+            int fonosSpawned = await router.EnsureOpenWorldHubPopulatedAsync(session, outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            Assert(fonosSpawned == 4, $"Expected 4 hostile Fonos Basin Orcs, got {fonosSpawned}");
+            List<NpcRuntimeState> fonosNpcs = session.SpawnedNpcs.Values.Where(n => n.NpcTemplateId is 1000012 or 1000013 or 1000014 or 1000015).ToList();
+            Assert(fonosNpcs.Count == 4 && fonosNpcs.All(n => n.IsHostile && n.PatrolWaypoints.Count == 2),
+                "Fonos Basin Orcs must be hostile with 2-point patrols");
+
+            // 3. Coordinate classifier guards origin & Whispering Island while promoting wider Solisium mainland
+            Assert(!WorldPacketRouter.IsOpenWorldLaslanCoordinates(0.0f, 0.0f),
+                "Origin (0, 0) must not classify as Solisium Open World");
+            Assert(!WorldPacketRouter.IsOpenWorldLaslanCoordinates(-865000.0f, 635000.0f),
+                "Whispering Island coordinates must not classify as Solisium Open World");
+            Assert(WorldPacketRouter.IsOpenWorldLaslanCoordinates(WorldPacketRouter.FonosBasinHubCenter.X, WorldPacketRouter.FonosBasinHubCenter.Y),
+                "Fonos Basin coordinates must classify as Solisium Open World");
+            Assert(WorldPacketRouter.IsOpenWorldLaslanCoordinates(-194940.0f, 634999.0f),
+                "Stonegard mainland coordinates must classify as Solisium Open World");
+            Assert(WorldPacketRouter.IsOpenWorldLaslanCoordinates(-275281.4f, 376282.0f),
+                "Talandre Herba Village coordinates must classify as Solisium Open World");
+        });
+
+        await RunTestAsync("50. Open World (20212) Safe Waypoint Arrival Perimeter (Hostile Camps Never Insta-Aggro On Spawn)", async () =>
+        {
+            // 1. Every hostile hunting camp spawn offset must sit outside 1500cm (safe from 1200cm aggro) and within 1800cm pull range
+            foreach (OpenWorldHubDefinition hub in WorldPacketRouter.OpenWorldLaslanHubs.Where(h => h.IsHostile))
+            {
+                foreach ((int npcId, float ox, float oy) in hub.Spawns)
+                {
+                    float dist = MathF.Sqrt((ox * ox) + (oy * oy));
+                    Assert(dist is >= 1500.0f and <= 1800.0f,
+                        $"Hostile hub {hub.HubName} NPC {npcId} offset ({ox}, {oy}) dist={dist:F1}cm must be within [1500, 1800] cm");
+                }
+            }
+
+            // 2. Spawning LA_BlackhowlPlains with player standing at waypoint pillar must NOT insta-aggro
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            IOptions<WorldOptions> worldOptions = Options.Create(new WorldOptions());
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+            var sim = new WorldSimulationEngine(NullLogger<WorldSimulationEngine>.Instance, worldOptions, cmdChannel, new AoiGrid(worldOptions), new WorldSessionRegistry(), embeddedRepo);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            var session = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000050UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                ActiveCutsceneName = string.Empty,
+                X = WorldPacketRouter.BlackhowlWolfCampCenter.X,
+                Y = WorldPacketRouter.BlackhowlWolfCampCenter.Y,
+                Z = WorldPacketRouter.BlackhowlWolfCampCenter.Z,
+                AnchorX = WorldPacketRouter.BlackhowlWolfCampCenter.X,
+                AnchorY = WorldPacketRouter.BlackhowlWolfCampCenter.Y,
+                AnchorZ = WorldPacketRouter.BlackhowlWolfCampCenter.Z,
+                HasPlaintextPosition = true
+            };
+
+            int spawned = await router.EnsureOpenWorldHubPopulatedAsync(session, outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            Assert(spawned == 4, $"Expected 4 Blackhowl wolves, got {spawned}");
+
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            InvokeStepTutorialNpcAi(sim, session, outbound.Writer, now);
+            IReadOnlyList<RawPacketFrame> pillarFrames = DrainUnpacked(outbound);
+            Assert(session.SpawnedNpcs.Values.All(n => !n.IsAggroed) && !pillarFrames.Any(f => f.Opcode == WorldOpcodes.ZoneTargetSelectNotifyS2C),
+                "Standing at the Blackhowl waypoint pillar must NOT insta-aggro newly spawned wolves");
+
+            // 3. Approaching within 600cm of a wolf engages aggro normally
+            NpcRuntimeState firstWolf = session.SpawnedNpcs.Values.First(n => n.IsHostile);
+            session.X = firstWolf.X - 600.0f;
+            session.Y = firstWolf.Y;
+            session.Z = firstWolf.Z;
+            InvokeStepTutorialNpcAi(sim, session, outbound.Writer, now.AddSeconds(1));
+            IReadOnlyList<RawPacketFrame> nearFrames = DrainUnpacked(outbound);
+            Assert(firstWolf.IsAggroed && nearFrames.Any(f => f.Opcode == WorldOpcodes.ZoneTargetSelectNotifyS2C),
+                "Approaching within 600cm of a Blackhowl wolf must aggro normally");
+        });
+
+        await RunTestAsync("51. Open World (20212) No NPC Streaming/AI During Map-Transition Loading Screen (Invisible Mob Fix)", async () =>
+        {
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            var session = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000051UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                KeyExchangeCompleted = true,
+                CutsceneCompleted = true,
+                PostSpawnUnlocked = true,
+                X = WorldPacketRouter.BlackhowlWolfCampCenter.X,
+                Y = WorldPacketRouter.BlackhowlWolfCampCenter.Y,
+                Z = WorldPacketRouter.BlackhowlWolfCampCenter.Z,
+                AnchorX = WorldPacketRouter.BlackhowlWolfCampCenter.X,
+                AnchorY = WorldPacketRouter.BlackhowlWolfCampCenter.Y,
+                AnchorZ = WorldPacketRouter.BlackhowlWolfCampCenter.Z,
+                HasPlaintextPosition = true
+            };
+            Assert(WorldSimulationEngine.IsSessionReadyForSimulation(session),
+                "Open World session with PostSpawnUnlocked must be ready for simulation");
+
+            // Same-zone named teleport = real map transition: loading screen begins, simulation must pause.
+            await router.TriggerMapTransitionAsync(session, WorldPacketRouter.OpenWorldZoneId, outbound.Writer, CancellationToken.None,
+                WorldPacketRouter.BlackhowlWolfCampCenter.X, WorldPacketRouter.BlackhowlWolfCampCenter.Y, WorldPacketRouter.BlackhowlWolfCampCenter.Z);
+            DrainUnpacked(outbound);
+            Assert(!session.PostSpawnUnlocked && session.SpawnedNpcs.Count == 0,
+                "Map transition must clear spawned NPCs and PostSpawnUnlocked");
+            Assert(!WorldSimulationEngine.IsSessionReadyForSimulation(session),
+                "Open World session must NOT simulate (stream hubs / run NPC AI) while the client is on the loading screen");
+
+            session.PostSpawnUnlocked = true;
+            Assert(WorldSimulationEngine.IsSessionReadyForSimulation(session),
+                "Open World session must resume simulation once the client confirmed map load");
+
+            // Tutorial behavior unchanged.
+            var tutorial = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                ZoneId = WorldPacketRouter.TutorialZoneId,
+                KeyExchangeCompleted = true,
+                CutsceneCompleted = true,
+                PostSpawnUnlocked = false
+            };
+            Assert(WorldSimulationEngine.IsSessionReadyForSimulation(tutorial),
+                "Tutorial (20202) simulation gating must remain unchanged");
+        });
+
+        await RunTestAsync("52. Open World (20212) ZoneNpcSpawnNotify ZigZag (sint32) Wire Encoding for Catalog NPCs & Retail PCAP Parity", async () =>
+        {
+            await Task.CompletedTask;
+            (int CatalogId, int ExpectedWireId)[] catalogCases =
+            [
+                (1000022, 2000044),
+                (1020022, 2040044),
+                (2010063, 4020126),
+                (2010057, 4020114)
+            ];
+            foreach ((int catalogId, int expectedWireId) in catalogCases)
+            {
+                var catNpc = new NpcRuntimeState
+                {
+                    EntityId = 26910000UL + (ulong)catalogId,
+                    NpcTemplateId = catalogId,
+                    MaxHp = 2600,
+                    CurrentHp = 2600
+                };
+                ZoneNpcSpawnNotify notify = WorldPacketRouter.BuildNpcSpawnNotify(catNpc);
+                Assert(notify.NpcTemplateId == expectedWireId && notify.ZoneNpcId == expectedWireId,
+                    $"Catalog NPC {catalogId} must ZigZag-encode to {expectedWireId} on the wire (got NpcTemplateId={notify.NpcTemplateId}, ZoneNpcId={notify.ZoneNpcId})");
+            }
+
+            int[] retailWireIds = [2020018, 2020020, 20060008, 4020202, 20280360];
+            foreach (int wireId in retailWireIds)
+            {
+                var retailNpc = new NpcRuntimeState
+                {
+                    EntityId = 26420702UL,
+                    NpcTemplateId = wireId,
+                    MaxHp = 2600,
+                    CurrentHp = 2600
+                };
+                ZoneNpcSpawnNotify notify = WorldPacketRouter.BuildNpcSpawnNotify(retailNpc);
+                Assert(notify.NpcTemplateId == wireId && notify.ZoneNpcId == wireId,
+                    $"Retail PCAP wire ID {wireId} must remain unchanged (got {notify.NpcTemplateId}/{notify.ZoneNpcId})");
+            }
+
+            var explicitWireNpc = new NpcRuntimeState
+            {
+                EntityId = 26999999UL,
+                NpcTemplateId = 2000044,
+                IsWireEncodedNpcId = true,
+                MaxHp = 2600,
+                CurrentHp = 2600
+            };
+            ZoneNpcSpawnNotify explicitNotify = WorldPacketRouter.BuildNpcSpawnNotify(explicitWireNpc);
+            Assert(explicitNotify.NpcTemplateId == 2000044 && explicitNotify.ZoneNpcId == 2000044,
+                "Explicit IsWireEncodedNpcId=true NPC must not be double-encoded");
+        });
+
         Console.WriteLine("======================================================================");
-        Console.WriteLine($" Result: {_passed} passed, {_failed} failed");
+        Console.WriteLine($" Result: {_passed} passed, {_skipped} skipped (missing fixture), {_failed} failed");
         Console.WriteLine("======================================================================");
         return _failed == 0 ? 0 : 1;
     }
@@ -1423,6 +3745,12 @@ internal static class Program
             await test();
             _passed++;
             Console.WriteLine($"[PASS] {name}");
+        }
+        catch (FixtureMissingException ex)
+        {
+            _skipped++;
+            Console.WriteLine($"[SKIP] {name}");
+            Console.WriteLine($"       Fixture missing (blocked): {ex.Message}");
         }
         catch (Exception ex)
         {

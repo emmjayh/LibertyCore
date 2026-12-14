@@ -55,4 +55,26 @@ public interface ICharacterRepository
         int currentMp,
         int maxMp,
         CancellationToken cancellationToken);
+
+    Task UpdateCharacterProgressionAsync(
+        ulong characterId,
+        int level,
+        long experience,
+        CancellationToken cancellationToken) => Task.CompletedTask;
+
+    Task UpsertInventoryItemAsync(
+        ulong characterId,
+        int bagSlot,
+        int itemTemplateId,
+        int quantity,
+        long itemGuid,
+        CancellationToken cancellationToken) => Task.CompletedTask;
+
+    Task UpsertEquipmentItemAsync(
+        ulong characterId,
+        int equipSlot,
+        int itemTemplateId,
+        long itemGuid,
+        int enhancementLevel,
+        CancellationToken cancellationToken) => Task.CompletedTask;
 }
