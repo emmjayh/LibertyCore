@@ -320,6 +320,155 @@ public sealed partial class WorldPacketRouter
         new(1891348088u, 1891149490u, 1350, 1350, 4, 130, 766, 176, 254, 355, RangeCm: 1450, CooldownMs: 15000, WeaponSlot: 1, ParentSkillId: 1891454478u, CooldownFeatureId: 148, AnimationLockMs: 1100)
     ];
 
+    public readonly record struct DecodedSkillCastRequest(
+        uint SkillHash,
+        ulong TargetEntityId,
+        int CastSequence,
+        bool HasAimPosition,
+        float AimX,
+        float AimY,
+        float AimZ);
+
+    /// <summary>
+    /// Attempts to decode a plaintext or RX-decrypted <c>[C2S] 0x12344473</c> skill cast payload.
+    /// Returns <c>false</c> for encrypted/unrecognized payloads so live sessions fall back cleanly
+    /// to verified length heuristics until the <c>TL.exe</c> C2S KDF is recovered.
+    /// </summary>
+    public static bool TryDecodePlaintextSkillCastRequest(
+        ReadOnlySpan<byte> payload,
+        IGameDataRepository? repo,
+        out DecodedSkillCastRequest decoded)
+    {
+        decoded = default;
+        if (payload.Length < 4)
+        {
+            return false;
+        }
+
+        uint skillHash = 0;
+        ulong targetEntityId = 0;
+        int castSeq = 0;
+        bool hasAim = false;
+        float aimX = 0, aimY = 0, aimZ = 0;
+
+        try
+        {
+            var cis = new CodedInputStream(payload.ToArray());
+            uint tag;
+            while ((tag = cis.ReadTag()) != 0)
+            {
+                int fn = WireFormat.GetTagFieldNumber(tag);
+                WireFormat.WireType wt = WireFormat.GetTagWireType(tag);
+                if (fn is 1 or 4 && wt == WireFormat.WireType.Varint)
+                {
+                    ulong val = cis.ReadUInt64();
+                    if (val <= uint.MaxValue && IsKnownSkillHash((uint)val, repo))
+                    {
+                        skillHash = (uint)val;
+                    }
+                    else if (fn == 1 && targetEntityId == 0 && val > 1000)
+                    {
+                        targetEntityId = val;
+                    }
+                }
+                else if (fn == 2 && wt == WireFormat.WireType.Varint)
+                {
+                    targetEntityId = cis.ReadUInt64();
+                }
+                else if (fn == 3 && wt == WireFormat.WireType.Varint)
+                {
+                    castSeq = cis.ReadInt32();
+                }
+                else if (fn is 7 or 8 && wt == WireFormat.WireType.LengthDelimited)
+                {
+                    byte[] sub = cis.ReadBytes().ToByteArray();
+                    if (TryReadVector3(sub, out float vx, out float vy, out float vz))
+                    {
+                        hasAim = true;
+                        aimX = vx;
+                        aimY = vy;
+                        aimZ = vz;
+                    }
+                }
+                else
+                {
+                    cis.SkipLastField();
+                }
+            }
+
+            if (!cis.IsAtEnd || skillHash == 0)
+            {
+                return false;
+            }
+        }
+        catch
+        {
+            return false;
+        }
+
+        decoded = new DecodedSkillCastRequest(skillHash, targetEntityId, castSeq, hasAim, aimX, aimY, aimZ);
+        return true;
+    }
+
+    private static bool IsKnownSkillHash(uint skillHash, IGameDataRepository? repo)
+    {
+        if (skillHash == 0)
+        {
+            return false;
+        }
+
+        if (skillHash == BlockSkillProfile.SkillHash ||
+            skillHash == PrimaryRmbSkillProfile.SkillHash ||
+            skillHash == SecondaryRmbSkillProfile.SkillHash ||
+            StarterHotbarProfiles.Any(p => p.SkillHash == skillHash || p.ParentSkillId == skillHash) ||
+            GreatswordLmbProfiles.Any(p => p.SkillHash == skillHash || p.ParentSkillId == skillHash) ||
+            DaggerLmbProfiles.Any(p => p.SkillHash == skillHash || p.ParentSkillId == skillHash))
+        {
+            return true;
+        }
+
+        return repo?.CachedCatalog?.Skills is { Count: > 0 } skills &&
+               (skills.ContainsKey(unchecked((int)skillHash)) || skills.ContainsKey(unchecked((int)(skillHash >> 1))));
+    }
+
+    private static bool TryReadVector3(byte[] bytes, out float x, out float y, out float z)
+    {
+        x = y = z = 0;
+        if (bytes.Length < 12)
+        {
+            return false;
+        }
+
+        try
+        {
+            var cis = new CodedInputStream(bytes);
+            uint tag;
+            bool gotX = false, gotY = false;
+            while ((tag = cis.ReadTag()) != 0)
+            {
+                int fn = WireFormat.GetTagFieldNumber(tag);
+                WireFormat.WireType wt = WireFormat.GetTagWireType(tag);
+                if (fn == 1 && wt == WireFormat.WireType.Fixed32) { x = cis.ReadFloat(); gotX = true; }
+                else if (fn == 2 && wt == WireFormat.WireType.Fixed32) { y = cis.ReadFloat(); gotY = true; }
+                else if (fn == 3 && wt == WireFormat.WireType.Fixed32) { z = cis.ReadFloat(); }
+                else if (fn == 1 && wt == WireFormat.WireType.LengthDelimited)
+                {
+                    return TryReadVector3(cis.ReadBytes().ToByteArray(), out x, out y, out z);
+                }
+                else
+                {
+                    cis.SkipLastField();
+                }
+            }
+
+            return gotX && gotY && float.IsFinite(x) && float.IsFinite(y) && float.IsFinite(z);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private bool HandleSkillCast(
         WorldSessionState session,
         ReadOnlyMemory<byte> payload,
@@ -329,7 +478,24 @@ public sealed partial class WorldPacketRouter
         uint sourceOpcode = WorldOpcodes.ZoneActionOrSkillCastC2S,
         bool forceHotbarSkill = false)
     {
-        // TODO: Unverified wire field — C2S 0x12344473 is stream-encrypted post-key-exchange; drive verified live 231357 skill profiles until C2S KDF is hooked.
+        // Attempt protobuf decode of plaintext or RX-decrypted C2S 0x12344473 before falling back to length heuristics.
+        bool hasDecodedCast = TryDecodePlaintextSkillCastRequest(payload.Span, gameDataRepository, out DecodedSkillCastRequest decodedCast);
+        if (hasDecodedCast)
+        {
+            logger.LogInformation(
+                "World [C2S] Decoded 0x{Opcode:X8} SkillCast: SkillHash={SkillHash} (0x{SkillHashHex:X8}), Target={TargetEntityId}, CastSeq={CastSeq}, HasAim={HasAim} ({AimX:F1},{AimY:F1},{AimZ:F1}) on session {SessionId}.",
+                sourceOpcode,
+                decodedCast.SkillHash,
+                decodedCast.SkillHash,
+                decodedCast.TargetEntityId,
+                decodedCast.CastSequence,
+                decodedCast.HasAimPosition,
+                decodedCast.AimX,
+                decodedCast.AimY,
+                decodedCast.AimZ,
+                session.SessionId);
+        }
+
         DateTimeOffset now = DateTimeOffset.UtcNow;
         int castSeq;
         int actionSlot3;
@@ -410,7 +576,43 @@ public sealed partial class WorldPacketRouter
             int chargeReleaseSeq = 0;
             int chargeReleaseSlot3 = 0;
 
-            if (isChargeRelease)
+            if (hasDecodedCast)
+            {
+                if (decodedCast.TargetEntityId > 0)
+                {
+                    session.CurrentTargetEntityId = decodedCast.TargetEntityId;
+                }
+
+                if (StarterHotbarProfiles.FirstOrDefault(p => p.SkillHash == decodedCast.SkillHash || p.ParentSkillId == decodedCast.SkillHash) is { SkillHash: > 0 } matchedHotbar)
+                {
+                    profile = matchedHotbar;
+                }
+                else if (GreatswordLmbProfiles.FirstOrDefault(p => p.SkillHash == decodedCast.SkillHash || p.ParentSkillId == decodedCast.SkillHash) is { SkillHash: > 0 } matchedGsLmb)
+                {
+                    isLmbAutoAttack = true;
+                    profile = matchedGsLmb;
+                }
+                else if (DaggerLmbProfiles.FirstOrDefault(p => p.SkillHash == decodedCast.SkillHash || p.ParentSkillId == decodedCast.SkillHash) is { SkillHash: > 0 } matchedDagLmb)
+                {
+                    isLmbAutoAttack = true;
+                    profile = matchedDagLmb;
+                }
+                else if (decodedCast.SkillHash == BlockSkillProfile.SkillHash || decodedCast.SkillHash == BlockSkillProfile.ParentSkillId)
+                {
+                    profile = ResolveDefenseCastProfile(session);
+                }
+                else
+                {
+                    SkillCastProfile fallback = activeWeaponSlot == 1 ? SecondaryRmbSkillProfile : PrimaryRmbSkillProfile;
+                    profile = fallback with
+                    {
+                        SkillHash = decodedCast.SkillHash,
+                        ParentSkillId = decodedCast.SkillHash,
+                        WeaponSlot = activeWeaponSlot
+                    };
+                }
+            }
+            else if (isChargeRelease)
             {
                 // Verified 231357.pcapng [1287..1292]: releasing a charged bow cast (0x12344443 -> 0x12344444)
                 // MUST emit 0x12344474 with the exact same SkillHash (1929163952u), CastSequence, and ActionSlot3.

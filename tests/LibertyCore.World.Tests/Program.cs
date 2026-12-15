@@ -4587,6 +4587,93 @@ internal static class Program
                 "Exploration bitfield #85 must be 128B with Kastleton (15), Golden Rye (6), and Herba Village (69) revealed");
         });
 
+        await RunTestAsync("60. RX Stream Cipher Sync & Decoded C2S 0x12344473 Greatsword SkillHash + Target Routing", async () =>
+        {
+            (WorldPacketRouter router, _, WorldSessionState session, Channel<RawPacketFrame> outbound, _) =
+                await CreateEnteredTutorialSessionAsync();
+
+            byte[] key = "LibertyCore-Test-RX-Key-2026"u8.ToArray();
+            var txCipher = new Arc4WorldStreamCipher(key);
+            session.RxCipher = new Arc4WorldStreamCipher(key);
+
+            // Spawn two distinct hostile targets within melee range
+            NpcRuntimeState targetA = session.SpawnedNpcs.Values.First(n => n.NpcTemplateId == 2020018);
+            var targetB = new NpcRuntimeState
+            {
+                EntityId = 26429999UL,
+                NpcTemplateId = 2020018,
+                MaxHp = 2600,
+                CurrentHp = 2600,
+                IsHostile = true,
+                X = targetA.X + 120.0f,
+                Y = targetA.Y,
+                Z = targetA.Z,
+                HomeX = targetA.X + 120.0f,
+                HomeY = targetA.Y,
+                HomeZ = targetA.Z
+            };
+            session.SpawnedNpcs[targetB.EntityId] = targetB;
+            session.X = targetA.X + 60.0f;
+            session.Y = targetA.Y;
+            session.Z = targetA.Z;
+            session.HasPlaintextPosition = true;
+            session.CurrentTargetEntityId = 0;
+
+            static byte[] EncodeEncryptedCast(Arc4WorldStreamCipher enc, uint skillHash, ulong targetEid, int seq, float x, float y, float z)
+            {
+                using var ms = new MemoryStream(48);
+                using (var cos = new CodedOutputStream(ms, leaveOpen: true))
+                {
+                    cos.WriteTag(1, WireFormat.WireType.Varint);
+                    cos.WriteUInt32(skillHash);
+                    cos.WriteTag(2, WireFormat.WireType.Varint);
+                    cos.WriteUInt64(targetEid);
+                    cos.WriteTag(3, WireFormat.WireType.Varint);
+                    cos.WriteInt32(seq);
+                    byte[] vec = new WorldVector3 { X = x, Y = y, Z = z }.ToByteArray();
+                    cos.WriteTag(8, WireFormat.WireType.LengthDelimited);
+                    cos.WriteBytes(ByteString.CopyFrom(vec));
+                }
+                byte[] buf = ms.ToArray();
+                enc.DecryptInPlace(WorldOpcodes.ZoneActionOrSkillCastC2S, (uint)seq, buf); // RC4 XOR is symmetric
+                return buf;
+            }
+
+            // 1. Interleave an encrypted non-combat C2S ping frame to verify RX keystream stays synchronized across opcodes
+            byte[] encryptedPing = new byte[8];
+            txCipher.DecryptInPlace(WorldOpcodes.ZoneSyncPingC2S, 1u, encryptedPing);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneSyncPingC2S, encryptedPing), outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+
+            // 2. Cast Death Blow (1934119240u) explicitly targeting targetB -> must NOT cycle to Valiant Brawl or hit targetA
+            byte[] encDeathBlow = EncodeEncryptedCast(txCipher, 1934119240u, targetB.EntityId, 1, targetB.X, targetB.Y, targetB.Z);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, encDeathBlow), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> cast1Frames = DrainUnpacked(outbound);
+            RawPacketFrame cast1NotifyFrame = cast1Frames.FirstOrDefault(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C);
+            Assert(cast1NotifyFrame.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C, "Encrypted Death Blow must emit 0x12344474");
+            ZoneEntityCombatStateNotify cast1 = ZoneEntityCombatStateNotify.Parser.ParseFrom(cast1NotifyFrame.Payload.Span);
+            Assert(cast1.StateHash == 1934119240u && session.CurrentTargetEntityId == targetB.EntityId,
+                $"Expected decoded Death Blow (1934119240) on TargetB ({targetB.EntityId}), got Skill={cast1.StateHash} Target={session.CurrentTargetEntityId}");
+
+            // Clear animation lock & GCD so we can immediately verify a second distinct Greatsword skill on targetA
+            session.ActionLockUntilUtc = DateTimeOffset.MinValue;
+            session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
+            session.PendingCastEndAtUtc = null;
+            session.LastSkillCastUtc = DateTimeOffset.MinValue;
+            session.CurrentMp = session.MaxMp;
+            session.PendingPlayerHits.Clear();
+
+            // 3. Cast Stunning Blow (1911735536u) explicitly targeting targetA
+            byte[] encStunningBlow = EncodeEncryptedCast(txCipher, 1911735536u, targetA.EntityId, 2, targetA.X, targetA.Y, targetA.Z);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, encStunningBlow), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> cast2Frames = DrainUnpacked(outbound);
+            RawPacketFrame cast2NotifyFrame = cast2Frames.FirstOrDefault(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C);
+            Assert(cast2NotifyFrame.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C, "Encrypted Stunning Blow must emit 0x12344474");
+            ZoneEntityCombatStateNotify cast2 = ZoneEntityCombatStateNotify.Parser.ParseFrom(cast2NotifyFrame.Payload.Span);
+            Assert(cast2.StateHash == 1911735536u && session.CurrentTargetEntityId == targetA.EntityId,
+                $"Expected decoded Stunning Blow (1911735536) on TargetA ({targetA.EntityId}), got Skill={cast2.StateHash} Target={session.CurrentTargetEntityId}");
+        });
+
         Console.WriteLine("======================================================================");
         Console.WriteLine($" Result: {_passed} passed, {_skipped} skipped (missing fixture), {_failed} failed");
         Console.WriteLine("======================================================================");
