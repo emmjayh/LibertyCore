@@ -173,20 +173,42 @@ public static class PlatformAuthEndpoints
                 loginSessionId ?? "<none>",
                 priorTokenValid);
 
-            string accountGuidString = accountGuid.ToString("D");
+            string accountGuidUpper = accountGuid.ToString("D").ToUpperInvariant();
+            string nowIso = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", System.Globalization.CultureInfo.InvariantCulture);
+            string expireIso = DateTimeOffset.UtcNow.AddDays(30).ToString("yyyy-MM-ddTHH:mm:ss.000+09:00", System.Globalization.CultureInfo.InvariantCulture);
 
-            // Verified via %LOCALAPPDATA%\TL\Saved\Logs\TL.log (17.55.06:946-949):
-            //   All 6 fields parsed as top-level JSON String values by OnLogin Callback.
-            // TODO: Unverified wire field - any additional optional fields beyond these 6
-            // will be added once verified by the next client run.
+            // Verified via captures/live_https_20261216_095607.log ([09:57:12.871]):
+            // Full NCSoft session response including access_mask="134217727" so TL.exe enables
+            // LIME Chat (lime-tl-api.plaync.com) and Solisium Noticeboard (tl-board).
             return Results.Ok(new
             {
-                game_account_id = accountGuidString,
-                login_name = accountName,
+                user_id = accountGuidUpper,
+                user_status = "1",
+                created = nowIso,
+                user_center = "1",
+                login_center = "1",
                 user_name = accountName,
-                user_id = accountGuidString,
+                portal_name = accountName,
+                login_name = $"{accountName}@plaync.com",
+                is_login_name_validated = "0",
+                password_until = "",
+                external_account = new
+                {
+                    auth_provider_code = authProvider,
+                    external_account_key = "76561198063794988",
+                    external_account_name = accountName,
+                    external_account_data = "{\"country\":\"AU\", \"store_dedicated_auth\":{\"auth_provider_code\":\"steam\"}, \"simple_signup\":\"1\", \"status\":\"Trusted\"}",
+                    store_auth_provider_code = authProvider,
+                    simple_signup = "1"
+                },
+                roles = Array.Empty<string>(),
+                game_account_id = accountGuidUpper,
+                access_mask = "134217727",
                 session = gameSession.Token,
-                session_secret = sessionSecret
+                location_id = gameSession.Token,
+                user_credential_code = authProvider,
+                session_secret = sessionSecret,
+                expire_at = expireIso
             });
         });
 
@@ -246,13 +268,14 @@ public static class PlatformAuthEndpoints
                 appId ?? "<none>",
                 priorTokenValid);
 
-            // Verified route via captures/http_control_20261205.log (line 3842):
-            //   POST https://api.g.nc.com/sessions/v1.0/authn_token {"app_id":"9D3DBCE0-DFD0-4249-B786-E273AD7BF98C"}
-            // TODO: Unverified wire field - "authn_token" key name inferred from route path and login_sessions;token;
-            // confirm exact response fields once Gate TCP handshake is captured.
+            // Verified via captures/live_https_20261216_095607.log ([09:57:25.679], [09:57:46.868]):
+            // authn_token is base64("{USER_ID_UPPER}:{TOKEN_UUID_UPPER}\0") used by Gate/World and LIME Chat (app_id FB87DA62-49B7-4AE4-A96D-3A145C75830F).
+            string rawAuthn = $"{accountGuid.ToString("D").ToUpperInvariant()}:{Guid.NewGuid().ToString("D").ToUpperInvariant()}\0";
+            string encodedAuthnToken = Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes(rawAuthn));
+
             return Results.Ok(new
             {
-                authn_token = gateToken.Token
+                authn_token = encodedAuthnToken
             });
         });
 

@@ -222,6 +222,11 @@ public sealed class WorldSessionState(Guid sessionId, int listenPort)
 
     public uint PendingEscapeDestHeading { get; set; }
 
+    // World Map ('M') Waypoint Fast-Travel state (0x12347A42/43 -> 0x12347A44/45 -> 0x12347A6D/79).
+    public ulong PendingWaypointTeleportGuid { get; set; }
+
+    public TeleportTemplateRecord? PendingWaypointTeleportTarget { get; set; }
+
     public DateTimeOffset LastDamageTakenUtc { get; set; } = DateTimeOffset.MinValue;
 
     public ulong CurrentTargetEntityId { get; set; }
@@ -238,6 +243,8 @@ public sealed class WorldSessionState(Guid sessionId, int listenPort)
     public ulong LastInteractedKastletonPropId { get; set; }
 
     public List<NpcRuntimeState> RespawningNpcs { get; } = [];
+
+    public List<(ulong EntityId, DateTimeOffset DespawnAtUtc)> PendingCorpseDespawns { get; } = [];
 
     public List<PendingPlayerSkillImpact> PendingPlayerHits { get; } = [];
 

@@ -153,8 +153,16 @@ public sealed class EquipmentAndWeaponHandler(
         ChannelWriter<RawPacketFrame> outboundWriter,
         DateTimeOffset now)
     {
+        ulong activeWeaponGuid = ResolveActiveWeaponVisualGuid(session, activeWeaponSlot);
+        byte[] packedVisual = EncodePackedVarint(activeWeaponGuid);
         List<RawPacketFrame> swapBatch =
         [
+            new RawPacketFrame(
+                WorldOpcodes.ZoneWeaponVisualSync1S2C,
+                new ZoneWeaponVisualSyncNotify { PackedVisualGuids = ByteString.CopyFrom(packedVisual) }.ToByteArray()),
+            new RawPacketFrame(
+                WorldOpcodes.ZoneWeaponVisualSync2S2C,
+                new ZoneWeaponVisualSyncNotify { PackedVisualGuids = ByteString.CopyFrom(packedVisual) }.ToByteArray()),
             new RawPacketFrame(
                 WorldOpcodes.ZoneActiveSkillBarNotifyS2C,
                 BuildActiveSkillBar(session, unlockAll: session.CutsceneCompleted, hotbarOnly: true).ToByteArray()),
@@ -420,6 +428,13 @@ public sealed class EquipmentAndWeaponHandler(
                 {
                     entry.UnknownField6 = 6;
                 }
+                else if (session.ZoneId != WorldPacketRouter.TutorialZoneId &&
+                         ((session.ActiveWeaponSlot == 0 && isGreatswordOffensiveSkill) ||
+                          (session.ActiveWeaponSlot == 1 && isSecondaryOffensiveSkill)))
+                {
+                    // Verified [30] in captures/kastleton.pcapng: field #4 = 1 highlights active main weapon skills.
+                    entry.ActiveWeaponGlow = 1;
+                }
             }
             else if (sk.Flags != 0 && !isBoundDefenseSkill)
             {
@@ -460,6 +475,7 @@ public sealed class EquipmentAndWeaponHandler(
             {
                 SkillId = btnId,
                 EquippedVariantOrFlag = 1,
+                ActiveWeaponGlow = session.ActiveWeaponSlot == 0 ? 1 : 0,
                 UnknownField6 = session.ActiveWeaponSlot == 1 ? 6 : 0
             });
         }
@@ -470,6 +486,7 @@ public sealed class EquipmentAndWeaponHandler(
             {
                 SkillId = btnId,
                 EquippedVariantOrFlag = 1,
+                ActiveWeaponGlow = session.ActiveWeaponSlot == 1 ? 1 : 0,
                 UnknownField6 = session.ActiveWeaponSlot == 0 ? 6 : 0
             });
         }
@@ -690,6 +707,28 @@ public sealed class EquipmentAndWeaponHandler(
         }
 
         return reply;
+    }
+
+    public static ulong ResolveActiveWeaponVisualGuid(WorldSessionState session, int activeWeaponSlot)
+    {
+        int equipSlot = activeWeaponSlot == 1 ? 8 : 7;
+        long? guid = session.Equipment.FirstOrDefault(x => x.EquipSlot == equipSlot)?.ItemGuid;
+        if (guid is > 0)
+        {
+            return (ulong)guid.Value;
+        }
+
+        return (ulong)(session.Equipment.Count > 0 ? session.Equipment[^1].ItemGuid : 2892951727577603710L);
+    }
+
+    private static byte[] EncodePackedVarint(ulong value)
+    {
+        using var ms = new MemoryStream(12);
+        using (var cos = new CodedOutputStream(ms, leaveOpen: true))
+        {
+            cos.WriteUInt64(value);
+        }
+        return ms.ToArray();
     }
 
     public static ZoneEquipmentLoadoutNotify BuildEquipmentLoadout(WorldSessionState session)

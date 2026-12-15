@@ -26,6 +26,15 @@ public readonly record struct OpenWorldHubDefinition(
 
 public sealed partial class WorldPacketRouter
 {
+    // Verified [31] & [140] in captures/kastleton.pcapng: all 26 open-world feature unlock IDs
+    // sent before 0x12347A7D (MapEnter) and after 0x12346F78 (Appearance) to enable F-key interaction,
+    // Waypoints, shops, storage, crafting, and open-world HUD menus.
+    private static readonly int[] OpenWorldRetailFeatureUnlocks =
+    [
+        166, 160, 162, 170, 246, 244, 248, 250, 252, 118, 240, 242, 254,
+        258, 256, 442, 168, 174, 172, 42, 176, 52, 440, 164, 12, 10
+    ];
+
     public static readonly (float X, float Y, float Z) KastletonTownHubCenter = (-466434.72f, 569385.0f, -50012.0f);
     public static readonly (int NpcId, float OffsetX, float OffsetY)[] KastletonTownHubSpawns =
     [
@@ -560,13 +569,19 @@ public sealed partial class WorldPacketRouter
             Heading = session.Heading
         };
 
-        RawPacketFrame[] spawnBatch =
+        List<RawPacketFrame> spawnBatchList =
         [
             new RawPacketFrame(WorldOpcodes.ZoneQuickslotBarPresetsNotifyS2C, BuildQuickslotBarPresets().ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneActiveQuickslotPresetNotifyS2C, new ZoneActiveQuickslotPresetNotify { PresetId = 1 }.ToByteArray()),
-            new RawPacketFrame(WorldOpcodes.ZoneEntityIndexNotifyS2C, entityIndex.ToByteArray()),
-            new RawPacketFrame(WorldOpcodes.ZoneActorStateNotifyS2C, actorState.ToByteArray()),
-            new RawPacketFrame(WorldOpcodes.ZoneInputControlNotifyS2C, ReadOnlyMemory<byte>.Empty),
+            new RawPacketFrame(WorldOpcodes.ZoneEntityIndexNotifyS2C, entityIndex.ToByteArray())
+        ];
+        if (session.ZoneId == TutorialZoneId)
+        {
+            spawnBatchList.Add(new RawPacketFrame(WorldOpcodes.ZoneActorStateNotifyS2C, actorState.ToByteArray()));
+            spawnBatchList.Add(new RawPacketFrame(WorldOpcodes.ZoneInputControlNotifyS2C, ReadOnlyMemory<byte>.Empty));
+        }
+        spawnBatchList.AddRange(
+        [
             new RawPacketFrame(WorldOpcodes.ZonePlayerLoadResponseS2C, playerLoad.ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneMorphUnlockListNotifyS2C, morphUnlocks.ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneServerTimeStringNotifyS2C, timeString.ToByteArray()),
@@ -577,7 +592,11 @@ public sealed partial class WorldPacketRouter
             new RawPacketFrame(WorldOpcodes.ZoneSkillListNotifyS2C, BuildSkillList(session).ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneSkillSummaryListNotifyS2C, BuildSkillSummaryList(session).ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneMovementParamsNotifyS2C, BuildMovementParams().ToByteArray()),
-            new RawPacketFrame(WorldOpcodes.ZoneReadySubAck1S2C, ReadOnlyMemory<byte>.Empty),
+            new RawPacketFrame(
+                WorldOpcodes.ZoneReadySubAck1S2C,
+                session.ZoneId != TutorialZoneId
+                    ? Convert.FromHexString("0A0508964E10010A0508AE4E10010A0508D04E10010A0508DA4E10010A0508944F10010A0508984F10010A0508EE4F10010A0508F24F10010A0508E65D10010A0508B25E1001")
+                    : ReadOnlyMemory<byte>.Empty),
             new RawPacketFrame(WorldOpcodes.ZoneReadySubAck2S2C, ReadOnlyMemory<byte>.Empty),
             new RawPacketFrame(WorldOpcodes.ZoneReadySubAck3S2C, ReadOnlyMemory<byte>.Empty),
             new RawPacketFrame(WorldOpcodes.ZoneReadySubAck4S2C, ReadOnlyMemory<byte>.Empty),
@@ -590,9 +609,77 @@ public sealed partial class WorldPacketRouter
             new RawPacketFrame(WorldOpcodes.ZoneReadySubAck11S2C, ReadOnlyMemory<byte>.Empty),
             new RawPacketFrame(WorldOpcodes.ZoneReadySubAck12S2C, ReadOnlyMemory<byte>.Empty),
             new RawPacketFrame(WorldOpcodes.ZoneReadySubAck13S2C, ReadOnlyMemory<byte>.Empty),
-            new RawPacketFrame(WorldOpcodes.ZoneWorldTimeScheduleNotifyS2C, BuildWorldTimeSchedule(now.ToUnixTimeSeconds()).ToByteArray()),
-            new RawPacketFrame(WorldOpcodes.ZoneMapEnterNotifyS2C, mapEnter.ToByteArray())
-        ];
+            new RawPacketFrame(WorldOpcodes.ZoneWorldTimeScheduleNotifyS2C, BuildWorldTimeSchedule(now.ToUnixTimeSeconds()).ToByteArray())
+        ]);
+        if (session.ZoneId != TutorialZoneId)
+        {
+            // Verified [30], [31], [39], [41] in captures/kastleton.pcapng: emit active skill bar (0x12346878),
+            // full open-world feature unlocks (0x12346F72), 95-entry TLContentsOpen snapshot (0x12340168),
+            // and player world-ready flag (0x12346FF9) BEFORE 0x12347A7D (MapEnter).
+            spawnBatchList.Add(new RawPacketFrame(
+                WorldOpcodes.ZoneActiveSkillBarNotifyS2C,
+                BuildActiveSkillBar(session, unlockAll: true).ToByteArray()));
+            spawnBatchList.Add(new RawPacketFrame(
+                WorldOpcodes.ZoneFeatureUnlockNotifyS2C,
+                BuildFeatureUnlocks(OpenWorldRetailFeatureUnlocks).ToByteArray()));
+            spawnBatchList.Add(TutorialDirector.BuildOpenWorldContentsOpenSnapshot());
+            using var ms6ff9 = new MemoryStream(12);
+            using (var cos = new CodedOutputStream(ms6ff9, leaveOpen: true))
+            {
+                cos.WriteTag(1, WireFormat.WireType.Varint);
+                cos.WriteUInt64(session.EntityId);
+                cos.WriteTag(2, WireFormat.WireType.Varint);
+                cos.WriteInt32(1);
+            }
+            spawnBatchList.Add(new RawPacketFrame(0x12346FF9u, ms6ff9.ToArray()));
+
+            // Verified from captures/chatnoticeboard.pcapng [16], [38], [39], [40] & captures/chat.pcapng:
+            // Emit server time string (0x12347F7E), character social/chat permission flags (0x1234027A),
+            // and active season/event period (0x12340E78 + 0x12340E74) on Open World entry.
+            using (var ms7f7e = new MemoryStream(24))
+            {
+                using (var cos = new CodedOutputStream(ms7f7e, leaveOpen: true))
+                {
+                    cos.WriteTag(1, WireFormat.WireType.LengthDelimited);
+                    cos.WriteString(now.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture));
+                }
+                spawnBatchList.Add(new RawPacketFrame(0x12347F7Eu, ms7f7e.ToArray()));
+            }
+
+            using (var ms027a = new MemoryStream(32))
+            {
+                byte[] inner027a;
+                using (var ims = new MemoryStream(28))
+                {
+                    using (var icos = new CodedOutputStream(ims, leaveOpen: true))
+                    {
+                        icos.WriteTag(1, WireFormat.WireType.Varint);
+                        icos.WriteUInt64(session.CharacterId > 0 ? session.CharacterId : session.EntityId);
+                        icos.WriteTag(7, WireFormat.WireType.LengthDelimited);
+                        icos.WriteBytes(ByteString.CopyFrom([0x0A, 0x08, 0x08, 0x01, 0x10, 0x01, 0x18, 0x01, 0x20, 0x01]));
+                        icos.WriteTag(9, WireFormat.WireType.LengthDelimited);
+                        icos.WriteBytes(ByteString.CopyFrom([0x08, 0x01]));
+                    }
+                    inner027a = ims.ToArray();
+                }
+
+                using (var cos = new CodedOutputStream(ms027a, leaveOpen: true))
+                {
+                    cos.WriteTag(3, WireFormat.WireType.LengthDelimited);
+                    cos.WriteBytes(ByteString.CopyFrom(inner027a));
+                }
+                spawnBatchList.Add(new RawPacketFrame(0x1234027Au, ms027a.ToArray()));
+            }
+
+            spawnBatchList.Add(new RawPacketFrame(
+                0x12340E78u,
+                Convert.FromHexString("0A0418022002122908A21F120608E088D0D7061A0608DFFFD1E80620022A0608E0DCE3D806320608E0B0F7D90638014001")));
+            spawnBatchList.Add(new RawPacketFrame(
+                0x12340E74u,
+                Convert.FromHexString("08A21F1002")));
+        }
+        spawnBatchList.Add(new RawPacketFrame(WorldOpcodes.ZoneMapEnterNotifyS2C, mapEnter.ToByteArray()));
+        RawPacketFrame[] spawnBatch = spawnBatchList.ToArray();
 
         outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.Lz4BatchS2C, Lz4BlockCodec.EncodeBatchedFrames(spawnBatch)));
 
@@ -712,23 +799,31 @@ public sealed partial class WorldPacketRouter
             Nanos = (int)((now.Ticks % TimeSpan.TicksPerSecond) * 100)
         };
 
-        ulong visualGuid = (ulong)(session.Equipment.Count > 0 ? session.Equipment[^1].ItemGuid + 6L : 2892951727577603710L);
+        ulong visualGuid = EquipmentAndWeaponHandler.ResolveActiveWeaponVisualGuid(session, session.ActiveWeaponSlot);
         byte[] packedVisual = EncodePackedVarints([visualGuid]);
 
         List<RawPacketFrame> setupBatch =
         [
-            new RawPacketFrame(WorldOpcodes.ZonePlayerStatsUpdateS2C, BuildStatsDeltaVitalsA(session).ToByteArray()),
-            new RawPacketFrame(WorldOpcodes.ZoneActorStateNotifyS2C, BuildActorControllerState(session, 1883608798u, slotType: 4u, targetEntityId: session.EntityId, lifeMode: 2, sequence: 4, includeTransform: false).ToByteArray()),
-            new RawPacketFrame(WorldOpcodes.ZoneActorStateNotifyS2C, BuildActorControllerState(session, 1883534806u, slotType: 4u, targetEntityId: session.EntityId, lifeMode: 2, sequence: 6, includeTransform: false).ToByteArray()),
-            new RawPacketFrame(WorldOpcodes.ZoneActorStateNotifyS2C, BuildActorControllerState(session, 1881173758u, slotType: 6u, targetEntityId: session.EntityId, lifeMode: 2, sequence: 8, includeTransform: false).ToByteArray()),
-            new RawPacketFrame(WorldOpcodes.ZoneActorStateNotifyS2C, BuildActorControllerState(session, 1883633464u, slotType: 10u, targetEntityId: session.EntityId, lifeMode: 2, sequence: 12, includeTransform: false).ToByteArray()),
-            new RawPacketFrame(WorldOpcodes.ZoneActorAttrTimerNotifyS2C, BuildActorAttrTimer(session, 1890502648u, 10, 2400, 2400, 2, 16).ToByteArray()),
+            new RawPacketFrame(WorldOpcodes.ZonePlayerStatsUpdateS2C, BuildStatsDeltaVitalsA(session).ToByteArray())
+        ];
+        if (session.ZoneId == TutorialZoneId)
+        {
+            setupBatch.AddRange(
+            [
+                new RawPacketFrame(WorldOpcodes.ZoneActorStateNotifyS2C, BuildActorControllerState(session, 1883608798u, slotType: 4u, targetEntityId: session.EntityId, lifeMode: 2, sequence: 4, includeTransform: false).ToByteArray()),
+                new RawPacketFrame(WorldOpcodes.ZoneActorStateNotifyS2C, BuildActorControllerState(session, 1883534806u, slotType: 4u, targetEntityId: session.EntityId, lifeMode: 2, sequence: 6, includeTransform: false).ToByteArray()),
+                new RawPacketFrame(WorldOpcodes.ZoneActorStateNotifyS2C, BuildActorControllerState(session, 1881173758u, slotType: 6u, targetEntityId: session.EntityId, lifeMode: 2, sequence: 8, includeTransform: false).ToByteArray()),
+                new RawPacketFrame(WorldOpcodes.ZoneActorStateNotifyS2C, BuildActorControllerState(session, 1883633464u, slotType: 10u, targetEntityId: session.EntityId, lifeMode: 2, sequence: 12, includeTransform: false).ToByteArray()),
+                new RawPacketFrame(WorldOpcodes.ZoneActorAttrTimerNotifyS2C, BuildActorAttrTimer(session, 1890502648u, 10, 2400, 2400, 2, 16).ToByteArray())
+            ]);
+        }
+        setupBatch.AddRange(
+        [
             new RawPacketFrame(WorldOpcodes.ZonePlayerAppearanceNotifyS2C, BuildAppearanceNotify(session, timestamp).ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZonePlayerEntityReadyNotifyS2C, new ZonePlayerEntityReadyNotify { EntityId = session.EntityId }.ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneWeaponVisualSync1S2C, new ZoneWeaponVisualSyncNotify { PackedVisualGuids = ByteString.CopyFrom(packedVisual) }.ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneWeaponVisualSync2S2C, new ZoneWeaponVisualSyncNotify { PackedVisualGuids = ByteString.CopyFrom(packedVisual) }.ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZonePlayerStatsUpdateS2C, BuildStatsDeltaVitalsB(session).ToByteArray()),
-            new RawPacketFrame(WorldOpcodes.ZoneInputControlNotifyS2C, ReadOnlyMemory<byte>.Empty),
             new RawPacketFrame(WorldOpcodes.ZoneInputControlNotifyS2C, new ZoneInputControlNotify { UnknownField2 = 1 }.ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneActiveSkillBarNotifyS2C, BuildActiveSkillBar(session, unlockAll: true).ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneFeatureUnlockNotifyS2C, BuildFeatureUnlocks([148, 152, 142, 140, 120, 124, 122, 128]).ToByteArray()),
@@ -736,7 +831,7 @@ public sealed partial class WorldPacketRouter
             new RawPacketFrame(WorldOpcodes.ZoneReadySubAck15S2C, ReadOnlyMemory<byte>.Empty),
             new RawPacketFrame(WorldOpcodes.ZoneReadySubAck16S2C, ReadOnlyMemory<byte>.Empty),
             new RawPacketFrame(WorldOpcodes.ZoneReadySubAck17S2C, ReadOnlyMemory<byte>.Empty)
-        ];
+        ]);
 
         if (session.ZoneId == TutorialZoneId)
         {
@@ -828,6 +923,7 @@ public sealed partial class WorldPacketRouter
                 Sequence = 34,
                 Flag6 = 1
             }.ToByteArray()));
+            unlockBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneFeatureUnlockNotifyS2C, BuildFeatureUnlocks(OpenWorldRetailFeatureUnlocks).ToByteArray()));
             unlockBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneFeatureUnlockNotifyS2C, BuildFeatureUnlocks([148, 152, 142, 140, 120, 124, 128, 118]).ToByteArray()));
             unlockBatch.Add(new RawPacketFrame(WorldOpcodes.ZonePlayerUnlockPosNotifyS2C, new ZonePlayerUnlockPosNotify
             {
@@ -844,6 +940,9 @@ public sealed partial class WorldPacketRouter
             // and the player's own 0x12346F69 faction flags (#5=4 Player, verified [155] in kastleton.pcapng) so UE4 enables
             // F-key interaction on friendly NPCs, Waypoint Teleporters, and props.
             unlockBatch.Add(TutorialDirector.BuildOpenWorldContentsOpenSnapshot());
+            unlockBatch.Add(new RawPacketFrame(
+                WorldOpcodes.ZoneWeaponSwapStatsS2C,
+                EquipmentAndWeaponHandler.BuildWeaponSwapStatsReply(session, session.ActiveWeaponSlot).ToByteArray()));
             unlockBatch.Add(new RawPacketFrame(
                 WorldOpcodes.ZonePropStateFlagsNotifyS2C,
                 BuildPlayerFlagsNotify(session.EntityId)));
@@ -1103,6 +1202,7 @@ public sealed partial class WorldPacketRouter
 
             session.SpawnedNpcs.Clear();
             session.RespawningNpcs.Clear();
+            session.PendingCorpseDespawns.Clear();
             session.PendingPlayerHits.Clear();
             session.DefeatedTutorialNpcTemplates.Clear();
             session.PrimaryCombatNpcEntityId = 0;
@@ -1982,6 +2082,11 @@ public sealed partial class WorldPacketRouter
 
         const float hubRadiusCm = 25_000.0f;
         const float hubRadiusSq = hubRadiusCm * hubRadiusCm;
+        // Expand retail world_npcs.json streaming to 600m when C2S walking is encrypted (Anchor stays at the
+        // town waypoint while the player walks up to 484m into Kastleton outskirts); keep 250m when plaintext
+        // coordinates track the player live so neighboring hubs (e.g. Blackhowl Plains) stay cleanly isolated.
+        float retailSpawnRadiusCm = session.HasPlaintextPosition ? hubRadiusCm : 60_000.0f;
+        float retailSpawnRadiusSq = retailSpawnRadiusCm * retailSpawnRadiusCm;
         float px = session.HasPlaintextPosition ? session.X : session.AnchorX;
         float py = session.HasPlaintextPosition ? session.Y : session.AnchorY;
 
@@ -1993,13 +2098,14 @@ public sealed partial class WorldPacketRouter
             respawningIds.Add(r.EntityId);
         }
 
-        // 1. Stream retail-captured Zone 20212 NPCs & monsters from world_npcs.json (e.g. Kastleton 364 spawns)
-        //    within 250m AoI radius, preserving exact coordinates, yaw, HP, hostility, and patrol waypoints.
+        // 1. Stream retail-captured Zone 20212 NPCs & monsters from world_npcs.json (e.g. Kastleton town +
+        //    all 140 outskirts monsters up to 484m away) within 600m AoI radius, preserving exact
+        //    coordinates, yaw, HP, hostility, retail 0x12346F69 flags, and patrol waypoints.
         TryStreamKastletonFountainLocked(session, outboundBatch);
         TryStreamKastletonTeleportersLocked(session, outboundBatch);
         if (catalog.NpcSpawnsByEntity is { Count: > 0 } retailSpawns)
         {
-            const int maxSpawnsPerBatch = 500;
+            const int maxSpawnsPerBatch = 600;
             foreach (NpcSpawnDefinition def in retailSpawns.Values)
             {
                 if (spawnedTotal >= maxSpawnsPerBatch)
@@ -2016,7 +2122,7 @@ public sealed partial class WorldPacketRouter
 
                 float dx = px - def.X;
                 float dy = py - def.Y;
-                if (((dx * dx) + (dy * dy)) > hubRadiusSq)
+                if (((dx * dx) + (dy * dy)) > retailSpawnRadiusSq)
                 {
                     continue;
                 }
@@ -2065,12 +2171,11 @@ public sealed partial class WorldPacketRouter
                 }
 
                 outboundBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneNpcSpawnNotifyS2C, BuildNpcSpawnNotify(npcState).ToByteArray()));
-                if (!npcState.IsHostile)
-                {
-                    outboundBatch.Add(new RawPacketFrame(
-                        WorldOpcodes.ZonePropStateFlagsNotifyS2C,
-                        BuildFriendlyNpcFlagsNotify(npcState.EntityId, isTalandre: npcState.X > -350_000.0f)));
-                }
+                outboundBatch.Add(new RawPacketFrame(
+                    WorldOpcodes.ZonePropStateFlagsNotifyS2C,
+                    npcState.IsHostile
+                        ? BuildHostileNpcFlagsNotify(npcState.EntityId)
+                        : BuildFriendlyNpcFlagsNotify(npcState.EntityId, isTalandre: npcState.X > -350_000.0f)));
                 spawnedTotal++;
             }
         }
@@ -2166,12 +2271,11 @@ public sealed partial class WorldPacketRouter
                 }
 
                 outboundBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneNpcSpawnNotifyS2C, BuildNpcSpawnNotify(npcState).ToByteArray()));
-                if (!npcState.IsHostile)
-                {
-                    outboundBatch.Add(new RawPacketFrame(
-                        WorldOpcodes.ZonePropStateFlagsNotifyS2C,
-                        BuildFriendlyNpcFlagsNotify(npcState.EntityId, isTalandre: npcState.X > -350_000.0f)));
-                }
+                outboundBatch.Add(new RawPacketFrame(
+                    WorldOpcodes.ZonePropStateFlagsNotifyS2C,
+                    npcState.IsHostile
+                        ? BuildHostileNpcFlagsNotify(npcState.EntityId)
+                        : BuildFriendlyNpcFlagsNotify(npcState.EntityId, isTalandre: npcState.X > -350_000.0f)));
                 spawnedTotal++;
             }
         }

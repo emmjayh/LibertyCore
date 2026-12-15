@@ -21,6 +21,12 @@ public sealed class HttpCaptureMiddleware(
 
     public async Task InvokeAsync(HttpContext context)
     {
+        if (context.WebSockets.IsWebSocketRequest)
+        {
+            await next(context).ConfigureAwait(false);
+            return;
+        }
+
         var stopwatch = Stopwatch.StartNew();
         DateTimeOffset timestamp = DateTimeOffset.Now;
 

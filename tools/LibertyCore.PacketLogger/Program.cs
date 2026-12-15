@@ -23,7 +23,7 @@ static int PrintHelp()
           LibertyCore.PacketLogger [options]
 
         Options:
-          --mode <local|live>     Select LocalEmulator (local MITM proxies) or LivePassive (pktmon --pkt-size 0).
+          --mode <local|live|live-https>  Select LocalEmulator, LivePassive (pktmon), or LiveHttpsMitm (live 443 plaintext capture).
           --no-redact             Disable masking of Authorization, Cookie, Set-Cookie, and Proxy-Authorization headers.
           --split-frames          Enable packet frame splitting using docs/PROTOCOL.md (or FrameHeaderOverride).
           --no-kill-existing      Exit cleanly instead of terminating an already running LibertyCore.PacketLogger instance.
@@ -80,6 +80,19 @@ static async Task<int> RunPacketLoggerAsync(CliRunOptions cliOptions)
     Console.CancelKeyPress += OnCancelKeyPress;
     try
     {
+        if (config.Mode == CaptureOperationMode.LiveHttpsMitm)
+        {
+            Console.WriteLine("LibertyCore.PacketLogger starting...");
+            Console.WriteLine("  Mode:         LiveHttpsMitm (plaintext HTTPS/WebSocket passthrough -> real NCSoft servers)");
+            Console.WriteLine($"  Config:       {configPath}");
+            Console.WriteLine($"  Captures Dir: {capturesDirectory}");
+
+            return await LiveHttpsMitmServer.RunAsync(
+                capturesDirectory,
+                config.RedactCredentials,
+                cts.Token).ConfigureAwait(false);
+        }
+
         if (config.Mode == CaptureOperationMode.LivePassive)
         {
             Console.WriteLine("LibertyCore.PacketLogger starting...");
@@ -109,14 +122,20 @@ static CaptureOperationMode PromptModeIfInteractive(CaptureOperationMode default
         return defaultMode;
     }
 
-    int defaultChoice = defaultMode == CaptureOperationMode.LivePassive ? 2 : 1;
+    int defaultChoice = defaultMode switch
+    {
+        CaptureOperationMode.LivePassive => 2,
+        CaptureOperationMode.LiveHttpsMitm => 3,
+        _ => 1
+    };
     Console.WriteLine("Select LibertyCore.PacketLogger Mode:");
     Console.WriteLine("  [1] Local Emulator       (bind ports 443, 80, 9000, 10000 -> 127.0.0.1 ControlApi/Gateway)");
     Console.WriteLine("  [2] Live Passive Capture (no MITM bind; pktmon --pkt-size 0 on configured LiveCapturePorts)");
+    Console.WriteLine("  [3] Live HTTPS MITM      (bind 127.0.0.1:443 -> real NCSoft servers; plaintext HTTP/WebSocket log)");
 
     while (true)
     {
-        Console.Write($"Enter choice [1/2] (Enter = {defaultChoice} {defaultMode}): ");
+        Console.Write($"Enter choice [1/2/3] (Enter = {defaultChoice} {defaultMode}): ");
         string? input = Console.ReadLine()?.Trim();
         if (string.IsNullOrEmpty(input))
         {

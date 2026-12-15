@@ -195,14 +195,10 @@ public sealed partial class WorldPacketRouter(
                 return HandleWeaponSwap(session, outboundWriter, frame.Opcode);
 
             case WorldOpcodes.ZoneClientStateNotifyC2S:
-                // TODO: Unverified wire field — C2S 0x12347D81 (3-4B encrypted) fires when pressing Y (WeaponSwap) in local builds (124341/131835 logs); 0x12344436 remains the live 231357 swap opcode.
-                if (session.CutsceneCompleted)
-                {
-                    return HandleWeaponSwap(session, outboundWriter, frame.Opcode);
-                }
-
+                // 0x12347D81 fires on RMB/camera/target state updates in Action Mode; do NOT swap weapons on it
+                // (manual 'Y' weapon swap uses verified retail 0x12344436 ZoneWeaponSwapRequestC2S).
                 logger.LogDebug(
-                    "World [C2S] Pre-unlock state notify 0x{Opcode:X8} ({Len}B) on session {SessionId}.",
+                    "World [C2S] Client state notify 0x{Opcode:X8} ({Len}B) on session {SessionId}.",
                     frame.Opcode,
                     frame.Payload.Length,
                     session.SessionId);
@@ -337,7 +333,26 @@ public sealed partial class WorldPacketRouter(
                 return HandleGrappleCast(session, outboundWriter);
 
             case WorldOpcodes.ZoneEntityWarpRequestC2S:
-                return HandleEntityWarpRequest(session, outboundWriter);
+                return HandleEntityWarpRequest(session, frame.Payload, outboundWriter);
+
+            case WorldOpcodes.ZoneWaypointTeleportPrepareC2S:
+                return HandleWaypointTeleportPrepare(session, frame.Payload, outboundWriter);
+
+            case WorldOpcodes.ZoneWaypointTeleportExecuteC2S:
+                return HandleWaypointTeleportExecute(session, frame.Payload, outboundWriter);
+
+            case WorldOpcodes.ZoneRegionViewCompleteC2S:
+                return HandleRegionViewComplete(session, outboundWriter);
+
+            case WorldOpcodes.ZoneNoticeboardQueryC2S:
+                return HandleNoticeboardQuery(session, frame.Payload, outboundWriter);
+
+            case WorldOpcodes.ZoneNoticeboardCloseC2S:
+                return HandleNoticeboardClose(session, outboundWriter);
+
+            case WorldOpcodes.ZoneUiBoardSyncC2S:
+                outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.ZoneUiBoardSyncAckS2C, ReadOnlyMemory<byte>.Empty));
+                return true;
 
             case WorldOpcodes.ZonePropInteract1C2S:
                 if (IsInteractingWithKastletonFountain(session))

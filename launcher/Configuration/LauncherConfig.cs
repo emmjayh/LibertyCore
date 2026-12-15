@@ -10,7 +10,8 @@ namespace LibertyCore.Launcher.Configuration;
 public enum LauncherOperationMode
 {
     LocalEmulator,
-    LivePassive
+    LivePassive,
+    LiveHttpsMitm
 }
 
 /// <summary>
@@ -164,7 +165,7 @@ public static class LauncherConfigLoader
                     if (!TryParseMode(args[i], out LauncherOperationMode parsedMode))
                     {
                         return new CliParseError(
-                            $"Invalid mode '{args[i]}'. Expected 'local' (LocalEmulator) or 'live' (LivePassive).");
+                            $"Invalid mode '{args[i]}'. Expected 'local' (LocalEmulator), 'live' (LivePassive), or 'live-https' (LiveHttpsMitm).");
                     }
 
                     modeOverride = parsedMode;
@@ -212,6 +213,13 @@ public static class LauncherConfigLoader
             case "livepassive":
             case "2":
                 mode = LauncherOperationMode.LivePassive;
+                return true;
+
+            case "live-https":
+            case "livehttps":
+            case "livehttpsmitm":
+            case "3":
+                mode = LauncherOperationMode.LiveHttpsMitm;
                 return true;
 
             default:

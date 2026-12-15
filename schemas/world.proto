@@ -501,6 +501,7 @@ message ZoneActiveSkillEntry {
   uint32 skill_id = 1;
   uint32 equipped_variant_or_flag = 2; // 1 = learned/default, or equipped skill variant/slot ID (e.g. 1936926228 for Greatsword Q Iron Point Parry)
   int32 unknown_field_3 = 3;           // Verified: 1 on active weapon's auto-attack base entry
+  int32 active_weapon_glow = 4;        // Verified [30] in kastleton.pcapng: 1 = active main weapon skill bar background glow/highlight
   int32 unknown_field_6 = 6;           // Verified: 6 = inactive/wrong equipped weapon lock ("Skill cannot be used due to currently equipped weapon"); 5 = in-cast/busy; 8 = cutscene/disabled; 2 = cooldown/state
 }
 
@@ -1029,25 +1030,58 @@ message ZoneMorphTransformNotify {
   ZoneMorphPhysicsBlock physics = 8;  // Verified: present on morph activate (1.35f, 1.0f)
 }
 
-// [S2C] Wire opcode 0x12347A6C (port 11000) — ESC -> Escape safe-point warp destination
-// (verified captures/tcp_10000-11000-11003_live_20261213_121929.pcapng [288]).
+// [S2C] Wire opcode 0x12347A6C (port 11000) — ESC -> Escape / Waypoint safe-point warp destination
+// (verified captures/tcp_10000-11000-11003_live_20261213_121929.pcapng [288] & captures/chatnoticeboard.pcapng [7697]).
 message ZoneEscapeWarpNotify {
   WorldVector3 destination = 1; // Verified: destination world coordinates (X, Y, Z)
-  uint64 zone_guid = 2;         // TODO: Unverified wire field — observed 242411974899286249
-  uint64 sub_zone_guid = 3;     // TODO: Unverified wire field — observed 242411974899286249
-  uint32 reason = 5;            // TODO: Unverified wire field — observed 13 (Escape)
-  uint32 flag_7 = 7;            // TODO: Unverified wire field — observed 1
+  uint64 zone_guid = 2;         // TODO: Unverified wire field — observed 242411974899286249 / 245226359597969177
+  uint64 sub_zone_guid = 3;     // TODO: Unverified wire field — observed 242411974899286249 / 245226359597969177
+  uint32 heading = 4;           // Verified: destination heading/yaw (observed 47330 in chatnoticeboard.pcapng [7697])
+  uint32 reason = 5;            // Verified: 13 (Escape), 11 (Waypoint / Blue Teleporter)
+  string waypoint_key = 6;      // Verified: e.g. "LM_L04_Waypoint_B01"
+  uint32 flag_7 = 7;            // Verified: 1 (Escape), 6 (Waypoint fast-travel)
 }
 
 // Nested wrapper inside ZoneEscapePositionConfirm (0x12347A79 #1).
 message ZoneEscapePositionWrapper {
   WorldVector3 position = 1;
+  uint32 heading = 2;           // Verified: destination heading/yaw (chatnoticeboard.pcapng [5203], [7720])
 }
 
-// [S2C] Wire opcode 0x12347A79 (port 11000) — Position confirmation after C2S 0x12347A6D Escape warp ack
-// (verified captures/tcp_10000-11000-11003_live_20261213_121929.pcapng [292]).
+// [S2C] Wire opcode 0x12347A79 (port 11000) — Position confirmation after C2S 0x12347A6D Escape/Waypoint warp ack
+// (verified captures/tcp_10000-11000-11003_live_20261213_121929.pcapng [292] & captures/chatnoticeboard.pcapng [7720]).
 message ZoneEscapePositionConfirm {
   ZoneEscapePositionWrapper position_wrapper = 1;
+}
+
+// [S2C] Wire opcode 0x12347A43 (port 11000) — World Map ('M') Waypoint fast-travel prepare ack
+// (verified captures/chatnoticeboard.pcapng [7399]).
+message ZoneWaypointTeleportPrepareResponse {
+  uint64 waypoint_guid = 1; // Verified: waypoint target GUID (e.g. 0x15A3380127C865DD)
+}
+
+// [S2C] Wire opcode 0x12347A45 (port 11000) — World Map ('M') Waypoint fast-travel execute response
+// (verified captures/chatnoticeboard.pcapng [7451]).
+message ZoneWaypointTeleportExecuteResponse {
+  uint64 waypoint_guid = 1;     // Verified: waypoint target GUID
+  uint32 warp_type = 3;         // Verified: 6 (Waypoint fast-travel)
+  WorldVector3 destination = 4; // Verified: destination world coordinates (X, Y, Z)
+  uint32 heading = 5;           // Verified: destination heading/yaw
+}
+
+// [S2C] Wire opcode 0x12346F02 (port 11000) — Waypoint Stone RegionView cutscene & fog unlock trigger
+// (verified captures/chatnoticeboard.pcapng [8169]).
+message ZoneRegionViewStartNotify {
+  uint32 territory_fog_uid = 1; // Verified: TLTerritoryFog UID (e.g. 69 = Herba Village)
+  string sequence_name = 2;     // Verified: e.g. "L04_RegionView_01_HerbaVillage"
+}
+
+// [S2C] Wire opcode 0x1234677B (port 11000) — Solisium Noticeboard / Special Shop promotion listing
+// (verified captures/chatnoticeboard.pcapng [2370], [2399], [2438]).
+message ZoneNoticeboardResponse {
+  repeated bytes entries = 2;   // TODO: Unverified inner item fields — raw promotion/noticeboard entries
+  string filter_tag = 5;        // Verified: "None"
+  string board_key = 6;         // Verified: e.g. "c_0127_Pack", "c_0127_bd", "BattlePass_Ver27_Ticket"
 }
 
 // [S2C] Wire opcode 0x1234686E (port 11000) — Skills Menu ('K') sync response to C2S 0x1234686D

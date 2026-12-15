@@ -1,6 +1,7 @@
 using System.Threading.Channels;
 using Google.Protobuf;
 using LibertyCore.Shared.Packets;
+using LibertyCore.Shared.Persistence;
 using LibertyCore.Shared.Protocol;
 using LibertyCore.Shared.World;
 using Microsoft.Extensions.Logging;
@@ -360,7 +361,8 @@ public sealed partial class WorldPacketRouter
 
     private static byte[] BuildPropInteractableFlagsPayload(ulong entityId)
     {
-        byte[] inner = Convert.FromHexString("08021001280C38024002");
+        // Verified [6153] in captures/kastleton.pcapng: exact initial 0x12346F69 flags on Waypoint/Prop spawn.
+        byte[] inner = Convert.FromHexString("08021001280C3802");
         using var ms = new MemoryStream(24);
         using (var cos = new CodedOutputStream(ms, leaveOpen: true))
         {
@@ -394,11 +396,27 @@ public sealed partial class WorldPacketRouter
                     return true;
                 }
 
-                // Do not hijack explicit interactions targeting a different NPC/prop unless this is a dedicated Hook keypress (0x12347173).
+                // Only yield to CurrentTargetEntityId if it points to the Kastleton Fountain or a currently alive
+                // friendly NPC (so a stale monster/out-of-range target never blocks F-key Waypoint interaction).
                 if (!hooksOnly)
                 {
-                    return false;
+                    if (session.CurrentTargetEntityId == KastletonFountainEntityId ||
+                        (session.SpawnedNpcs.TryGetValue(session.CurrentTargetEntityId, out NpcRuntimeState? targetNpc) &&
+                         targetNpc.CurrentHp > 0 && !targetNpc.IsHostile))
+                    {
+                        return false;
+                    }
                 }
+            }
+
+            // Preserve active multi-step Waypoint/Teleporter interaction (7178 -> 717A -> 717C) on the same prop.
+            if (session.LastInteractedKastletonPropId != 0 &&
+                session.SpawnedKastletonProps.Contains(session.LastInteractedKastletonPropId) &&
+                KastletonTeleportersById.TryGetValue(session.LastInteractedKastletonPropId, out KastletonTeleporterProp? activeProp) &&
+                (!hooksOnly || activeProp.Kind is KastletonPropKind.GrappleHookDefault or KastletonPropKind.GrappleHookHigher))
+            {
+                resolved = activeProp;
+                return true;
             }
 
             float px = session.HasPlaintextPosition ? session.X : session.AnchorX;
@@ -417,12 +435,11 @@ public sealed partial class WorldPacketRouter
                     continue;
                 }
 
-                if (candidate.Kind == KastletonPropKind.RegionStone)
-                {
-                    continue;
-                }
-
-                float maxRangeCm = isHook ? 4500.0f : 2500.0f;
+                // When walking with encrypted C2S movement, AnchorX/Y stays at the hub arrival point while
+                // the player walks up to 484m to neighboring Waypoints/Portals/RegionStones.
+                float maxRangeCm = !session.HasPlaintextPosition
+                    ? 60_000.0f
+                    : (isHook ? 4500.0f : 2500.0f);
                 float dx = px - candidate.X;
                 float dy = py - candidate.Y;
                 float distSq = (dx * dx) + (dy * dy);
@@ -451,7 +468,7 @@ public sealed partial class WorldPacketRouter
             session.LastInteractedKastletonPropId = prop.EntityId;
         }
 
-        byte[] payload = prop.Kind is KastletonPropKind.WaypointStone or KastletonPropKind.BluePortal
+        byte[] payload = prop.Kind is KastletonPropKind.WaypointStone or KastletonPropKind.BluePortal or KastletonPropKind.RegionStone
             ? BuildWaypointPrompt1Payload(prop)
             : BuildHookPrompt1Payload(prop);
 
@@ -475,7 +492,7 @@ public sealed partial class WorldPacketRouter
             session.LastInteractedKastletonPropId = prop.EntityId;
         }
 
-        byte[] payload = prop.Kind is KastletonPropKind.WaypointStone or KastletonPropKind.BluePortal
+        byte[] payload = prop.Kind is KastletonPropKind.WaypointStone or KastletonPropKind.BluePortal or KastletonPropKind.RegionStone
             ? BuildWaypointPrompt2Payload(prop, seq)
             : BuildHookPrompt2Payload(prop, seq);
 
@@ -495,6 +512,11 @@ public sealed partial class WorldPacketRouter
         if (prop.Kind is KastletonPropKind.GrappleHookDefault or KastletonPropKind.GrappleHookHigher)
         {
             return ExecuteKastletonHookZip(session, prop, outboundWriter);
+        }
+
+        if (prop.Kind == KastletonPropKind.RegionStone)
+        {
+            return ExecuteRegionStoneExplore(session, prop, outboundWriter);
         }
 
         return ExecuteKastletonWaypointOrPortalTeleport(session, prop, outboundWriter);
@@ -528,6 +550,7 @@ public sealed partial class WorldPacketRouter
             propId = session.LastInteractedKastletonPropId != 0
                 ? session.LastInteractedKastletonPropId
                 : session.CurrentTargetEntityId;
+            session.LastInteractedKastletonPropId = 0;
         }
 
         if (propId == 0)
@@ -546,6 +569,47 @@ public sealed partial class WorldPacketRouter
         return true;
     }
 
+    private bool ExecuteRegionStoneExplore(
+        WorldSessionState session,
+        KastletonTeleporterProp prop,
+        ChannelWriter<RawPacketFrame> outboundWriter)
+    {
+        uint fogUid = 69u;
+        string sequenceName = "L04_RegionView_01_HerbaVillage";
+        lock (session.SyncRoot)
+        {
+            session.UnlockedKastletonWaypoints.Add(prop.EntityId);
+            string lookupKey = !string.IsNullOrEmpty(prop.ActionKey) ? prop.ActionKey : "Open_Field_GD_A06";
+            if (LibertyCore.World.OpenWorld.MapExplorationCatalog.Instance.RegionsByKey.TryGetValue(lookupKey, out var region))
+            {
+                session.DiscoveredFogUids.Add(region.Uid);
+                fogUid = unchecked((uint)region.Uid);
+                sequenceName = lookupKey.Contains("L04", StringComparison.OrdinalIgnoreCase)
+                    ? "L04_RegionView_01_HerbaVillage"
+                    : "GD_RegionView_01_CastlerTown";
+            }
+            session.LastInteractedKastletonPropId = 0;
+        }
+
+        // Verified from captures/chatnoticeboard.pcapng [8167..8169]:
+        // 0x1234717D (PropInteract3Ack) + 0x1234717F (#2=1) + 0x12346F02 (ZoneRegionViewStartNotify)
+        List<RawPacketFrame> batch =
+        [
+            new RawPacketFrame(WorldOpcodes.ZonePropInteract3S2C, BuildPropInteract3AckPayload(prop.EntityId, prop.CompleteCode != 0 ? prop.CompleteCode : 1200033u)),
+            new RawPacketFrame(WorldOpcodes.ZonePropStateNotifyS2C, new ZonePropStateNotify { PropEntityId = prop.EntityId, StateName = prop.StateName, StateFlag = 4 }.ToByteArray()),
+            new RawPacketFrame(WorldOpcodes.ZonePropInteract4S2C, new byte[] { 0x10, 0x01 }),
+            new RawPacketFrame(
+                WorldOpcodes.ZoneRegionViewStartNotifyS2C,
+                new ZoneRegionViewStartNotify
+                {
+                    TerritoryFogUid = fogUid,
+                    SequenceName = sequenceName
+                }.ToByteArray())
+        ];
+        outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.Lz4BatchS2C, Lz4BlockCodec.EncodeBatchedFrames(batch.ToArray())));
+        return true;
+    }
+
     private bool ExecuteKastletonWaypointOrPortalTeleport(
         WorldSessionState session,
         KastletonTeleporterProp prop,
@@ -554,11 +618,14 @@ public sealed partial class WorldPacketRouter
         DateTimeOffset now = DateTimeOffset.UtcNow;
         List<RawPacketFrame> batch = [];
 
-        // 1. Acknowledge prop interaction completion (0x1234717D)
+        // 1. Acknowledge prop interaction completion (0x1234717D) & confirm Waypoint Stone active state (0x12346F7C)
         uint completeCode = prop.CompleteCode != 0 ? prop.CompleteCode : (prop.ActionId != 0 ? prop.ActionId : 1200058u);
         batch.Add(new RawPacketFrame(
             WorldOpcodes.ZonePropInteract3S2C,
             BuildPropInteract3AckPayload(prop.EntityId, completeCode)));
+        batch.Add(new RawPacketFrame(
+            WorldOpcodes.ZonePropStateNotifyS2C,
+            new ZonePropStateNotify { PropEntityId = prop.EntityId, StateName = prop.StateName, StateFlag = 4 }.ToByteArray()));
 
         uint heading;
         lock (session.SyncRoot)
@@ -569,7 +636,7 @@ public sealed partial class WorldPacketRouter
             {
                 session.DiscoveredFogUids.Add(fogRegion.Uid);
             }
-            session.LastInteractedKastletonPropId = prop.EntityId;
+            session.LastInteractedKastletonPropId = 0;
             session.X = prop.DestX;
             session.Y = prop.DestY;
             session.Z = prop.DestZ;
@@ -910,5 +977,340 @@ public sealed partial class WorldPacketRouter
             cos.WriteBytes(ByteString.CopyFrom(link));
         }
         return ms.ToArray();
+    }
+
+    // Verified from captures/chatnoticeboard.pcapng [7386->7399]:
+    // World Map ('M') Waypoint Fast-Travel Prepare (C2S 0x12347A42 -> S2C 0x12347A43).
+    private bool HandleWaypointTeleportPrepare(
+        WorldSessionState session,
+        ReadOnlyMemory<byte> payload,
+        ChannelWriter<RawPacketFrame> outboundWriter)
+    {
+        ulong waypointGuid = TryReadFirstVarintField(payload.Span, out ulong parsedGuid) && parsedGuid != 0
+            ? parsedGuid
+            : 1559151473613891037UL; // Verified retail LM_L04_Waypoint_B01 GUID from chatnoticeboard.pcapng [7399]
+
+        TeleportTemplateRecord? target = ResolveWaypointTeleportDestination(session, payload.Span, waypointGuid);
+
+        lock (session.SyncRoot)
+        {
+            session.PendingWaypointTeleportGuid = waypointGuid;
+            session.PendingWaypointTeleportTarget = target;
+        }
+
+        outboundWriter.TryWrite(new RawPacketFrame(
+            WorldOpcodes.ZoneWaypointTeleportPrepareS2C,
+            new ZoneWaypointTeleportPrepareResponse
+            {
+                WaypointGuid = waypointGuid
+            }.ToByteArray()));
+
+        logger.LogInformation(
+            "World [C2S] WaypointTeleportPrepare (0x{Opcode:X8}) -> [S2C] 0x{Resp:X8} (Guid=0x{Guid:X}, Dest={Dest}) on session {SessionId}.",
+            WorldOpcodes.ZoneWaypointTeleportPrepareC2S,
+            WorldOpcodes.ZoneWaypointTeleportPrepareS2C,
+            waypointGuid,
+            target?.NameKey ?? "fallback",
+            session.SessionId);
+        return true;
+    }
+
+    // Verified from captures/chatnoticeboard.pcapng [7443->7451 + 7697]:
+    // World Map ('M') Waypoint Fast-Travel Execute (C2S 0x12347A44 -> S2C 0x12347A45 + 0x12347A6C + 0x12344432).
+    private bool HandleWaypointTeleportExecute(
+        WorldSessionState session,
+        ReadOnlyMemory<byte> payload,
+        ChannelWriter<RawPacketFrame> outboundWriter)
+    {
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        ulong waypointGuid;
+        TeleportTemplateRecord? target;
+        float destX;
+        float destY;
+        float destZ;
+        uint heading;
+        string waypointKey;
+        List<RawPacketFrame> batch = [];
+
+        lock (session.SyncRoot)
+        {
+            waypointGuid = TryReadFirstVarintField(payload.Span, out ulong parsedGuid) && parsedGuid != 0
+                ? parsedGuid
+                : (session.PendingWaypointTeleportGuid != 0 ? session.PendingWaypointTeleportGuid : 1559151473613891037UL);
+
+            target = ResolveWaypointTeleportDestination(session, payload.Span, waypointGuid)
+                ?? session.PendingWaypointTeleportTarget;
+
+            if (target is not null)
+            {
+                destX = target.PosX;
+                destY = target.PosY;
+                destZ = target.PosZ;
+                heading = 47330u;
+                waypointKey = target.NameKey;
+                if (LibertyCore.World.OpenWorld.MapExplorationCatalog.Instance.TryFindRegionForTeleportKey(target.NameKey, out var fogRegion) &&
+                    fogRegion is not null)
+                {
+                    session.DiscoveredFogUids.Add(fogRegion.Uid);
+                }
+            }
+            else
+            {
+                // Fallback to Kastleton / Herba Village retail Waypoint coordinates
+                bool nearKastleton = MathF.Abs(session.X - (-469100f)) < 50_000f;
+                if (nearKastleton)
+                {
+                    destX = -267822.91f;
+                    destY = 364832.62f;
+                    destZ = -26856.71f;
+                    heading = 47330u;
+                    waypointKey = "LM_L04_Waypoint_B01";
+                }
+                else
+                {
+                    destX = -469100.0f;
+                    destY = 547150.0f;
+                    destZ = -39610.0f;
+                    heading = 16558u;
+                    waypointKey = "LM_GD_Waypoint_B01";
+                }
+            }
+
+            session.PendingWaypointTeleportGuid = 0;
+            session.PendingWaypointTeleportTarget = null;
+            session.X = destX;
+            session.Y = destY;
+            session.Z = destZ;
+            session.AnchorX = destX;
+            session.AnchorY = destY;
+            session.AnchorZ = destZ;
+            session.Heading = heading;
+            session.HasPlaintextPosition = true;
+            session.CurrentTargetEntityId = 0;
+            session.PendingPlayerHits.Clear();
+            session.PendingCastEndAtUtc = null;
+            session.ActionLockUntilUtc = DateTimeOffset.MinValue;
+            session.InCombatStance = false;
+            session.DashGraceUntilUtc = now.AddSeconds(4);
+            session.EncryptedMoveCreditCm = 0.0f;
+            session.EncryptedStepsWithoutCast = 0;
+
+            var destVec = new WorldVector3 { X = destX, Y = destY, Z = destZ };
+
+            batch.Add(new RawPacketFrame(
+                WorldOpcodes.ZoneWaypointTeleportExecuteS2C,
+                new ZoneWaypointTeleportExecuteResponse
+                {
+                    WaypointGuid = waypointGuid,
+                    WarpType = 6u,
+                    Destination = destVec,
+                    Heading = heading
+                }.ToByteArray()));
+
+            batch.Add(new RawPacketFrame(
+                WorldOpcodes.ZoneEscapeWarpNotifyS2C,
+                new ZoneEscapeWarpNotify
+                {
+                    Destination = destVec,
+                    ZoneGuid = 245226359597969177UL,
+                    SubZoneGuid = 245226359597969177UL,
+                    Heading = heading,
+                    Reason = 11u,
+                    WaypointKey = waypointKey,
+                    Flag7 = 6u
+                }.ToByteArray()));
+
+            batch.Add(new RawPacketFrame(WorldOpcodes.ZoneEscapeTeleportTriggerS2C, ReadOnlyMemory<byte>.Empty));
+
+            TryStreamNearbyOpenWorldHubsLocked(session, gameDataRepository, batch);
+        }
+
+        outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.Lz4BatchS2C, Lz4BlockCodec.EncodeBatchedFrames(batch.ToArray())));
+        logger.LogInformation(
+            "World [C2S] WaypointTeleportExecute (0x{Opcode:X8}) -> [S2C] 0x{Exec:X8} + 0x{Warp:X8} ({Key} @ {X:F1},{Y:F1},{Z:F1}) on session {SessionId}.",
+            WorldOpcodes.ZoneWaypointTeleportExecuteC2S,
+            WorldOpcodes.ZoneWaypointTeleportExecuteS2C,
+            WorldOpcodes.ZoneEscapeWarpNotifyS2C,
+            waypointKey,
+            destX,
+            destY,
+            destZ,
+            session.SessionId);
+        return true;
+    }
+
+    // Verified from captures/chatnoticeboard.pcapng [8331->8342+8343]:
+    // C2S 0x12346F03 (0B) -> S2C 0x1234717F (#2=1) + S2C 0x12346FFC (0B).
+    private bool HandleRegionViewComplete(
+        WorldSessionState session,
+        ChannelWriter<RawPacketFrame> outboundWriter)
+    {
+        RawPacketFrame[] batch =
+        [
+            new RawPacketFrame(WorldOpcodes.ZonePropInteract4S2C, new byte[] { 0x10, 0x01 }),
+            new RawPacketFrame(WorldOpcodes.ZoneRegionViewCompleteAckS2C, ReadOnlyMemory<byte>.Empty)
+        ];
+        outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.Lz4BatchS2C, Lz4BlockCodec.EncodeBatchedFrames(batch)));
+        logger.LogInformation(
+            "World [C2S] RegionViewComplete (0x{Opcode:X8}) -> [S2C] 0x{Ack1:X8} + 0x{Ack2:X8} on session {SessionId}.",
+            WorldOpcodes.ZoneRegionViewCompleteC2S,
+            WorldOpcodes.ZonePropInteract4S2C,
+            WorldOpcodes.ZoneRegionViewCompleteAckS2C,
+            session.SessionId);
+        return true;
+    }
+
+    // Verified from captures/chatnoticeboard.pcapng [2368->2370], [2396->2399], [2437->2438]:
+    // Solisium Noticeboard / Special Shop promotions query (C2S 0x1234677A -> S2C 0x1234677B).
+    private bool HandleNoticeboardQuery(
+        WorldSessionState session,
+        ReadOnlyMemory<byte> payload,
+        ChannelWriter<RawPacketFrame> outboundWriter)
+    {
+        string boardKey = TryReadBoardKeyString(payload.Span) ?? "c_0127_Pack";
+        var response = new ZoneNoticeboardResponse
+        {
+            FilterTag = "None",
+            BoardKey = boardKey
+        };
+
+        outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.ZoneNoticeboardResponseS2C, response.ToByteArray()));
+        logger.LogInformation(
+            "World [C2S] NoticeboardQuery (0x{Opcode:X8}, {Len}B) -> [S2C] 0x{Resp:X8} (BoardKey={BoardKey}) on session {SessionId}.",
+            WorldOpcodes.ZoneNoticeboardQueryC2S,
+            payload.Length,
+            WorldOpcodes.ZoneNoticeboardResponseS2C,
+            boardKey,
+            session.SessionId);
+        return true;
+    }
+
+    // Verified from captures/chatnoticeboard.pcapng [2391->2392], [2411->2412], [2455->2456]:
+    // Solisium Noticeboard close (C2S 0x1234677C -> S2C 0x1234677D).
+    private bool HandleNoticeboardClose(
+        WorldSessionState session,
+        ChannelWriter<RawPacketFrame> outboundWriter)
+    {
+        outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.ZoneNoticeboardCloseAckS2C, ReadOnlyMemory<byte>.Empty));
+        logger.LogDebug(
+            "World [C2S] NoticeboardClose (0x{Opcode:X8}) -> [S2C] 0x{Ack:X8} on session {SessionId}.",
+            WorldOpcodes.ZoneNoticeboardCloseC2S,
+            WorldOpcodes.ZoneNoticeboardCloseAckS2C,
+            session.SessionId);
+        return true;
+    }
+
+    private TeleportTemplateRecord? ResolveWaypointTeleportDestination(
+        WorldSessionState session,
+        ReadOnlySpan<byte> payload,
+        ulong waypointGuid)
+    {
+        if (gameDataRepository is null)
+        {
+            return null;
+        }
+
+        if (TryDecodeWaypointWarpRequest(payload, gameDataRepository, out TeleportTemplateRecord? decoded) && decoded is not null)
+        {
+            return decoded;
+        }
+
+        if (waypointGuid <= int.MaxValue && gameDataRepository.Teleports.TryGetValue((int)waypointGuid, out TeleportTemplateRecord? byId))
+        {
+            return byId;
+        }
+
+        // If C2S payload is still encrypted, prefer Herba Village when currently in Kastleton, or Kastleton otherwise.
+        float curX = session.HasPlaintextPosition ? session.X : session.AnchorX;
+        string preferredKey = MathF.Abs(curX - (-469100f)) < 50_000f
+            ? "L04_B01"
+            : "CastlerTown";
+
+        foreach (TeleportTemplateRecord record in gameDataRepository.Teleports.Values)
+        {
+            if (!string.IsNullOrEmpty(record.NameKey) &&
+                record.NameKey.Contains(preferredKey, StringComparison.OrdinalIgnoreCase))
+            {
+                return record;
+            }
+        }
+
+        return null;
+    }
+
+    private static bool TryReadFirstVarintField(ReadOnlySpan<byte> payload, out ulong value)
+    {
+        value = 0;
+        if (payload.Length < 2)
+        {
+            return false;
+        }
+
+        try
+        {
+            var cis = new CodedInputStream(payload.ToArray());
+            while (!cis.IsAtEnd)
+            {
+                uint tag = cis.ReadTag();
+                if (tag == 0)
+                {
+                    break;
+                }
+
+                if (WireFormat.GetTagWireType(tag) == WireFormat.WireType.Varint)
+                {
+                    value = cis.ReadUInt64();
+                    return value != 0;
+                }
+
+                cis.SkipLastField();
+            }
+        }
+        catch (InvalidProtocolBufferException)
+        {
+            return false;
+        }
+
+        return false;
+    }
+
+    private static string? TryReadBoardKeyString(ReadOnlySpan<byte> payload)
+    {
+        if (payload.Length < 2)
+        {
+            return null;
+        }
+
+        try
+        {
+            var cis = new CodedInputStream(payload.ToArray());
+            while (!cis.IsAtEnd)
+            {
+                uint tag = cis.ReadTag();
+                if (tag == 0)
+                {
+                    break;
+                }
+
+                if (WireFormat.GetTagWireType(tag) == WireFormat.WireType.LengthDelimited)
+                {
+                    string candidate = cis.ReadString();
+                    if (!string.IsNullOrWhiteSpace(candidate) && candidate.Length <= 64 && candidate.All(c => c >= 0x20 && c < 0x7F))
+                    {
+                        return candidate;
+                    }
+                }
+                else
+                {
+                    cis.SkipLastField();
+                }
+            }
+        }
+        catch (InvalidProtocolBufferException)
+        {
+            return null;
+        }
+
+        return null;
     }
 }

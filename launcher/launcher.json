@@ -35,6 +35,22 @@
     {
       "ip": "127.0.0.1",
       "domain": "tlcrash.gg.nc.com"
+    },
+    {
+      "ip": "127.0.0.1",
+      "domain": "lime-tl-api.plaync.com"
+    },
+    {
+      "ip": "127.0.0.1",
+      "domain": "lime-tl-pub.plaync.com"
+    },
+    {
+      "ip": "127.0.0.1",
+      "domain": "fizz-download.playnccdn.com"
+    },
+    {
+      "ip": "127.0.0.1",
+      "domain": "tl.plaync.com"
     }
   ],
   "loopbackIpAliases": [

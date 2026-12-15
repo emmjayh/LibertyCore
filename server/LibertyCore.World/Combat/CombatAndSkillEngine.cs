@@ -19,11 +19,21 @@ public sealed class CombatAndSkillEngine(
     TutorialDirector tutorialDirector,
     IGameDataRepository? gameDataRepository = null)
 {
+    /// <summary>
+    /// Verified from captures/tcp_10000-11000-11003_live_20261205_231357.pcapng ([755->840] +8301ms,
+    /// [764->845] +8323ms, [772->846] +8282ms, [919] +8240ms): retail keeps a slain monster's actor
+    /// alive for ~8.3s after 0x12346F6D before sending 0x12346F7B (ZoneEntityDespawnNotifyS2C) so UE4
+    /// can play the full death animation, ragdoll collapse, and dissolve VFX.
+    /// </summary>
+    public static readonly TimeSpan RetailCorpseDespawnDelay = TimeSpan.FromMilliseconds(8300);
+
     public void StepPendingPlayerHits(
         WorldSessionState session,
         ChannelWriter<RawPacketFrame> outboundWriter,
         DateTimeOffset now)
     {
+        StepPendingCorpseDespawns(session, outboundWriter, now);
+
         for (int i = 0; i < session.PendingPlayerHits.Count; i++)
         {
             PendingPlayerSkillImpact impact = session.PendingPlayerHits[i];
@@ -313,13 +323,19 @@ public sealed class CombatAndSkillEngine(
                         Sequence = 26,
                         Flag6 = 1
                     }.ToByteArray()));
+                // Retail 231357.pcapng [757]/[921]: clear the slain monster's active hostile combat state (1905467286u)
+                // while deferring 0x12346F7B (ZoneEntityDespawnNotifyS2C) by ~8.3s so UE4 plays the full death
+                // animation, ragdoll fall, and dissolve death effect instead of popping the actor out on frame 0.
                 outboundWriter.TryWrite(new RawPacketFrame(
-                    WorldOpcodes.ZoneEntityDespawnNotifyS2C,
-                    new ZoneEntityDespawnNotify
+                    WorldOpcodes.ZoneActorStateRemoveNotifyS2C,
+                    new ZoneActorStateRemoveNotify
                     {
+                        StateHash = 1905467286u,
                         EntityId = targetNpc.EntityId,
-                        Reason2 = 1,
-                        Reason3 = 1
+                        SlotType = 12u,
+                        TargetEntityId = targetNpc.EntityId,
+                        Sequence = 16,
+                        Flag6 = 1
                     }.ToByteArray()));
                 outboundWriter.TryWrite(new RawPacketFrame(
                     WorldOpcodes.ZoneNpcKillCreditNotifyS2C,
@@ -330,6 +346,7 @@ public sealed class CombatAndSkillEngine(
                         CastSequence = impact.CastSequence,
                         EffectId = impact.EffectId
                     }.ToByteArray()));
+                session.PendingCorpseDespawns.Add((targetNpc.EntityId, now + RetailCorpseDespawnDelay));
 
                 // Immediately clear active cast montage (1881241310), dead target's remaining hits, action lock, and input lock
                 // matching retail 231357.pcapng [290..293] (0x1234443B + 0x1234444A -> 0x12346F2E) so WASD unlocks immediately on kill,
@@ -386,6 +403,36 @@ public sealed class CombatAndSkillEngine(
                 session,
                 outboundWriter,
                 extraAutoBaseId: EquipmentAndWeaponHandler.ResolveActivePrimeSkillId(session, gameDataRepository));
+        }
+    }
+
+    public static void StepPendingCorpseDespawns(
+        WorldSessionState session,
+        ChannelWriter<RawPacketFrame> outboundWriter,
+        DateTimeOffset now)
+    {
+        if (session.PendingCorpseDespawns.Count == 0)
+        {
+            return;
+        }
+
+        for (int i = session.PendingCorpseDespawns.Count - 1; i >= 0; i--)
+        {
+            (ulong entityId, DateTimeOffset despawnAtUtc) = session.PendingCorpseDespawns[i];
+            if (now < despawnAtUtc)
+            {
+                continue;
+            }
+
+            session.PendingCorpseDespawns.RemoveAt(i);
+            outboundWriter.TryWrite(new RawPacketFrame(
+                WorldOpcodes.ZoneEntityDespawnNotifyS2C,
+                new ZoneEntityDespawnNotify
+                {
+                    EntityId = entityId,
+                    Reason2 = 1,
+                    Reason3 = 1
+                }.ToByteArray()));
         }
     }
 

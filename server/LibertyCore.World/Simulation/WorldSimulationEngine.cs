@@ -344,11 +344,17 @@ public sealed class WorldSimulationEngine(
             npc.NextAttackUtc = now.AddSeconds(2);
 
             session.RespawningNpcs.RemoveAt(i);
+            session.PendingCorpseDespawns.RemoveAll(d => d.EntityId == npc.EntityId);
             session.SpawnedNpcs[npc.EntityId] = npc;
 
             outboundWriter.TryWrite(new RawPacketFrame(
                 WorldOpcodes.ZoneNpcSpawnNotifyS2C,
                 WorldPacketRouter.BuildNpcSpawnNotify(npc).ToByteArray()));
+            outboundWriter.TryWrite(new RawPacketFrame(
+                WorldOpcodes.ZonePropStateFlagsNotifyS2C,
+                npc.IsHostile
+                    ? WorldPacketRouter.BuildHostileNpcFlagsNotify(npc.EntityId)
+                    : WorldPacketRouter.BuildFriendlyNpcFlagsNotify(npc.EntityId, isTalandre: npc.X > -350_000.0f)));
 
             logger.LogDebug(
                 "Tutorial NPC {EntityId} (Template={TemplateId}) respawned at home ({X}, {Y}, {Z}) on session {SessionId}.",

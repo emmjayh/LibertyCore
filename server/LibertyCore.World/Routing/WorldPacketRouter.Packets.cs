@@ -190,45 +190,57 @@ public sealed partial class WorldPacketRouter
         UnknownField2 = ByteString.Empty
     };
 
-    private static ZonePlayerAppearanceNotify BuildAppearanceNotify(WorldSessionState session, GateTimestamp? timestamp = null) => new()
+    private static ZonePlayerAppearanceNotify BuildAppearanceNotify(WorldSessionState session, GateTimestamp? timestamp = null)
     {
-        Transform = new WorldTransform
+        var notify = new ZonePlayerAppearanceNotify
         {
-            Position = new WorldVector3 { X = session.X, Y = session.Y, Z = session.Z },
-            Heading = session.Heading
-        },
-        TurnOrScale = 39.6f,
-        UnknownField3 = 2,
-        ActorStates =
+            Transform = new WorldTransform
+            {
+                Position = new WorldVector3 { X = session.X, Y = session.Y, Z = session.Z },
+                Heading = session.Heading
+            },
+            TurnOrScale = 39.6f,
+            UnknownField3 = 2,
+            AppearanceBlob = ByteString.CopyFrom(session.AppearanceBlob),
+            MoveSpeed = session.MoveSpeed,
+            UnknownField17 = 4,
+            UnknownField28 = 2,
+            UnknownField30 = session.ZoneId == TutorialZoneId ? 1 : 0,
+            UnknownField38 = new ZoneSlotTabEntry { TabId = 1 },
+            MapInstanceId = 0x2826000000000000UL | ResolveWireMapId(session.ZoneId, session.X),
+            WorldCode = session.WorldCode,
+            UnknownField49 = 261,
+            UnknownField50 =
+            {
+                new ZoneSlotTabEntry(),
+                new ZoneSlotTabEntry { TabId = 1 }
+            },
+            UnknownField54 = 261,
+            ServerTime = timestamp ?? new GateTimestamp { Seconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds() },
+            Flags = new ZoneAppearanceFlags
+            {
+                UnknownField1 = 5,
+                UnknownField4 = 128,
+                UnknownField5 = 128
+            }
+        };
+
+        if (session.ZoneId == TutorialZoneId)
         {
-            new ZoneActorStateInline { StateHash = 1803970572u, EntityId = session.EntityId, SlotType = 2u, LifeMode = 2 },
-            new ZoneActorStateInline { StateHash = 1883608798u, EntityId = session.EntityId, SlotType = 4u, LifeMode = 4 },
-            new ZoneActorStateInline { StateHash = 1883534806u, EntityId = session.EntityId, SlotType = 4u, LifeMode = 6 },
-            new ZoneActorStateInline { StateHash = 1881173758u, EntityId = session.EntityId, SlotType = 6u, LifeMode = 8 }
-        },
-        AppearanceBlob = ByteString.CopyFrom(session.AppearanceBlob),
-        MoveSpeed = session.MoveSpeed,
-        UnknownField17 = 4,
-        UnknownField28 = 2,
-        UnknownField30 = 1,
-        UnknownField38 = new ZoneSlotTabEntry { TabId = 1 },
-        MapInstanceId = 0x2826000000000000UL | ResolveWireMapId(session.ZoneId, session.X),
-        WorldCode = session.WorldCode,
-        UnknownField49 = 261,
-        UnknownField50 =
-        {
-            new ZoneSlotTabEntry(),
-            new ZoneSlotTabEntry { TabId = 1 }
-        },
-        UnknownField54 = 261,
-        ServerTime = timestamp ?? new GateTimestamp { Seconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds() },
-        Flags = new ZoneAppearanceFlags
-        {
-            UnknownField1 = 5,
-            UnknownField4 = 128,
-            UnknownField5 = 128
+            notify.ActorStates.Add(new ZoneActorStateInline { StateHash = 1803970572u, EntityId = session.EntityId, SlotType = 2u, LifeMode = 2 });
+            notify.ActorStates.Add(new ZoneActorStateInline { StateHash = 1883608798u, EntityId = session.EntityId, SlotType = 4u, LifeMode = 4 });
+            notify.ActorStates.Add(new ZoneActorStateInline { StateHash = 1883534806u, EntityId = session.EntityId, SlotType = 4u, LifeMode = 6 });
+            notify.ActorStates.Add(new ZoneActorStateInline { StateHash = 1881173758u, EntityId = session.EntityId, SlotType = 6u, LifeMode = 8 });
         }
-    };
+        else
+        {
+            // Verified [123] in captures/kastleton.pcapng: omit tutorial intro state 1803970572u in Open World.
+            notify.ActorStates.Add(new ZoneActorStateInline { StateHash = 1881173758u, EntityId = session.EntityId, SlotType = 6u, LifeMode = 8 });
+            notify.ActorStates.Add(new ZoneActorStateInline { StateHash = 1883633464u, EntityId = session.EntityId, SlotType = 10u, LifeMode = 12 });
+        }
+
+        return notify;
+    }
 
     private static byte[] BuildBitfield(int length, params (int Index, byte Value)[] overrides)
     {
@@ -748,6 +760,22 @@ public sealed partial class WorldPacketRouter
             ? Convert.FromHexString("0802100228E202300138024002")
             : Convert.FromHexString("080210012858300138024002");
         using var ms = new MemoryStream(24);
+        using (var cos = new CodedOutputStream(ms, leaveOpen: true))
+        {
+            cos.WriteTag(1, WireFormat.WireType.Varint);
+            cos.WriteUInt64(entityId);
+            cos.WriteTag(2, WireFormat.WireType.LengthDelimited);
+            cos.WriteBytes(ByteString.CopyFrom(inner));
+        }
+        return ms.ToArray();
+    }
+
+    // Verified [186..226] in captures/kastleton.pcapng (#4=1, #5=116 / 0x74 Hostile, #6=1):
+    // 0x12346F69 marks hostile monsters with their retail faction/attitude flags in UE4.
+    public static byte[] BuildHostileNpcFlagsNotify(ulong entityId)
+    {
+        byte[] inner = Convert.FromHexString("200128743001");
+        using var ms = new MemoryStream(20);
         using (var cos = new CodedOutputStream(ms, leaveOpen: true))
         {
             cos.WriteTag(1, WireFormat.WireType.Varint);

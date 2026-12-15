@@ -10,7 +10,8 @@ namespace LibertyCore.PacketLogger.Configuration;
 public enum CaptureOperationMode
 {
     LocalEmulator,
-    LivePassive
+    LivePassive,
+    LiveHttpsMitm
 }
 
 /// <summary>
@@ -162,7 +163,7 @@ public static class ConfigLoader
                     if (!TryParseMode(rawMode, out CaptureOperationMode parsedMode))
                     {
                         return new CliParseError(
-                            $"Invalid mode '{rawMode}'. Expected 'local' (LocalEmulator) or 'live' (LivePassive).");
+                            $"Invalid mode '{rawMode}'. Expected 'local' (LocalEmulator), 'live' (LivePassive), or 'live-https' (LiveHttpsMitm).");
                     }
 
                     modeOverride = parsedMode;
@@ -211,6 +212,13 @@ public static class ConfigLoader
             case "livepassive":
             case "2":
                 mode = CaptureOperationMode.LivePassive;
+                return true;
+
+            case "live-https":
+            case "livehttps":
+            case "livehttpsmitm":
+            case "3":
+                mode = CaptureOperationMode.LiveHttpsMitm;
                 return true;
 
             default:

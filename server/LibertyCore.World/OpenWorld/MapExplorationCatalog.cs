@@ -54,12 +54,12 @@ public sealed class MapExplorationCatalog
         byte[] retailBaseline = Convert.FromHexString("CE4103A7606E750087D1FFFFF0FD0800EA8780C280FE0280C000000010");
         retailBaseline.CopyTo(bits, 0);
 
-        // Reveal all Open_Base_* / Open_Field_* Solisium & Talandre regions from TLTerritoryFog.json
-        // (including Kastleton Open_Base_GD_B01 UID=15, Golden Rye Open_Field_GD_A06 UID=6, Herba Open_Base_L04_B01 UID=69)
+        // Reveal all explorable Solisium & Talandre open-world regions from TLTerritoryFog.json
+        // (Bases, Fields, Open Dungeons, Castle, Portal Areas, Ruins, Guild/Magic Portal, TreHeim, Islands)
+        // while excluding unused/instanced fog entries.
         foreach (TerritoryFogRegion region in RegionsByUid.Values)
         {
-            if (region.Key.StartsWith("Open_Base_", StringComparison.OrdinalIgnoreCase) ||
-                region.Key.StartsWith("Open_Field_", StringComparison.OrdinalIgnoreCase))
+            if (IsExplorableOpenWorldRegion(region.Key))
             {
                 SetFogBit(bits, region.Uid);
             }
@@ -74,6 +74,66 @@ public sealed class MapExplorationCatalog
         }
 
         return bits;
+    }
+
+    public static bool IsExplorableOpenWorldRegion(string key) =>
+        key.StartsWith("Open_Base_", StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith("Open_Field_", StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith("Open_Dungeon_", StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith("Open_Castle", StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith("Open_PortalArea", StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith("Open_Ruin", StringComparison.OrdinalIgnoreCase) ||
+        key.Equals("Open_Guild", StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith("Open_MagicPortal", StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith("Open_TreHeim", StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith("Open_T_", StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith("Open_NI_", StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith("Open_IN_", StringComparison.OrdinalIgnoreCase) ||
+        key.StartsWith("Oepn_", StringComparison.OrdinalIgnoreCase);
+
+    public bool TryFindRegionForTeleportKey(string? teleportNameKey, out TerritoryFogRegion? region)
+    {
+        region = null;
+        if (string.IsNullOrWhiteSpace(teleportNameKey))
+        {
+            return false;
+        }
+
+        if (RegionsByKey.TryGetValue(teleportNameKey, out region))
+        {
+            return true;
+        }
+
+        // Map common teleport name prefixes/names to their TLTerritoryFog key (e.g. CastlerTown -> Open_Base_GD_B01, HerbaVillage -> Open_Base_L04_B01).
+        if (teleportNameKey.Contains("Castler", StringComparison.OrdinalIgnoreCase) &&
+            RegionsByKey.TryGetValue("Open_Base_GD_B01", out region))
+        {
+            return true;
+        }
+
+        if (teleportNameKey.Contains("Herba", StringComparison.OrdinalIgnoreCase) &&
+            RegionsByKey.TryGetValue("Open_Base_L04_B01", out region))
+        {
+            return true;
+        }
+
+        if (teleportNameKey.Contains("GoldenRye", StringComparison.OrdinalIgnoreCase) &&
+            RegionsByKey.TryGetValue("Open_Field_GD_A06", out region))
+        {
+            return true;
+        }
+
+        foreach (TerritoryFogRegion candidate in RegionsByUid.Values)
+        {
+            if (!string.IsNullOrEmpty(candidate.NameKey) &&
+                candidate.NameKey.Contains(teleportNameKey, StringComparison.OrdinalIgnoreCase))
+            {
+                region = candidate;
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static void SetFogBit(byte[] bitfield, int uid)

@@ -25,7 +25,7 @@ static int PrintHelp()
           LibertyCore.Launcher [options]
 
         Options:
-          --mode <local|live>  Select LocalEmulator (local) or LivePassive (live) mode.
+          --mode <local|live|live-https>  Select LocalEmulator, LivePassive, or LiveHttpsMitm mode.
           --config <path>      Path to launcher.json configuration file.
           --steam              Force launching via steam://rungameid/{steamAppId}.
           --direct             Force launching TL.exe directly with steam_appid.txt.
@@ -215,6 +215,13 @@ static async Task<int> RunLauncherAsync(CliRunOptions cliOptions)
                 return 0;
             }
         }
+        else if (config.Mode == LauncherOperationMode.LiveHttpsMitm)
+        {
+            Console.WriteLine("[LiveHttpsMitm] Redirecting HTTPS domains to 127.0.0.1:443 (keeping live Gate/World IPs untouched)...");
+            loopbackManager.Cleanup(config);
+            mergedCaBundlePath = PrepareCaBundleForSession(caManager, config, workspaceRoot);
+            hostsManager.ApplyMappings(config.HostMappings);
+        }
         else
         {
             mergedCaBundlePath = PrepareCaBundleForSession(caManager, config, workspaceRoot);
@@ -259,14 +266,20 @@ static LauncherOperationMode PromptModeIfInteractive(LauncherOperationMode defau
         return defaultMode;
     }
 
-    int defaultChoice = defaultMode == LauncherOperationMode.LivePassive ? 2 : 1;
+    int defaultChoice = defaultMode switch
+    {
+        LauncherOperationMode.LivePassive => 2,
+        LauncherOperationMode.LiveHttpsMitm => 3,
+        _ => 1
+    };
     Console.WriteLine("Select LibertyCore.Launcher Mode:");
     Console.WriteLine("  [1] Local Emulator       (hosts + loopback alias + merged CA bundle -> 127.0.0.1)");
     Console.WriteLine("  [2] Live Passive Capture (clean network + Steam test account check -> live NCSoft)");
+    Console.WriteLine("  [3] Live HTTPS MITM      (hosts + merged CA bundle -> 127.0.0.1:443; live Gate/World untouched)");
 
     while (true)
     {
-        Console.Write($"Enter choice [1/2] (Enter = {defaultChoice} {defaultMode}): ");
+        Console.Write($"Enter choice [1/2/3] (Enter = {defaultChoice} {defaultMode}): ");
         string? input = Console.ReadLine()?.Trim();
         if (string.IsNullOrEmpty(input))
         {

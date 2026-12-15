@@ -21,7 +21,11 @@ public sealed class LocalHttpsCertificateProvider : IDisposable
         "mobileappconfig.g.nc.com",
         "api.g.nc.com",
         "kilchoman.ncsoft.com",
-        "tlcrash.gg.nc.com"
+        "tlcrash.gg.nc.com",
+        "lime-tl-api.plaync.com",
+        "lime-tl-pub.plaync.com",
+        "fizz-download.playnccdn.com",
+        "tl.plaync.com"
     ];
 
     private readonly ILogger<LocalHttpsCertificateProvider> _logger;
@@ -156,7 +160,8 @@ public sealed class LocalHttpsCertificateProvider : IDisposable
                 X509KeyStorageFlags.Exportable | X509KeyStorageFlags.UserKeySet);
 
             if (existingLeaf.NotAfter > DateTimeOffset.UtcNow.AddDays(1)
-                && existingLeaf.IssuerName.RawData.SequenceEqual(rootCa.SubjectName.RawData))
+                && existingLeaf.IssuerName.RawData.SequenceEqual(rootCa.SubjectName.RawData)
+                && CertificateCoversAllDomains(existingLeaf, RedirectedDomains))
             {
                 _logger.LogInformation(
                     "[TLS] Loaded CA-signed multi-SAN server cert from {ServerPfxPath} (Root CA: {RootCerPath})",
@@ -229,5 +234,25 @@ public sealed class LocalHttpsCertificateProvider : IDisposable
             leafPfxBytes,
             password: null,
             X509KeyStorageFlags.Exportable | X509KeyStorageFlags.UserKeySet);
+    }
+
+    private static bool CertificateCoversAllDomains(X509Certificate2 cert, string[] requiredDomains)
+    {
+        X509Extension? san = cert.Extensions["2.5.29.17"];
+        if (san is null)
+        {
+            return false;
+        }
+
+        string formatted = san.Format(multiLine: false);
+        foreach (string domain in requiredDomains)
+        {
+            if (!formatted.Contains(domain, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

@@ -84,9 +84,12 @@ app.MapGet("/health", () => Results.Ok(new
     target = "net11.0"
 }));
 
+app.UseWebSockets();
+
 app.MapBootstrapEndpoints();
 app.MapPlatformAuthEndpoints();
 app.MapAccountAndStorageEndpoints();
+app.MapLimeChatEndpoints();
 
 app.MapFallback("{*path}", () =>
     Results.Text("{}", "application/json", Encoding.UTF8, StatusCodes.Status200OK));

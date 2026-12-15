@@ -168,12 +168,14 @@ public static class AccountAndStorageEndpoints
 
         // Verified via captures/http_control_20261205.log (line 38611):
         // GET https://api.g.nc.com/conti-view/v1.0/contents/tlglobal/tl-ignore-steam-dlc?lang=ko-KR
-        app.MapGet("/conti-view/v1.0/contents/{gameCode}/{contentKey}", (
+        app.MapGet("/conti-view/v1.0/contents/{gameCode}/{contentKey}", async (
             string gameCode,
             string contentKey,
             string? lang,
             HttpRequest httpRequest,
-            ILoggerFactory loggerFactory) =>
+            IOptions<ControlApiOptions> options,
+            ILoggerFactory loggerFactory,
+            CancellationToken cancellationToken) =>
         {
             ILogger logger = loggerFactory.CreateLogger("LibertyCore.ControlApi.Account");
             logger.LogInformation(
@@ -183,8 +185,137 @@ public static class AccountAndStorageEndpoints
                 lang ?? "<none>",
                 httpRequest.Headers["NCSDK-ReqId"].ToString());
 
-            // TODO: Unverified wire field - return empty JSON until live XML/DOM schema is captured.
-            return Results.Content("{}", "application/json");
+            if (TrySanitizeSegment(gameCode, out string safeGame) &&
+                TrySanitizeSegment(contentKey, out string safeKey))
+            {
+                string capturesDir = ControlApiOptions.ResolveCapturesDirectory(options.Value.CapturesDirectory);
+                string cachedPath = Path.Combine(capturesDir, "assets", "conti-view", safeGame, $"{safeKey}.json");
+                if (File.Exists(cachedPath))
+                {
+                    string cachedJson = await File.ReadAllTextAsync(cachedPath, Utf8NoBom, cancellationToken);
+                    return Results.Content(cachedJson, "application/json");
+                }
+            }
+
+            string resolvedLang = string.IsNullOrWhiteSpace(lang) ? "en-US" : lang;
+
+            // Verified via captures/live_https_20261216_095607.log ([09:57:47.538]):
+            // Solisium Noticeboard (GET /conti-view/v1.0/contents/tlglobal/tl-board?lang=en-US)
+            if (string.Equals(contentKey, "tl-board", StringComparison.OrdinalIgnoreCase))
+            {
+                const string boardJsonData =
+                    """{"layoutGuide":{},"entry":[{"boardTitle":"Welcome to LibertyCore","boardDesc":"Local Throne and Liberty Server Emulator","boardImage":"https://fizz-download.playnccdn.com/download/v2/buckets/conti-upload/files/libertycore-banner-1","boardActionType":"OpenSpecialShop","boardActionValue":"c_0127_Pack"},{"boardTitle":"Solisium Noticeboard","boardDesc":"Open World Exploration, Waypoints & Live LIME Chat Active","boardImage":"https://fizz-download.playnccdn.com/download/v2/buckets/conti-upload/files/libertycore-banner-2","boardActionType":"OpenSpecialShop","boardActionValue":"c_0127_bd"},{"boardTitle":"Battle Pass & Events","boardDesc":"Kastleton, Herba Village & Talandre Open World","boardImage":"https://fizz-download.playnccdn.com/download/v2/buckets/conti-upload/files/libertycore-banner-3","boardActionType":"OpenSpecialShop","boardActionValue":"BattlePass_Ver27_Ticket"}]}""";
+
+                return Results.Ok(new
+                {
+                    service = gameCode,
+                    alias = "tl-board",
+                    acceptLanguage = resolvedLang,
+                    contentId = 7607,
+                    version = 4,
+                    compiledResource = "",
+                    domAttribute = new
+                    {
+                        html = "",
+                        script = "",
+                        css = "",
+                        scss = "",
+                        jsonData = boardJsonData
+                    },
+                    enabled = true,
+                    groupAlias = "",
+                    subAlias = ""
+                });
+            }
+
+            return Results.Ok(new
+            {
+                service = gameCode,
+                alias = contentKey,
+                acceptLanguage = resolvedLang,
+                contentId = 1,
+                version = 1,
+                compiledResource = "",
+                domAttribute = new
+                {
+                    html = "",
+                    script = "",
+                    css = "",
+                    scss = "",
+                    jsonData = "{}"
+                },
+                enabled = true,
+                groupAlias = "",
+                subAlias = ""
+            });
+        });
+
+        // Verified via captures/live_https_20261216_095607.log ([09:57:47.253..917]):
+        // GET https://fizz-download.playnccdn.com/download/v2/buckets/{bucket}/files/{fileId}
+        app.MapGet("/download/v2/buckets/{bucket}/files/{fileId}", async (
+            string bucket,
+            string fileId,
+            IOptions<ControlApiOptions> options,
+            CancellationToken cancellationToken) =>
+        {
+            if (TrySanitizeSegment(bucket, out string safeBucket) &&
+                TrySanitizeSegment(fileId, out string safeFile))
+            {
+                string capturesDir = ControlApiOptions.ResolveCapturesDirectory(options.Value.CapturesDirectory);
+                string cachedPath = Path.Combine(capturesDir, "assets", "fizz", safeBucket, safeFile);
+                if (File.Exists(cachedPath))
+                {
+                    byte[] cachedBytes = await File.ReadAllBytesAsync(cachedPath, cancellationToken);
+                    return Results.File(cachedBytes, "image/png");
+                }
+            }
+
+            // Valid 1x1 dark-slate PNG fallback so Solisium Noticeboard banners & profile thumbnails never fail to decode offline.
+            byte[] fallbackPng = Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+            return Results.File(fallbackPng, "image/png");
+        });
+
+        // Verified via captures/http_control_20261206.log (line 84030):
+        // GET https://api.g.nc.com/mission/v1.0/me/events?game_server_id=2506&char_key=...
+        app.MapGet("/mission/v1.0/me/events", (
+            HttpRequest httpRequest,
+            ILoggerFactory loggerFactory) =>
+        {
+            ILogger logger = loggerFactory.CreateLogger("LibertyCore.ControlApi.Account");
+            logger.LogInformation(
+                "Mission events GET /mission/v1.0/me/events server={Server}, char={Char}, reqId={ReqId}.",
+                httpRequest.Query["game_server_id"].FirstOrDefault() ?? "<none>",
+                httpRequest.Query["char_key"].FirstOrDefault() ?? "<none>",
+                httpRequest.Headers["NCSDK-ReqId"].ToString());
+
+            // TODO: Unverified wire field - return empty events array until live EventBoard/Mission JSON payload is captured.
+            return Results.Ok(new
+            {
+                events = Array.Empty<object>(),
+                total_count = 0
+            });
+        });
+
+        // Verified via captures/http_control_20261206.log (line 84050):
+        // GET https://api.g.nc.com/goods/v2.0/goods?display_info=1&mission_info=1&...
+        app.MapGet("/goods/v2.0/goods", (
+            HttpRequest httpRequest,
+            ILoggerFactory loggerFactory) =>
+        {
+            ILogger logger = loggerFactory.CreateLogger("LibertyCore.ControlApi.Account");
+            logger.LogInformation(
+                "Goods catalog GET /goods/v2.0/goods page={Page}, size={Size}, reqId={ReqId}.",
+                httpRequest.Query["page_index"].FirstOrDefault() ?? "1",
+                httpRequest.Query["page_size"].FirstOrDefault() ?? "300",
+                httpRequest.Headers["NCSDK-ReqId"].ToString());
+
+            // TODO: Unverified wire field - return empty goods array until live response schema is captured.
+            return Results.Ok(new
+            {
+                goods = Array.Empty<object>(),
+                total_count = 0
+            });
         });
 
         // Verified via captures/http_control_20261205.log (~19:38 character creation run):

@@ -770,12 +770,23 @@ public sealed partial class WorldPacketRouter
 
     private bool HandleEntityWarpRequest(
         WorldSessionState session,
+        ReadOnlyMemory<byte> payload,
         ChannelWriter<RawPacketFrame> outboundWriter)
     {
         float x;
         float y;
         float z;
         uint heading;
+        TeleportTemplateRecord? matchedWaypoint = null;
+
+        // Decode optional target TeleportId or WorldVector3 from 0x12347A30 so World Map (M) Waypoint fast-travel
+        // warps directly to the requested teleports.json Waypoint and streams the arrival hub immediately.
+        if (session.ZoneId == OpenWorldZoneId && payload.Length > 0 && gameDataRepository is not null)
+        {
+            TryDecodeWaypointWarpRequest(payload.Span, gameDataRepository, out matchedWaypoint);
+        }
+
+        List<RawPacketFrame>? openWorldBatch = null;
         lock (session.SyncRoot)
         {
             // Verified in 231357.pcapng [2356]->[2359]: grapple/traversal warp in Tutorial Zone 20202 lands on the
@@ -786,6 +797,25 @@ public sealed partial class WorldPacketRouter
                 y = 652510.9375f;
                 z = -51142.9375f;
                 heading = 16558u;
+            }
+            else if (matchedWaypoint is not null)
+            {
+                x = matchedWaypoint.PosX;
+                y = matchedWaypoint.PosY;
+                z = matchedWaypoint.PosZ;
+                heading = session.Heading;
+                if (LibertyCore.World.OpenWorld.MapExplorationCatalog.Instance.TryFindRegionForTeleportKey(matchedWaypoint.NameKey, out var fogRegion) &&
+                    fogRegion is not null)
+                {
+                    session.DiscoveredFogUids.Add(fogRegion.Uid);
+                }
+
+                session.CurrentTargetEntityId = 0;
+                session.PendingPlayerHits.Clear();
+                session.PendingCastEndAtUtc = null;
+                session.ActionLockUntilUtc = DateTimeOffset.MinValue;
+                session.InCombatStance = false;
+                session.HasPlaintextPosition = true;
             }
             else
             {
@@ -829,6 +859,44 @@ public sealed partial class WorldPacketRouter
             session.DashGraceUntilUtc = DateTimeOffset.UtcNow.AddSeconds(3);
             session.EncryptedMoveCreditCm = 0.0f;
             session.EncryptedStepsWithoutCast = 0;
+
+            if (session.ZoneId == OpenWorldZoneId)
+            {
+                openWorldBatch =
+                [
+                    new RawPacketFrame(
+                        WorldOpcodes.ZoneEntityWarpNotifyS2C,
+                        new ZoneEntityWarpNotify
+                        {
+                            EntityId = session.EntityId,
+                            Transform = new WorldTransform
+                            {
+                                Position = new WorldVector3 { X = x, Y = y, Z = z },
+                                Heading = heading
+                            }
+                        }.ToByteArray()),
+                    new RawPacketFrame(
+                        WorldOpcodes.ZoneEscapeWarpNotifyS2C,
+                        new ZoneEscapeWarpNotify
+                        {
+                            Destination = new WorldVector3 { X = x, Y = y, Z = z },
+                            ZoneGuid = x > -350_000.0f ? 428258386839383689UL : 242411974899286249UL,
+                            SubZoneGuid = x > -350_000.0f ? 428258386839383689UL : 242411974899286249UL,
+                            Reason = x > -350_000.0f ? 11u : 13u,
+                            Flag7 = 1u
+                        }.ToByteArray()),
+                    new RawPacketFrame(WorldOpcodes.ZoneEscapeTeleportTriggerS2C, ReadOnlyMemory<byte>.Empty)
+                ];
+                TryStreamNearbyOpenWorldHubsLocked(session, gameDataRepository, openWorldBatch);
+            }
+        }
+
+        if (openWorldBatch is not null)
+        {
+            outboundWriter.TryWrite(new RawPacketFrame(
+                WorldOpcodes.Lz4BatchS2C,
+                Lz4BlockCodec.EncodeBatchedFrames(openWorldBatch.ToArray())));
+            return true;
         }
 
         outboundWriter.TryWrite(new RawPacketFrame(
@@ -843,6 +911,57 @@ public sealed partial class WorldPacketRouter
                 }
             }.ToByteArray()));
         return true;
+    }
+
+    private static bool TryDecodeWaypointWarpRequest(
+        ReadOnlySpan<byte> payload,
+        IGameDataRepository gameDataRepository,
+        out TeleportTemplateRecord? waypoint)
+    {
+        waypoint = null;
+        if (payload.IsEmpty || gameDataRepository.Teleports.Count == 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            var reader = new CodedInputStream(payload.ToArray());
+            uint tag;
+            while ((tag = reader.ReadTag()) != 0)
+            {
+                int field = WireFormat.GetTagFieldNumber(tag);
+                WireFormat.WireType wire = WireFormat.GetTagWireType(tag);
+                if (wire == WireFormat.WireType.Varint && field is 1 or 2 or 3)
+                {
+                    int candidateId = unchecked((int)reader.ReadUInt64());
+                    if (gameDataRepository.Teleports.TryGetValue(candidateId, out TeleportTemplateRecord? direct) &&
+                        direct.MapId == 10000 && (direct.PosX != 0f || direct.PosY != 0f))
+                    {
+                        waypoint = direct;
+                        return true;
+                    }
+
+                    int unzigzag = candidateId >> 1;
+                    if (gameDataRepository.Teleports.TryGetValue(unzigzag, out TeleportTemplateRecord? zig) &&
+                        zig.MapId == 10000 && (zig.PosX != 0f || zig.PosY != 0f))
+                    {
+                        waypoint = zig;
+                        return true;
+                    }
+                }
+                else
+                {
+                    reader.SkipLastField();
+                }
+            }
+        }
+        catch
+        {
+            return false;
+        }
+
+        return false;
     }
 
 
@@ -1448,7 +1567,8 @@ public sealed partial class WorldPacketRouter
         {
             PositionWrapper = new ZoneEscapePositionWrapper
             {
-                Position = new WorldVector3 { X = x, Y = y, Z = z }
+                Position = new WorldVector3 { X = x, Y = y, Z = z },
+                Heading = heading
             }
         };
 

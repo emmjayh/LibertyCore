@@ -36,7 +36,8 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
         float refX = session.HasPlaintextPosition ? session.X : session.AnchorX;
         float refY = session.HasPlaintextPosition ? session.Y : session.AnchorY;
         float refZ = session.HasPlaintextPosition ? session.Z : session.AnchorZ;
-        const float PatrolAoiRadiusSq = 15_000.0f * 15_000.0f;
+        float patrolAoiRadiusCm = session.HasPlaintextPosition ? 25_000.0f : 60_000.0f;
+        float patrolAoiRadiusSq = patrolAoiRadiusCm * patrolAoiRadiusCm;
         List<RawPacketFrame>? patrolBatch = null;
 
         foreach (NpcRuntimeState npc in session.SpawnedNpcs.Values)
@@ -57,7 +58,7 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
                 {
                     float pdx = refX - npc.X;
                     float pdy = refY - npc.Y;
-                    if (((pdx * pdx) + (pdy * pdy)) <= PatrolAoiRadiusSq)
+                    if (((pdx * pdx) + (pdy * pdy)) <= patrolAoiRadiusSq)
                     {
                         patrolBatch ??= [];
                         StepNpcPatrol(session, npc, floorGrid, patrolBatch, now);
@@ -92,17 +93,21 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
 
             // 1. Resolve scheduled wind-up attack hit only while the player remains within strict 240cm horizontal melee reach
             // and within the same cave corridor elevation (|dz| <= 250cm) to prevent phantom wall/floor/ranged melee damage.
+            // When C2S walking is encrypted (!HasPlaintextPosition), once the player has walked away without attacking
+            // (EncryptedStepsWithoutCast >= 2 or >= 350cm walked), AnchorX/Y is stale even after the player stops moving.
             const float MaxCorridorDeltaZ = 250.0f;
             const float MaxMeleeImpactRangeCm = 240.0f;
-            bool playerActivelyKitingEncrypted = !session.HasPlaintextPosition &&
-                                                 session.EncryptedStepsWithoutCast >= 2 &&
-                                                 (now - session.LastMovePacketUtc) < TimeSpan.FromMilliseconds(450);
+            bool playerWalkedAwayEncrypted = !session.HasPlaintextPosition &&
+                                             (session.EncryptedStepsWithoutCast >= 2 || session.EncryptedMoveCreditCm >= 350.0f);
+            bool playerLeashedAwayEncrypted = !session.HasPlaintextPosition &&
+                                              session.ZoneId != WorldPacketRouter.TutorialZoneId &&
+                                              (session.EncryptedStepsWithoutCast >= 4 || session.EncryptedMoveCreditCm >= 1200.0f);
             if (npc.PendingHitAtUtc is { } pendingHitAt && now >= pendingHitAt)
             {
                 npc.PendingHitAtUtc = null;
                 int postSwingRecoveryMs = ResolvePostSwingRecoveryMs(npc.PendingSkillHash);
                 npc.NextAttackUtc = now.AddMilliseconds(postSwingRecoveryMs);
-                if (dist2D > MaxMeleeImpactRangeCm || MathF.Abs(dz) > MaxCorridorDeltaZ || playerActivelyKitingEncrypted)
+                if (dist2D > MaxMeleeImpactRangeCm || MathF.Abs(dz) > MaxCorridorDeltaZ || playerWalkedAwayEncrypted)
                 {
                     npc.NextMoveUtc = now.AddMilliseconds(250);
                     continue;
@@ -301,13 +306,15 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
             {
                 bool withinLeashHysteresis = npcHomeDistSq <= (LeashRangeCm - 300.0f) * (LeashRangeCm - 300.0f);
                 bool withinEngageRange = withinCorridorZ && distSq2D <= (LeashRangeCm - 300.0f) * (LeashRangeCm - 300.0f);
-                bool allowProximityAggro = withinAggroRadius && withinLeashHysteresis;
-                bool allowEngagedAggro = isEngagedTarget && withinLeashHysteresis && withinEngageRange && (withinAggroRadius || isDamaged);
+                // Do not proximity-aggro onto a stale encrypted AnchorX/Y after the player has walked away in Open World.
+                bool suppressStaleAnchorAggro = playerWalkedAwayEncrypted && session.ZoneId != WorldPacketRouter.TutorialZoneId;
+                bool allowProximityAggro = !suppressStaleAnchorAggro && withinAggroRadius && withinLeashHysteresis;
+                bool allowEngagedAggro = !suppressStaleAnchorAggro && isEngagedTarget && withinLeashHysteresis && withinEngageRange && (withinAggroRadius || isDamaged);
                 if (!allowProximityAggro && !allowEngagedAggro)
                 {
                     if (npc.PatrolWaypoints.Count >= 2)
                     {
-                        if (distSq2D <= PatrolAoiRadiusSq)
+                        if (distSq2D <= patrolAoiRadiusSq)
                         {
                             patrolBatch ??= [];
                             StepNpcPatrol(session, npc, floorGrid, patrolBatch, now);
@@ -344,7 +351,9 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
                         Flag2 = 2
                     }.ToByteArray()));
             }
-            else if (npcHomeDistSq > LeashRangeSq || distSq2D > (LeashRangeCm + 300.0f) * (LeashRangeCm + 300.0f))
+            else if (npcHomeDistSq > LeashRangeSq ||
+                     distSq2D > (LeashRangeCm + 300.0f) * (LeashRangeCm + 300.0f) ||
+                     playerLeashedAwayEncrypted)
             {
                 npc.IsAggroed = false;
                 npc.AiState = NpcAiState.Evade;
@@ -492,7 +501,7 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
             }
 
             npc.AiState = NpcAiState.Attack;
-            if (npc.PendingHitAtUtc is null && now >= npc.NextAttackUtc && withinCorridorZ && dist2D <= meleeReachCm && !playerActivelyKitingEncrypted)
+            if (npc.PendingHitAtUtc is null && now >= npc.NextAttackUtc && withinCorridorZ && dist2D <= meleeReachCm && !playerWalkedAwayEncrypted)
             {
                 npc.Heading = faceHeading;
                 npc.NpcCastSequence += 6;

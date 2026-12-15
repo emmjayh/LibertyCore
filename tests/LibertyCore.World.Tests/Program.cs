@@ -4674,6 +4674,397 @@ internal static class Program
                 $"Expected decoded Stunning Blow (1911735536) on TargetA ({targetA.EntityId}), got Skill={cast2.StateHash} Target={session.CurrentTargetEntityId}");
         });
 
+        await RunTestAsync("61. Kastleton Outskirts Hostile Monsters (140 Captured Mobs, 600m AoI, Hostile 0x12346F69 & Patrol AI)", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            IOptions<WorldOptions> worldOptions = Options.Create(new WorldOptions());
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+            var sim = new WorldSimulationEngine(NullLogger<WorldSimulationEngine>.Instance, worldOptions, cmdChannel, new AoiGrid(worldOptions), new WorldSessionRegistry(), embeddedRepo);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            var session = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000061UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                ActiveCutsceneName = string.Empty,
+                X = -463530.0f,
+                Y = 570140.0f,
+                Z = -49760.0f,
+                AnchorX = -463530.0f,
+                AnchorY = 570140.0f,
+                AnchorZ = -49760.0f,
+                HasPlaintextPosition = false // Matches live encrypted C2S walking from Kastleton Waypoint
+            };
+
+            int spawned = await router.EnsureOpenWorldHubPopulatedAsync(session, outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> spawnFrames = DrainUnpacked(outbound);
+
+            List<NpcRuntimeState> hostileMobs = session.SpawnedNpcs.Values.Where(n => n.IsHostile).ToList();
+            Assert(hostileMobs.Count == 140,
+                $"Expected all 140 captured Kastleton outskirts monsters to stream within 600m, got {hostileMobs.Count} (total spawned={spawned})");
+
+            // Verify all 4 captured monster families (Horn Insect, Flyer Insect, Scarecrow, Flyer Insect 003)
+            HashSet<int> catalogIds = hostileMobs.Select(n => n.IsWireEncodedNpcId ? (n.NpcTemplateId >> 1) : n.NpcTemplateId).ToHashSet();
+            Assert(catalogIds.Contains(1020043) && catalogIds.Contains(9990059) && catalogIds.Contains(1020186) && catalogIds.Contains(9999990),
+                $"Expected all 4 Kastleton outskirts monster templates (1020043/9990059/1020186/9999990), got [{string.Join(", ", catalogIds)}]");
+
+            // Verify hostile 0x12346F68 (#27=116) & hostile 0x12346F69 (20 01 28 74 30 01) flags emitted for every monster
+            byte[] hostileFlagsSuffix = Convert.FromHexString("200128743001");
+            int hostileFlagsCount = spawnFrames.Count(f =>
+                f.Opcode == WorldOpcodes.ZonePropStateFlagsNotifyS2C &&
+                f.Payload.Length >= hostileFlagsSuffix.Length &&
+                f.Payload.Span[^hostileFlagsSuffix.Length..].SequenceEqual(hostileFlagsSuffix));
+            Assert(hostileFlagsCount == 140,
+                $"Expected 140 hostile 0x12346F69 flag frames (200128743001), got {hostileFlagsCount}");
+
+            // Verify a distant patrolling outskirts monster (> 300m from Kastleton Waypoint) patrols cleanly via 0x12347A78
+            NpcRuntimeState distantMob = hostileMobs.First(n =>
+            {
+                float dx = n.X - session.AnchorX;
+                float dy = n.Y - session.AnchorY;
+                return n.PatrolWaypoints.Count >= 2 && ((dx * dx) + (dy * dy)) > 30_000.0f * 30_000.0f;
+            });
+            float startX = distantMob.X;
+            float startY = distantMob.Y;
+            DateTimeOffset t0 = DateTimeOffset.UtcNow;
+            for (int tick = 0; tick < 4; tick++)
+            {
+                InvokeStepTutorialNpcAi(sim, session, outbound.Writer, t0.AddMilliseconds(tick * 600));
+            }
+
+            IReadOnlyList<RawPacketFrame> patrolFrames = DrainUnpacked(outbound);
+            float moved = MathF.Sqrt(((distantMob.X - startX) * (distantMob.X - startX)) + ((distantMob.Y - startY) * (distantMob.Y - startY)));
+            List<ZoneMoveSyncBroadcast> mobSyncs = patrolFrames
+                .Where(f => f.Opcode == WorldOpcodes.ZoneMoveSyncS2C)
+                .Select(f => ZoneMoveSyncBroadcast.Parser.ParseFrom(f.Payload.Span))
+                .Where(m => m.EntityId == distantMob.EntityId)
+                .ToList();
+            Assert(moved > 50.0f && mobSyncs.Count >= 2 && mobSyncs.All(m => (m.State.Heading & 1u) == 0u && (m.Speed & 1u) == 0u),
+                $"Distant Kastleton outskirts monster {distantMob.EntityId} (>300m) must patrol smoothly via 0x12347A78 (moved={moved:F1}cm, syncs={mobSyncs.Count})");
+        });
+
+        await RunTestAsync("62. Retail Monster Death Effect Timing (0x12346F6D Immediate -> 0x12346F7B Deferred 8.3s Corpse Dissolve)", async () =>
+        {
+            (WorldPacketRouter _, WorldSimulationEngine sim, WorldSessionState session, Channel<RawPacketFrame> outbound, _) =
+                await CreateEnteredTutorialSessionAsync();
+
+            NpcRuntimeState mob = session.SpawnedNpcs.Values.First(n => n.IsHostile);
+            mob.CurrentHp = 10;
+            DateTimeOffset t0 = DateTimeOffset.UtcNow;
+            session.PendingPlayerHits.Add(new PendingPlayerSkillImpact
+            {
+                TargetEntityId = mob.EntityId,
+                SkillHash = 1912351328u,
+                EffectId = 1912351328u,
+                CastSequence = 12,
+                RawDamage = 500,
+                ReactionFlags = 70,
+                HitTimeMs = 300,
+                DueAtUtc = t0,
+                ExecSyncDueAtUtc = t0,
+                ExecSyncSent = true,
+                IsFinalHitOfCast = true,
+                CooldownFeatureId = 0,
+                ActionSlot3 = 1
+            });
+
+            // 1. Killing blow at t=0ms must emit DeathState + Remove + HostileStateRemove + KillCredit WITHOUT instant Despawn
+            InvokeStepPendingPlayerHits(sim, session, outbound.Writer, t0);
+            IReadOnlyList<RawPacketFrame> killFrames = DrainUnpacked(outbound);
+            Assert(killFrames.Any(f => f.Opcode == WorldOpcodes.ZoneNpcDeathStateNotifyS2C),
+                "Monster kill must emit 0x12346F6D (ZoneNpcDeathStateNotifyS2C) at t=0ms");
+            Assert(killFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityRemoveNotifyS2C),
+                "Monster kill must emit 0x12346F18 (ZoneEntityRemoveNotifyS2C) at t=0ms");
+            Assert(killFrames.Any(f => f.Opcode == WorldOpcodes.ZoneNpcKillCreditNotifyS2C),
+                "Monster kill must emit 0x12346F55 (ZoneNpcKillCreditNotifyS2C) at t=0ms");
+            Assert(killFrames.Any(f => f.Opcode == WorldOpcodes.ZoneActorStateRemoveNotifyS2C &&
+                                       ZoneActorStateRemoveNotify.Parser.ParseFrom(f.Payload.Span).StateHash == 1905467286u),
+                "Monster kill must clear monster hostile actor state 1905467286u via 0x12344A7C at t=0ms");
+            Assert(!killFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityDespawnNotifyS2C),
+                "Monster kill must NOT emit 0x12346F7B immediately at t=0ms (would cut off UE4 death animation & dissolve VFX)");
+
+            // 2. At t=+5s corpse is still playing death/dissolve animation (no 0x12346F7B yet)
+            InvokeStepPendingPlayerHits(sim, session, outbound.Writer, t0.AddSeconds(5));
+            IReadOnlyList<RawPacketFrame> midFrames = DrainUnpacked(outbound);
+            Assert(!midFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityDespawnNotifyS2C),
+                "Corpse must remain alive at t=+5s so death animation and dissolve VFX complete");
+
+            // 3. At t=+8.3s retail corpse despawn fires 0x12346F7B (Reason2=1, Reason3=1)
+            InvokeStepPendingPlayerHits(sim, session, outbound.Writer, t0 + LibertyCore.World.Handlers.CombatAndSkillEngine.RetailCorpseDespawnDelay);
+            IReadOnlyList<RawPacketFrame> despawnFrames = DrainUnpacked(outbound);
+            RawPacketFrame despawnFrame = despawnFrames.FirstOrDefault(f => f.Opcode == WorldOpcodes.ZoneEntityDespawnNotifyS2C);
+            Assert(despawnFrame.Opcode == WorldOpcodes.ZoneEntityDespawnNotifyS2C,
+                "Deferred 0x12346F7B corpse despawn must fire at t=+8.3s");
+            ZoneEntityDespawnNotify despawn = ZoneEntityDespawnNotify.Parser.ParseFrom(despawnFrame.Payload.Span);
+            Assert(despawn.EntityId == mob.EntityId && despawn.Reason2 == 1 && despawn.Reason3 == 1,
+                $"Expected deferred despawn for Entity={mob.EntityId} with Reason2=1/Reason3=1, got Entity={despawn.EntityId} R2={despawn.Reason2} R3={despawn.Reason3}");
+            Assert(session.PendingCorpseDespawns.Count == 0, "PendingCorpseDespawns queue must be empty after despawn fires");
+        });
+
+        await RunTestAsync("63. Full Map Exploration Bitfield, Waypoint F-Interaction & 0x12347A30 Waypoint Fast-Travel", async () =>
+        {
+            // 1. Verify MapExplorationCatalog reveals all explorable Solisium & Talandre regions (Bases, Fields, Open Dungeons, Castle, Portal Areas, Ruins)
+            var mapCat = LibertyCore.World.OpenWorld.MapExplorationCatalog.Instance;
+            byte[] bits85 = mapCat.BuildExplorationBitfield();
+            int revealedOpenRegions = mapCat.RegionsByUid.Values.Count(r =>
+                LibertyCore.World.OpenWorld.MapExplorationCatalog.IsExplorableOpenWorldRegion(r.Key) &&
+                LibertyCore.World.OpenWorld.MapExplorationCatalog.IsFogBitSet(bits85, r.Uid));
+            Assert(revealedOpenRegions >= 90,
+                $"Expected >=90 explorable Solisium/Talandre fog regions revealed in #85, got {revealedOpenRegions}");
+
+            // 2. Verify Waypoint Stone F-interaction works even when a stale hostile mob target is still set and walking is encrypted
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, new WorldCommandChannel(), embeddedRepo);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            var session = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000063UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                ActiveCutsceneName = string.Empty,
+                X = -463530.0f,
+                Y = 570140.0f,
+                Z = -50030.0f,
+                AnchorX = -463530.0f,
+                AnchorY = 570140.0f,
+                AnchorZ = -50030.0f,
+                HasPlaintextPosition = false,
+                CurrentTargetEntityId = 99999999UL // Stale mob target must NOT block Waypoint F-interaction
+            };
+
+            await router.EnsureOpenWorldHubPopulatedAsync(session, outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZonePropInteract1C2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZonePropInteract2C2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZonePropInteract3C2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> wpFrames = DrainUnpacked(outbound);
+            Assert(wpFrames.Any(f => f.Opcode == WorldOpcodes.ZonePropInteract1S2C) &&
+                   wpFrames.Any(f => f.Opcode == WorldOpcodes.ZonePropInteract2S2C) &&
+                   wpFrames.Any(f => f.Opcode == WorldOpcodes.ZonePropInteract3S2C) &&
+                   wpFrames.Any(f => f.Opcode == WorldOpcodes.ZonePropStateNotifyS2C) &&
+                   wpFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityWarpNotifyS2C) &&
+                   wpFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEscapeWarpNotifyS2C),
+                "Waypoint Stone F-interaction (7178->717A->717C) must emit prompts, state notify, and teleport warp even with stale mob target");
+            Assert(session.UnlockedKastletonWaypoints.Contains(WorldPacketRouter.KastletonWaypointTownEntityId) &&
+                   session.DiscoveredFogUids.Contains(15),
+                "Interacting with Kastleton Town Waypoint must record unlocked waypoint and discovered fog UID=15");
+
+            // 3. Verify 0x12347A30 (ZoneEntityWarpRequestC2S) with a teleports.json Waypoint TeleportId (28915888 = TL_HerbaVillage) warps & streams destination hub
+            byte[] warpPayload;
+            using (var ms = new MemoryStream(16))
+            {
+                using (var cos = new CodedOutputStream(ms, leaveOpen: true))
+                {
+                    cos.WriteTag(1, WireFormat.WireType.Varint);
+                    cos.WriteUInt32(28915888u); // TL_HerbaVillage in teleports.json
+                }
+                warpPayload = ms.ToArray();
+            }
+
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneEntityWarpRequestC2S, warpPayload), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> mapWarpFrames = DrainUnpacked(outbound);
+            Assert(MathF.Abs(session.X - (-275281.38f)) < 5.0f && MathF.Abs(session.Y - 376281.97f) < 5.0f,
+                $"0x12347A30 Waypoint fast-travel must warp to TL_HerbaVillage (-275281.38, 376281.97), got ({session.X:F2}, {session.Y:F2})");
+            Assert(mapWarpFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityWarpNotifyS2C) &&
+                   mapWarpFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEscapeWarpNotifyS2C) &&
+                   mapWarpFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEscapeTeleportTriggerS2C),
+                "0x12347A30 Open World Waypoint fast-travel must emit 0x12347A31 + 0x12347A6C + 0x12344432");
+            Assert(session.DiscoveredFogUids.Contains(69) &&
+                   session.SpawnedKastletonProps.Contains(WorldPacketRouter.TalandreWaypointHerbaEntityId),
+                "Warping to TL_HerbaVillage must discover Herba fog UID=69 and stream Herba Village Waypoint prop");
+        });
+
+        await RunTestAsync("64. Open World Mob AI Out-of-Range Guard & Evade Reset When Player Walks Away (Encrypted Movement)", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var cmdChannel = new WorldCommandChannel();
+            IOptions<WorldOptions> worldOptions = Options.Create(new WorldOptions());
+            var sim = new WorldSimulationEngine(NullLogger<WorldSimulationEngine>.Instance, worldOptions, cmdChannel, new AoiGrid(worldOptions), new WorldSessionRegistry(), embeddedRepo);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            var session = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000064UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                ActiveCutsceneName = string.Empty,
+                X = -437040.0f,
+                Y = 559805.0f,
+                Z = -48242.0f,
+                AnchorX = -437040.0f,
+                AnchorY = 559805.0f,
+                AnchorZ = -48242.0f,
+                HasPlaintextPosition = false,
+                EncryptedStepsWithoutCast = 3,
+                EncryptedMoveCreditCm = 800.0f,
+                LastMovePacketUtc = DateTimeOffset.UtcNow.AddSeconds(-10) // Stopped walking 10s ago
+            };
+
+            var mob = new NpcRuntimeState
+            {
+                EntityId = 99000064UL,
+                NpcTemplateId = 1020043,
+                MaxHp = 866,
+                CurrentHp = 866,
+                IsHostile = true,
+                AggroRangeCm = 1200.0f,
+                X = -437000.0f,
+                Y = 559805.0f,
+                Z = -48242.0f,
+                HomeX = -437000.0f,
+                HomeY = 559805.0f,
+                HomeZ = -48242.0f
+            };
+            session.SpawnedNpcs[mob.EntityId] = mob;
+
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            InvokeStepTutorialNpcAi(sim, session, outbound.Writer, now);
+            IReadOnlyList<RawPacketFrame> staleFrames = DrainUnpacked(outbound);
+            Assert(!mob.IsAggroed && !staleFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C),
+                "Mob near stale encrypted Anchor must NOT proximity-aggro or attack player after walking away");
+
+            // Already-aggroed mob away from home must evade back home once player walks beyond leash credit (EncryptedStepsWithoutCast >= 4)
+            mob.X = mob.HomeX + 500.0f;
+            mob.IsAggroed = true;
+            mob.AiState = NpcAiState.Chase;
+            session.EncryptedStepsWithoutCast = 5;
+            session.EncryptedMoveCreditCm = 1500.0f;
+            InvokeStepTutorialNpcAi(sim, session, outbound.Writer, now.AddSeconds(1));
+            DrainUnpacked(outbound);
+            Assert(!mob.IsAggroed && mob.AiState == NpcAiState.Evade,
+                $"Aggroed open-world mob must transition to Evade when player walks away, got Aggro={mob.IsAggroed} State={mob.AiState}");
+        });
+
+        await RunTestAsync("65. No RMB Weapon Swap (0x12347D81) & Active Weapon Skill Bar Glow (#4=1) + Visual Sync (0x1234165C/5B)", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, new WorldCommandChannel(), embeddedRepo);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            var session = new WorldSessionState(Guid.NewGuid(), 11003)
+            {
+                EntityId = 20000065UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                ActiveWeaponSlot = 0
+            };
+            session.Equipment =
+            [
+                new CharacterEquipmentEntity { CharacterId = 1, EquipSlot = 7, ItemGuid = 55500007L, ItemTemplateId = 20084002 },
+                new CharacterEquipmentEntity { CharacterId = 1, EquipSlot = 8, ItemGuid = 55500008L, ItemTemplateId = 20024002 }
+            ];
+            session.Skills = StarterLoadoutSeed.StarterSkills
+                .Select(s => new CharacterSkillEntity
+                {
+                    CharacterId = 1,
+                    SkillId = s.SkillId,
+                    EquippedVariantId = s.EquippedVariantId,
+                    Flags = s.Flags
+                })
+                .ToList();
+
+            // 1. C2S 0x12347D81 (RMB/camera client state notify) must NOT swap weapons
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneClientStateNotifyC2S, new byte[4]), outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            Assert(session.ActiveWeaponSlot == 0,
+                $"0x12347D81 must never swap weapons, got ActiveWeaponSlot={session.ActiveWeaponSlot}");
+
+            // 2. Manual 'Y' swap (0x12344436) swaps to Slot 1, emits 0x1234165C/5B with Slot 8 ItemGuid, and sets ActiveWeaponGlow=1 on active weapon skills
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneWeaponSwapRequestC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> swapFrames = DrainUnpacked(outbound);
+            Assert(session.ActiveWeaponSlot == 1, $"0x12344436 must swap to ActiveWeaponSlot=1, got {session.ActiveWeaponSlot}");
+            Assert(swapFrames.Any(f => f.Opcode == WorldOpcodes.ZoneWeaponVisualSync1S2C) &&
+                   swapFrames.Any(f => f.Opcode == WorldOpcodes.ZoneWeaponVisualSync2S2C),
+                "Weapon swap must emit 0x1234165C and 0x1234165B visual sync for active weapon ItemGuid");
+            ZoneActiveSkillBarNotify bar = ZoneActiveSkillBarNotify.Parser.ParseFrom(
+                swapFrames.First(f => f.Opcode == WorldOpcodes.ZoneActiveSkillBarNotifyS2C).Payload.Span);
+            Assert(bar.Entries.Any(e => e.ActiveWeaponGlow == 1 && e.UnknownField6 == 0),
+                "Active main weapon hotbar skills must set ActiveWeaponGlow=1 (#4=1) for UE4 skill bar background glow");
+            Assert(bar.Entries.Where(e => e.UnknownField6 == 6).All(e => e.ActiveWeaponGlow == 0),
+                "Inactive weapon skills (UnknownField6=6) must not have ActiveWeaponGlow=1");
+        });
+
+        await RunTestAsync("66. Retail Waypoint Fast-Travel (0x12347A42..45 -> 7A6D/7A79), RegionView (0x12346F02/03), & Noticeboard (0x1234677A..7D)", async () =>
+        {
+            var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            await embeddedRepo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, embeddedRepo);
+
+            var session = new WorldSessionState(Guid.NewGuid(), 11000)
+            {
+                EntityId = 20000166UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                KeyExchangeCompleted = true,
+                CutsceneCompleted = true,
+                PostSpawnUnlocked = true,
+                HasPlaintextPosition = true,
+                X = -469100.0f,
+                Y = 547150.0f,
+                Z = -39610.0f
+            };
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+
+            // 1. World Map ('M') Waypoint Fast-Travel Prepare (0x12347A42 -> 0x12347A43)
+            byte[] prepareReq = new ZoneWaypointTeleportPrepareResponse { WaypointGuid = 1559151473613891037UL }.ToByteArray();
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneWaypointTeleportPrepareC2S, prepareReq), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> prepFrames = DrainUnpacked(outbound);
+            RawPacketFrame prepRespFrame = prepFrames.First(f => f.Opcode == WorldOpcodes.ZoneWaypointTeleportPrepareS2C);
+            ZoneWaypointTeleportPrepareResponse prepResp = ZoneWaypointTeleportPrepareResponse.Parser.ParseFrom(prepRespFrame.Payload.Span);
+            Assert(prepResp.WaypointGuid == 1559151473613891037UL,
+                $"0x12347A43 must echo waypoint GUID, got 0x{prepResp.WaypointGuid:X}");
+
+            // 2. World Map ('M') Waypoint Fast-Travel Execute (0x12347A44 -> 0x12347A45 + 0x12347A6C + 0x12344432)
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneWaypointTeleportExecuteC2S, prepareReq), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> execFrames = DrainUnpacked(outbound);
+            RawPacketFrame execRespFrame = execFrames.First(f => f.Opcode == WorldOpcodes.ZoneWaypointTeleportExecuteS2C);
+            ZoneWaypointTeleportExecuteResponse execResp = ZoneWaypointTeleportExecuteResponse.Parser.ParseFrom(execRespFrame.Payload.Span);
+            Assert(execResp.WarpType == 6u && execResp.Destination is not null && execResp.Heading == 47330u,
+                $"0x12347A45 must return WarpType=6 and retail heading, got WarpType={execResp.WarpType}, Heading={execResp.Heading}");
+            Assert(execFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEscapeWarpNotifyS2C) &&
+                   execFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEscapeTeleportTriggerS2C),
+                "0x12347A44 execute must emit 0x12347A6C warp notify and 0x12344432 trigger");
+
+            // 3. Warp arrival ack (0x12347A6D -> 0x12347A79 with heading)
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneEscapeWarpAckC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> ackFrames = DrainUnpacked(outbound);
+            ZoneEscapePositionConfirm posConfirm = ZoneEscapePositionConfirm.Parser.ParseFrom(
+                ackFrames.First(f => f.Opcode == WorldOpcodes.ZoneEscapePositionConfirmS2C).Payload.Span);
+            Assert(posConfirm.PositionWrapper.Heading == 47330u,
+                $"0x12347A79 must include destination heading 47330, got {posConfirm.PositionWrapper.Heading}");
+
+            // 4. RegionView Complete (0x12346F03 -> 0x1234717F + 0x12346FFC)
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneRegionViewCompleteC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> rvFrames = DrainUnpacked(outbound);
+            Assert(rvFrames.Any(f => f.Opcode == WorldOpcodes.ZonePropInteract4S2C) &&
+                   rvFrames.Any(f => f.Opcode == WorldOpcodes.ZoneRegionViewCompleteAckS2C),
+                "C2S 0x12346F03 must return 0x1234717F + 0x12346FFC");
+
+            // 5. Solisium Noticeboard Query/Close (0x1234677A -> 0x1234677B, 0x1234677C -> 0x1234677D, 0x12347E52 -> 0x12347E53)
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneNoticeboardQueryC2S, new byte[19]), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> nbFrames = DrainUnpacked(outbound);
+            ZoneNoticeboardResponse nbResp = ZoneNoticeboardResponse.Parser.ParseFrom(
+                nbFrames.First(f => f.Opcode == WorldOpcodes.ZoneNoticeboardResponseS2C).Payload.Span);
+            Assert(nbResp.FilterTag == "None" && !string.IsNullOrEmpty(nbResp.BoardKey),
+                $"0x1234677B must return FilterTag='None' and BoardKey, got FilterTag='{nbResp.FilterTag}', BoardKey='{nbResp.BoardKey}'");
+
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneNoticeboardCloseC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            Assert(DrainUnpacked(outbound).Any(f => f.Opcode == WorldOpcodes.ZoneNoticeboardCloseAckS2C),
+                "C2S 0x1234677C must return 0x1234677D close ack");
+
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneUiBoardSyncC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
+            Assert(DrainUnpacked(outbound).Any(f => f.Opcode == WorldOpcodes.ZoneUiBoardSyncAckS2C),
+                "C2S 0x12347E52 must return 0x12347E53 sync ack");
+        });
+
         Console.WriteLine("======================================================================");
         Console.WriteLine($" Result: {_passed} passed, {_skipped} skipped (missing fixture), {_failed} failed");
         Console.WriteLine("======================================================================");

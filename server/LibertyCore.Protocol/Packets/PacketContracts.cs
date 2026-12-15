@@ -305,6 +305,25 @@ public static class WorldOpcodes
     public const uint ZonePropChannelCompleteS2C = 0x12344463u;
     public const uint ZoneEntityWarpRequestC2S = 0x12347A30u;
     public const uint ZoneEntityWarpNotifyS2C = 0x12347A31u;
+    // Verified from captures/chatnoticeboard.pcapng ([7386..7720]): World Map ('M') Waypoint fast-travel prepare & execute.
+    public const uint ZoneWaypointTeleportPrepareC2S = 0x12347A42u;
+    public const uint ZoneWaypointTeleportPrepareS2C = 0x12347A43u;
+    public const uint ZoneWaypointTeleportExecuteC2S = 0x12347A44u;
+    public const uint ZoneWaypointTeleportExecuteS2C = 0x12347A45u;
+    // Verified from captures/chatnoticeboard.pcapng ([8169..8343]): Waypoint Stone RegionView fog unlock & completion.
+    public const uint ZoneRegionViewStartNotifyS2C = 0x12346F02u;
+    public const uint ZoneRegionViewCompleteC2S = 0x12346F03u;
+    public const uint ZoneRegionViewCompleteAckS2C = 0x12346FFCu;
+    // Verified from captures/chatnoticeboard.pcapng ([2368..2456], [3626..3629]): Solisium Noticeboard / Special Shop board query & close.
+    public const uint ZoneNoticeboardQueryC2S = 0x1234677Au;
+    public const uint ZoneNoticeboardResponseS2C = 0x1234677Bu;
+    public const uint ZoneNoticeboardCloseC2S = 0x1234677Cu;
+    public const uint ZoneNoticeboardCloseAckS2C = 0x1234677Du;
+    public const uint ZoneUiBoardSyncC2S = 0x12347E52u;
+    public const uint ZoneUiBoardSyncAckS2C = 0x12347E53u;
+    // Verified from captures/chatnoticeboard.pcapng ([4557], [4578]): Friendly Town NPC dialogue start/end notify.
+    public const uint ZoneNpcDialogStartNotifyS2C = 0x1234446Fu;
+    public const uint ZoneNpcDialogEndNotifyS2C = 0x1234443Cu;
     public const uint ZonePropStateNotifyS2C = 0x12346F7Cu;
     public const uint ZonePropDespawnPrepareS2C = 0x12346F43u;
     public const uint ZonePropDespawnNotifyS2C = 0x12346F7Du;
