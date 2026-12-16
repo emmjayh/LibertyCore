@@ -3,6 +3,7 @@ using Google.Protobuf;
 using LibertyCore.Shared.Packets;
 using LibertyCore.Shared.Persistence;
 using LibertyCore.Shared.Protocol;
+using LibertyCore.World.Combat;
 using LibertyCore.World.Networking;
 using Microsoft.Extensions.Logging;
 
@@ -32,7 +33,16 @@ public sealed class EquipmentAndWeaponHandler(
     public const uint GreatswordDefenseVariantId = 1936926228u;
     public const uint LongbowDefenseBaseId = 1926003110u;
 
+    // Quick-slot cooldown FeatureIds by equipped weapon slot and kButton01..04 order (slots 1-4 vs slots 5-8).
+    public static readonly int[] Slot0HotbarCooldownFeatureIds = [120, 122, 124, 128];
+    public static readonly int[] Slot1HotbarCooldownFeatureIds = [140, 142, 148, 152];
     public static readonly int[] HotbarCooldownFeatureIds = [148, 152, 142, 140, 120, 124, 122, 128, 118];
+
+    public static int ResolveHotbarCooldownFeatureId(int weaponSlot, int buttonIndex)
+    {
+        int[] featureIds = weaponSlot == 1 ? Slot1HotbarCooldownFeatureIds : Slot0HotbarCooldownFeatureIds;
+        return buttonIndex >= 0 && buttonIndex < featureIds.Length ? featureIds[buttonIndex] : 0;
+    }
 
     private static readonly uint[] GreatswordLmbVariants = [1895908316u, 1896825994u, 1896694938u, 1897088176u];
     private static readonly uint[] SecondaryLmbVariants = [1895103854u, 1895046634u, 1894915604u];
@@ -118,6 +128,7 @@ public sealed class EquipmentAndWeaponHandler(
             newWeaponSlot = session.ActiveWeaponSlot == 0 ? 1 : 0;
             session.ActiveWeaponSlot = newWeaponSlot;
             session.AutoAttackComboStep = 0;
+            // Restart the encrypted-hotbar fallback order at button 1 for the newly active weapon.
         }
 
         if (hadActiveCast)
@@ -464,7 +475,7 @@ public sealed class EquipmentAndWeaponHandler(
             msg.Entries.Add(new ZoneActiveSkillEntry
             {
                 SkillId = activePrime,
-                EquippedVariantOrFlag = 1,
+                EquippedVariantOrFlag = ResolveCatalogVariantId(activePrime),
                 UnknownField3 = 1
             });
         }
@@ -474,7 +485,7 @@ public sealed class EquipmentAndWeaponHandler(
             msg.Entries.Add(new ZoneActiveSkillEntry
             {
                 SkillId = btnId,
-                EquippedVariantOrFlag = 1,
+                EquippedVariantOrFlag = ResolveCatalogVariantId(btnId),
                 ActiveWeaponGlow = session.ActiveWeaponSlot == 0 ? 1 : 0,
                 UnknownField6 = session.ActiveWeaponSlot == 1 ? 6 : 0
             });
@@ -485,7 +496,7 @@ public sealed class EquipmentAndWeaponHandler(
             msg.Entries.Add(new ZoneActiveSkillEntry
             {
                 SkillId = btnId,
-                EquippedVariantOrFlag = 1,
+                EquippedVariantOrFlag = ResolveCatalogVariantId(btnId),
                 ActiveWeaponGlow = session.ActiveWeaponSlot == 1 ? 1 : 0,
                 UnknownField6 = session.ActiveWeaponSlot == 0 ? 6 : 0
             });
@@ -496,12 +507,28 @@ public sealed class EquipmentAndWeaponHandler(
             msg.Entries.Add(new ZoneActiveSkillEntry
             {
                 SkillId = activeDef,
-                EquippedVariantOrFlag = 1,
+                EquippedVariantOrFlag = ResolveCatalogVariantId(activeDef),
                 UnknownField6 = 0
             });
         }
 
         return msg;
+    }
+
+    /// <summary>
+    /// Retail 0x12346878 field #2 (EquippedVariantOrFlag) for an active skill is the skill's <c>TLSkill</c> variant wire ID
+    /// (<c>2 * skills.json skill_id</c> of its <c>SkillSet</c> <c>skill_id_key</c>), e.g. GS 1897769536 -> 1912351328,
+    /// Staff kButton01 1896555636 -> 2*968087134. Using literal 1 leaves the slot unresolved/hidden in the client HUD.
+    /// </summary>
+    private uint ResolveCatalogVariantId(uint wireSkillHash)
+    {
+        if (wireSkillHash == 0u)
+        {
+            return 1u;
+        }
+
+        uint variant = SkillCatalogResolver.ResolveVariantWireHash(gameDataRepository?.CachedCatalog, wireSkillHash);
+        return variant != wireSkillHash ? variant : 1u;
     }
 
     /// <summary>

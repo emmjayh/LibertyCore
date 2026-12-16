@@ -1,4 +1,7 @@
+using System.Buffers.Binary;
+using System.Numerics;
 using System.Reflection;
+using System.Text;
 using System.Threading.Channels;
 using Google.Protobuf;
 using LibertyCore.Shared.Ipc;
@@ -486,20 +489,20 @@ internal static class Program
             session.HasPlaintextPosition = true;
             session.CurrentTargetEntityId = firstMob.EntityId;
 
-            // Verify 54B 0x12344473 LMB basic attack costs 0 MP and does NOT block immediate 53B RMB on GlobalCooldown
+            // Verify verified basic-attack cast 0x12344473 costs 0 MP and does NOT block immediate RMB on GlobalCooldown
             int mpBeforeBasic = session.CurrentMp;
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[54]), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, BasicCastPayload()), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> basicFrames = DrainUnpacked(outbound);
-            Assert(basicFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C), "54B 0x12344473 must execute 0-MP LMB basic attack");
+            Assert(basicFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C), "Basic 0x12344473 cast must execute 0-MP LMB basic attack");
             Assert(session.CurrentMp == mpBeforeBasic, $"LMB basic attack must cost 0 MP (before={mpBeforeBasic}, after={session.CurrentMp})");
 
-            // Immediate follow-up 6B 0x12344457 (<450ms) must be treated as phase ack (no duplicate cast / no MP deduction)
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneSkillTriggerC2S, new byte[6]), outbound.Writer, CancellationToken.None);
-            Assert(DrainUnpacked(outbound).Count == 0, "Paired 6B 0x12344457 (<450ms) must not emit duplicate cast");
+            // Immediate follow-up 0x12344457 (<450ms) must not emit a duplicate basic attack
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneSkillTriggerC2S, TriggerPayload()), outbound.Writer, CancellationToken.None);
+            Assert(DrainUnpacked(outbound).Count == 0, "Follow-up 0x12344457 (<450ms) must not emit duplicate cast");
 
-            // Enter the 200ms input-buffer tail of the LMB swing, then cast RMB Valiant Brawl (53B) -> must NOT be rejected by GlobalCooldown
+            // Enter the 200ms input-buffer tail of the LMB swing, then cast RMB Valiant Brawl -> must NOT be rejected by GlobalCooldown
             session.ActionLockUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(150);
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[53]), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(1897769536u, 1912351328u)), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> rmbFrames = DrainUnpacked(outbound);
             Assert(rmbFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C), "RMB cast must emit 0x12344474");
             ZoneEntityCombatStateNotify castStart = ZoneEntityCombatStateNotify.Parser.ParseFrom(
@@ -548,7 +551,7 @@ internal static class Program
             float preBlockX = session.X;
             float preBlockY = session.Y;
             float preBlockZ = session.Z;
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[70]), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(1926432504u, 1936926228u)), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> blockFrames = DrainUnpacked(outbound);
             Assert(session.ActiveWeaponSlot == 0, "Casting Greatsword Q Iron Point Parry from Longbow must auto-swap ActiveWeaponSlot -> 0");
             Assert(session.CurrentStamina == stamBefore - 60, $"Q block must consume 60 stamina ({stamBefore} -> {session.CurrentStamina})");
@@ -793,7 +796,7 @@ internal static class Program
             uint[] expectedCombo = [1895908316u, 1896825994u, 1896694938u, 1897088176u, 1895908316u];
             for (int step = 0; step < expectedCombo.Length; step++)
             {
-                await combatRouter.HandleFrameAsync(combatSession, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[54]), combatOut.Writer, CancellationToken.None);
+                await combatRouter.HandleFrameAsync(combatSession, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, BasicCastPayload(expectedCombo[step])), combatOut.Writer, CancellationToken.None);
                 IReadOnlyList<RawPacketFrame> castFrames = DrainUnpacked(combatOut);
                 RawPacketFrame? castStartFrame = castFrames.FirstOrDefault(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C);
                 Assert(castStartFrame is not null, $"LMB combo step {step} must emit 0x12344474");
@@ -803,8 +806,8 @@ internal static class Program
                 Assert(castStart.AliveFlag == 0, "Normal LMB cast must have AliveFlag=0");
 
                 // Rapid spam click immediately during active animation lock must be ignored (no new 0x12344474 and no premature 0x1234444A cancel)
-                await combatRouter.HandleFrameAsync(combatSession, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[54]), combatOut.Writer, CancellationToken.None);
-                await combatRouter.HandleFrameAsync(combatSession, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[53]), combatOut.Writer, CancellationToken.None);
+                await combatRouter.HandleFrameAsync(combatSession, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, BasicCastPayload(expectedCombo[step])), combatOut.Writer, CancellationToken.None);
+                await combatRouter.HandleFrameAsync(combatSession, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(1897769536u, 1912351328u)), combatOut.Writer, CancellationToken.None);
                 IReadOnlyList<RawPacketFrame> spamFrames = DrainUnpacked(combatOut);
                 Assert(spamFrames.Count == 0, $"Spam clicks during active animation lock must emit 0 frames (got {spamFrames.Count})");
 
@@ -815,7 +818,7 @@ internal static class Program
             // 3. Verify idle pause (> ComboResetIdleMs) resets ComboIndex back to 0 (1895908316)
             combatSession.ActionLockUntilUtc = DateTimeOffset.MinValue;
             combatSession.LastAutoAttackUtc = DateTimeOffset.UtcNow.AddMilliseconds(-(WorldPacketRouter.ComboResetIdleMs + 200));
-            await combatRouter.HandleFrameAsync(combatSession, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[54]), combatOut.Writer, CancellationToken.None);
+            await combatRouter.HandleFrameAsync(combatSession, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, BasicCastPayload()), combatOut.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> resetFrames = DrainUnpacked(combatOut);
             ZoneEntityCombatStateNotify resetCast = ZoneEntityCombatStateNotify.Parser.ParseFrom(
                 resetFrames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C).Payload.Span);
@@ -897,7 +900,7 @@ internal static class Program
             session.Z = mob.Z;
             session.CurrentTargetEntityId = mob.EntityId;
             int mpBefore = session.CurrentMp;
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[54]), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, BasicCastPayload()), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> lmb54Frames = DrainUnpacked(outbound);
             ZoneEntityCombatStateNotify lmb54Cast = ZoneEntityCombatStateNotify.Parser.ParseFrom(
                 lmb54Frames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C).Payload.Span);
@@ -1021,7 +1024,7 @@ internal static class Program
             session.Z = mob.Z;
             session.HasPlaintextPosition = true;
             session.CurrentTargetEntityId = mob.EntityId;
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[54]), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, BasicCastPayload()), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> castFrames = DrainUnpacked(outbound);
             ZoneEntityCombatStateNotify castStart = ZoneEntityCombatStateNotify.Parser.ParseFrom(
                 castFrames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C).Payload.Span);
@@ -1259,10 +1262,10 @@ internal static class Program
             session.Z = mob.Z;
             session.HasPlaintextPosition = true;
             session.CurrentTargetEntityId = mob.EntityId;
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[53]), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(1897769536u, 1912351328u)), outbound.Writer, CancellationToken.None);
             DrainUnpacked(outbound);
             session.ActionLockUntilUtc = DateTimeOffset.MinValue;
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[53]), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(1897769536u, 1912351328u)), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> cdRmbFrames = DrainUnpacked(outbound);
             Assert(!cdRmbFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C),
                 "RMB pressed while on cooldown must NOT fall back to LMB basic attack (must emit 0 new 0x12344474)");
@@ -1549,31 +1552,33 @@ internal static class Program
             Assert(spawnProto.Group6?.TabId == boss1.MaxHp && spawnProto.Group7?.TabId == boss1.CurrentHp,
                 $"BuildNpcSpawnNotify must populate Group6=MaxHp ({boss1.MaxHp}) and Group7=CurrentHp ({boss1.CurrentHp}), got {spawnProto.Group6?.TabId}/{spawnProto.Group7?.TabId}");
 
-            // 2. TargetSelect (0x12346F23) must ONLY lock target — never auto-fire a basic attack before the hotbar packet arrives
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneTargetSelectC2S, new byte[5]), outbound.Writer, CancellationToken.None);
+            // 2. TargetSelect (0x12346F23) must lock the exact entity id sent by the client — never auto-fire a basic attack
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneTargetSelectC2S, TargetSelectPayload(boss1.EntityId)), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> targetFrames = DrainUnpacked(outbound);
+            Assert(session.CurrentTargetEntityId == boss1.EntityId,
+                $"TargetSelect (0x12346F23) must lock target {boss1.EntityId}, got {session.CurrentTargetEntityId}");
             Assert(!targetFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C),
                 "TargetSelect (0x12346F23) must not auto-fire a basic attack");
 
-            // 3. Standalone 57B 0x12344473 hotbar click (without 0x12344457 auto-attack engage) must cast Greatsword
-            //    active skills (1912351328/1911937964/1911735536/1934119240) with CooldownFeatureId (120/122/124/128),
+            // 3. Real 0x12344473 hotbar cast payloads must cast Greatsword active skills
+            //    (1912351328/1911937964/1911735536/1934119240) with CooldownFeatureId (120/122/124/128),
             //    NOT basic attack 1895908316u.
-            (uint ExpectedHash, int ExpectedFeatureId)[] expectedGsHotbar =
+            (uint BaseHash, uint ExpectedHash, int ExpectedFeatureId)[] expectedGsHotbar =
             [
-                (1912351328u, 120),
-                (1911937964u, 122),
-                (1911735536u, 124),
-                (1934119240u, 128)
+                (1897769536u, 1912351328u, 120),
+                (1898294348u, 1911937964u, 122),
+                (1898032096u, 1911735536u, 124),
+                (1898819232u, 1934119240u, 128)
             ];
 
             int prevHp = boss1.CurrentHp;
-            foreach ((uint expectedHash, int expectedFeatureId) in expectedGsHotbar)
+            foreach ((uint baseHash, uint expectedHash, int expectedFeatureId) in expectedGsHotbar)
             {
                 session.ActionLockUntilUtc = DateTimeOffset.MinValue;
                 session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
                 session.AutoAttackEngaged = false;
 
-                await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[57]), outbound.Writer, CancellationToken.None);
+                await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(baseHash, expectedHash)), outbound.Writer, CancellationToken.None);
                 IReadOnlyList<RawPacketFrame> castFrames = DrainUnpacked(outbound);
                 ZoneEntityCombatStateNotify castNotify = ZoneEntityCombatStateNotify.Parser.ParseFrom(
                     castFrames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C).Payload.Span);
@@ -1612,20 +1617,18 @@ internal static class Program
                 }
             }
 
-            // 5. With all 4 hotbar skills on cooldown, 57B 0x12344473 falls back cleanly to 0-MP LMB basic attack (no cooldown sweeps)
+            // 5. Clicking a hotbar skill that is on cooldown must reject cleanly (never fall back to another skill)
             if (boss1.CurrentHp > 0)
             {
                 session.ActionLockUntilUtc = DateTimeOffset.MinValue;
                 session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
-                int mpBeforeLmb = session.CurrentMp;
-                await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[57]), outbound.Writer, CancellationToken.None);
-                IReadOnlyList<RawPacketFrame> lmbFrames = DrainUnpacked(outbound);
-                ZoneEntityCombatStateNotify lmbCast = ZoneEntityCombatStateNotify.Parser.ParseFrom(
-                    lmbFrames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C).Payload.Span);
-                Assert(lmbCast.StateHash == 1895908316u && session.CurrentMp == mpBeforeLmb,
-                    $"57B 0x12344473 when hotbar skills are on cooldown must execute 0-MP LMB basic attack 1895908316u, got 0x{lmbCast.StateHash:X8}");
-                Assert(!lmbFrames.Any(f => f.Opcode == WorldOpcodes.ZoneFeatureUnlockNotifyS2C),
-                    "Fallback 57B LMB basic attack must never emit 0x12346F72 hotbar cooldown sweeps");
+                await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(1897769536u, 1912351328u)), outbound.Writer, CancellationToken.None);
+                IReadOnlyList<RawPacketFrame> cdFrames = DrainUnpacked(outbound);
+                Assert(!cdFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C) &&
+                       cdFrames.Any(f => f.Opcode == WorldOpcodes.ZoneSkillCastEndNotifyS2C),
+                    "Hotbar skill on cooldown must reject cleanly with ZoneSkillCastEndNotifyS2C and no cast start");
+                Assert(!cdFrames.Any(f => f.Opcode == WorldOpcodes.ZoneFeatureUnlockNotifyS2C),
+                    "Rejected hotbar skill must not emit 0x12346F72 cooldown sweeps");
             }
 
             // 6. Fresh-session C2S 0x12344457 (6B) with ActionLockUntilUtc == DateTimeOffset.MinValue must not throw
@@ -1636,8 +1639,9 @@ internal static class Program
                 session.ActionLockUntilUtc = DateTimeOffset.MinValue;
                 session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
                 session.LastSkillCastUtc = DateTimeOffset.MinValue;
+                session.AutoAttackBlockedUntilUtc = DateTimeOffset.MinValue;
                 int mpBeforeTrigger = session.CurrentMp;
-                await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneSkillTriggerC2S, new byte[6]), outbound.Writer, CancellationToken.None);
+                await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneSkillTriggerC2S, TriggerPayload()), outbound.Writer, CancellationToken.None);
                 IReadOnlyList<RawPacketFrame> triggerFrames = DrainUnpacked(outbound);
                 Assert(triggerFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C),
                     "Fresh-session C2S 0x12344457 must emit S2C 0x12344474 basic attack without throwing");
@@ -1650,11 +1654,13 @@ internal static class Program
                 //    absorbed/routed as basic attack and must NEVER trigger Greatsword hotbar cooldowns (120/122/124/128).
                 session.AutoAttackEngagedUtc = DateTimeOffset.UtcNow.AddMilliseconds(-430);
                 session.LastAutoAttackUtc = DateTimeOffset.UtcNow.AddMilliseconds(-430);
+                session.ActionLockUntilUtc = DateTimeOffset.MinValue;
                 session.SkillCooldownsUtc.Clear();
-                await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[57]), outbound.Writer, CancellationToken.None);
+                await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, BasicCastPayload(1896825994u)), outbound.Writer, CancellationToken.None);
                 IReadOnlyList<RawPacketFrame> followUpFrames = DrainUnpacked(outbound);
-                Assert(!followUpFrames.Any(f => f.Opcode == WorldOpcodes.ZoneFeatureUnlockNotifyS2C),
-                    "57B 0x12344473 arriving 430ms after 0x12344457 must never trigger hotbar skill cooldowns");
+                Assert(followUpFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C) &&
+                       !followUpFrames.Any(f => f.Opcode == WorldOpcodes.ZoneFeatureUnlockNotifyS2C),
+                    "Follow-up basic cast after 0x12344457 must never trigger hotbar skill cooldowns");
             }
         });
 
@@ -2542,19 +2548,25 @@ internal static class Program
             DrainUnpacked(outbound);
             session.CurrentTargetEntityId = wolf!.EntityId;
 
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[54]), outbound.Writer, CancellationToken.None);
+            uint staffBase = 1895887488u;
+            uint staffCastVariant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, staffBase);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(staffBase, staffCastVariant)), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> staffFrames = DrainUnpacked(outbound);
             RawPacketFrame staffCombat = staffFrames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C);
-            Assert(ZoneEntityCombatStateNotify.Parser.ParseFrom(staffCombat.Payload.Span).StateHash == 1895887488u,
-                "Slot 0 Staff LMB must emit StateHash=1895887488u");
+            uint staffExpected = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, 1895887488u);
+            Assert(ZoneEntityCombatStateNotify.Parser.ParseFrom(staffCombat.Payload.Span).StateHash == staffExpected && staffExpected == 1896723514u,
+                $"Slot 0 Staff LMB must emit cast variant StateHash=1896723514u, got {ZoneEntityCombatStateNotify.Parser.ParseFrom(staffCombat.Payload.Span).StateHash}");
 
             session.ActiveWeaponSlot = 1;
             session.ActionLockUntilUtc = DateTimeOffset.MinValue;
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[54]), outbound.Writer, CancellationToken.None);
+            uint daggerBase = 1895130772u;
+            uint daggerCastVariant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, daggerBase);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(daggerBase, daggerCastVariant)), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> daggerFrames = DrainUnpacked(outbound);
             RawPacketFrame daggerCombat = daggerFrames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C);
-            Assert(ZoneEntityCombatStateNotify.Parser.ParseFrom(daggerCombat.Payload.Span).StateHash == 1895130772u,
-                "Slot 1 Dagger LMB must emit StateHash=1895130772u");
+            uint daggerExpected = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, 1895130772u);
+            Assert(ZoneEntityCombatStateNotify.Parser.ParseFrom(daggerCombat.Payload.Span).StateHash == daggerExpected,
+                $"Slot 1 Dagger LMB must emit cast variant StateHash={daggerExpected}, got {ZoneEntityCombatStateNotify.Parser.ParseFrom(daggerCombat.Payload.Span).StateHash}");
         });
 
         await RunTestAsync("34. Open World (20212) Dynamic 10-Weapon Hotbar 1-4 Cycling & Q-Block (Staff+Dagger)", async () =>
@@ -2590,24 +2602,30 @@ internal static class Program
             DrainUnpacked(outbound);
             session.CurrentTargetEntityId = wolf!.EntityId;
 
-            // Cast 55B hotbar skill on Slot 0 (Staff)
+            // Cast Slot 0 (Staff) hotbar slash (real 0x12344473 payload: base SkillSet hash + cast variant hash)
             (_, List<uint> staffButtons, _) = equipHandler.ResolveWeaponHotbarFromCatalog("Staff");
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[55]), outbound.Writer, CancellationToken.None);
+            uint staffCastBase = staffButtons[0];
+            uint staffHotbarVariant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, staffCastBase);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(staffCastBase, staffHotbarVariant)), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> hotbarFrames = DrainUnpacked(outbound);
             RawPacketFrame hotbarCombat = hotbarFrames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C);
             uint hotbarHash = ZoneEntityCombatStateNotify.Parser.ParseFrom(hotbarCombat.Payload.Span).StateHash;
-            Assert(staffButtons.Contains(hotbarHash), $"Slot 0 Staff hotbar cast must emit a Weapon_Staff button hash, got {hotbarHash}");
+            uint[] staffButtonVariants = staffButtons
+                .Select(b => LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, b))
+                .ToArray();
+            Assert(staffButtonVariants.Contains(hotbarHash), $"Slot 0 Staff hotbar cast must emit a Weapon_Staff button variant hash ({string.Join(",", staffButtonVariants)}), got {hotbarHash}");
 
-            // Switch to Slot 1 (Dagger) and cast 66B Q-Block -> must keep ActiveWeaponSlot == 1 and emit Dagger defense skill
+            // Switch to Slot 1 (Dagger) and cast 66B Q-Block -> must keep ActiveWeaponSlot == 1 and emit Dagger defense variant
             session.ActiveWeaponSlot = 1;
             session.ActionLockUntilUtc = DateTimeOffset.MinValue;
             (_, _, uint daggerDefId) = equipHandler.ResolveWeaponHotbarFromCatalog("Dagger");
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[66]), outbound.Writer, CancellationToken.None);
+            uint daggerDefVariant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, daggerDefId);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(daggerDefId, daggerDefVariant)), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> blockFrames = DrainUnpacked(outbound);
             RawPacketFrame blockCombat = blockFrames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C);
             uint blockHash = ZoneEntityCombatStateNotify.Parser.ParseFrom(blockCombat.Payload.Span).StateHash;
-            Assert(session.ActiveWeaponSlot == 1 && blockHash == daggerDefId,
-                $"Slot 1 Dagger Q-Block must stay on Slot 1 and emit {daggerDefId}, got slot={session.ActiveWeaponSlot} hash={blockHash}");
+            Assert(session.ActiveWeaponSlot == 1 && blockHash == daggerDefVariant,
+                $"Slot 1 Dagger Q-Block must stay on Slot 1 and emit defense variant {daggerDefVariant}, got slot={session.ActiveWeaponSlot} hash={blockHash}");
         });
 
         await RunTestAsync("35. Open World (20212) Clean Swap (No Tutorial Modal), All-Weapon Cast Complete & Hub Auto-Population", async () =>
@@ -2986,7 +3004,11 @@ internal static class Program
                 "Player death must emit ZoneNpcDeathStateNotifyS2C for player EntityId");
 
             // 3. Dead player cannot cast skills (cleanly rejected with ZoneSkillCastEndNotifyS2C and no pending hits)
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[53]), outbound.Writer, CancellationToken.None);
+            (_, List<uint> deadStaffButtons, _) = equipHandler.ResolveWeaponHotbarFromCatalog("Staff");
+            uint deadStaffBase = deadStaffButtons[0];
+            uint deadStaffVariant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, deadStaffBase);
+            byte[] staffRejectCastPayload = CastPayload(deadStaffBase, deadStaffVariant);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, staffRejectCastPayload), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> deadCastFrames = DrainUnpacked(outbound);
             Assert(session.PendingPlayerHits.Count == 0 && deadCastFrames.Any(f => f.Opcode == WorldOpcodes.ZoneSkillCastEndNotifyS2C),
                 "Dead player cast must be rejected cleanly with ZoneSkillCastEndNotifyS2C and 0 hits queued");
@@ -2995,7 +3017,7 @@ internal static class Program
             session.CurrentHp = session.MaxHp;
             AbnormalTemplateRecord atkDisable = embeddedRepo.Abnormals.Values.First(a => a.DisablesAttack);
             session.ApplyAbnormal(atkDisable, 10_000, now);
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[53]), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, staffRejectCastPayload), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> ccCastFrames = DrainUnpacked(outbound);
             Assert(session.PendingPlayerHits.Count == 0 && ccCastFrames.Any(f => f.Opcode == WorldOpcodes.ZoneSkillCastEndNotifyS2C),
                 "Attack-disabled abnormal must reject offensive skill casts cleanly");
@@ -3048,14 +3070,26 @@ internal static class Program
             Assert(!merchant.IsHostile && session.SpawnedNpcs.Values.Any(n => n.NpcTemplateId == 2020704),
                 "Kastleton Merchant (2010063) and Harbor DockKeeper (2020704) must both be spawned non-hostile");
 
-            // 2. Explicitly targeting friendly Kastleton Merchant and casting LMB must reject cleanly (TargetNotHostile, 0 hits queued)
-            session.CurrentTargetEntityId = merchant.EntityId;
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[53]), outbound.Writer, CancellationToken.None);
+            // 2. Explicitly targeting friendly Kastleton Merchant and casting a Staff skill must reject cleanly (TargetNotHostile, 0 hits queued)
+            var equipHandler = new LibertyCore.World.Handlers.EquipmentAndWeaponHandler(NullLogger<LibertyCore.World.Handlers.EquipmentAndWeaponHandler>.Instance, embeddedRepo);
+            (_, List<uint> staffButtons, _) = equipHandler.ResolveWeaponHotbarFromCatalog("Staff");
+            uint staffCastBase = staffButtons[0];
+            uint staffCastVariant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, staffCastBase);
+            session.CurrentTargetEntityId = 0;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(staffCastBase, staffCastVariant, merchant.EntityId)), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> friendlyCastFrames = DrainUnpacked(outbound);
-            Assert(session.PendingPlayerHits.Count == 0 &&
+            Assert(session.CurrentTargetEntityId == merchant.EntityId &&
+                   session.PendingPlayerHits.Count == 0 &&
                    merchant.CurrentHp == merchant.MaxHp &&
                    friendlyCastFrames.Any(f => f.Opcode == WorldOpcodes.ZoneSkillCastEndNotifyS2C),
-                "Attacking a friendly town NPC must be rejected cleanly with 0 damage and ZoneSkillCastEndNotifyS2C");
+                $"Cast payload #9 friendly target must become CurrentTargetEntityId and reject cleanly with 0 damage, target={session.CurrentTargetEntityId}");
+
+            // Unknown explicit cast target #9 must reject without auto-selecting another mob
+            session.CurrentTargetEntityId = 0;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(staffCastBase, staffCastVariant, 999999999UL)), outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            Assert(session.CurrentTargetEntityId == 0 && session.PendingPlayerHits.Count == 0,
+                $"Unknown explicit cast target must reject without auto-select, target={session.CurrentTargetEntityId} hits={session.PendingPlayerHits.Count}");
 
             // 3. Slot-0 Staff auto-targets a hostile mob at 1200cm (>450cm melee cap) and queues combat hits
             session.CurrentTargetEntityId = 0;
@@ -3075,7 +3109,7 @@ internal static class Program
                 HomeZ = session.Z
             };
             session.SpawnedNpcs[farBoar.EntityId] = farBoar;
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[53]), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(staffCastBase, staffCastVariant)), outbound.Writer, CancellationToken.None);
             DrainUnpacked(outbound);
             Assert(session.CurrentTargetEntityId == farBoar.EntityId && session.PendingPlayerHits.Count > 0,
                 $"Slot-0 Staff must auto-target hostile mob at 1200cm and queue hit, target={session.CurrentTargetEntityId} hits={session.PendingPlayerHits.Count}");
@@ -3234,9 +3268,8 @@ internal static class Program
             };
             var outbound = Channel.CreateUnbounded<RawPacketFrame>();
 
-            // 1. Encrypted 5B TargetSelect in Kastleton must NOT select 4.1km Whispering Island mob or drift Anchor; selects nearby Merchant
-            byte[] encryptedSelect = [0xAA, 0xBB, 0xCC, 0xDD, 0xEE];
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneTargetSelectC2S, encryptedSelect), outbound.Writer, CancellationToken.None);
+            // 1. TargetSelect 0x12346F23 selects the exact entity id sent by the client (nearby Merchant 994002); never auto-guesses
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneTargetSelectC2S, TargetSelectPayload(994002UL)), outbound.Writer, CancellationToken.None);
             DrainUnpacked(outbound);
             Assert(session.CurrentTargetEntityId == 994002UL,
                 $"Kastleton TargetSelect must select nearby town Merchant (994002), not 4.1km hostile, got {session.CurrentTargetEntityId}");
@@ -3245,7 +3278,7 @@ internal static class Program
             Assert(MathF.Abs(session.AnchorX - WorldPacketRouter.KastletonTownHubCenter.X) < 1.0f,
                 $"Selecting friendly NPC must not drift Anchor, got {session.AnchorX:F1}");
 
-            // 2. Adding two local Blackhowl wolves (<50m) makes TargetSelect prioritize & cycle hostiles
+            // 2. Adding two local Blackhowl wolves (<50m) makes TargetSelect lock the requested hostile (994003 / 994004)
             session.SpawnedNpcs[994003UL] = new NpcRuntimeState
             {
                 EntityId = 994003UL,
@@ -3275,13 +3308,13 @@ internal static class Program
                 HomeZ = WorldPacketRouter.KastletonTownHubCenter.Z
             };
             session.HasPlaintextPosition = true;
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneTargetSelectC2S, encryptedSelect), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneTargetSelectC2S, TargetSelectPayload(994003UL)), outbound.Writer, CancellationToken.None);
             ulong firstHostile = session.CurrentTargetEntityId;
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneTargetSelectC2S, encryptedSelect), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneTargetSelectC2S, TargetSelectPayload(994004UL)), outbound.Writer, CancellationToken.None);
             ulong secondHostile = session.CurrentTargetEntityId;
             DrainUnpacked(outbound);
             Assert(firstHostile == 994003UL && secondHostile == 994004UL,
-                $"Local TargetSelect must pick & cycle wolves (994003 -> 994004), got {firstHostile} -> {secondHostile}");
+                $"TargetSelect must lock requested wolves (994003 -> 994004), got {firstHostile} -> {secondHostile}");
 
             // 3. HandleCombatStateToggle while holding Staff ends Staff PrimeSkillId
             ItemTemplateEntity staffItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Staff", StringComparison.OrdinalIgnoreCase));
@@ -3335,10 +3368,15 @@ internal static class Program
             LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, embeddedRepo, 0, staffItem.ItemId);
             session.ActiveWeaponSlot = 0;
             uint staffPrimeId = LibertyCore.World.Handlers.EquipmentAndWeaponHandler.ResolveActivePrimeSkillId(session, embeddedRepo);
+            var equipHandler = new LibertyCore.World.Handlers.EquipmentAndWeaponHandler(NullLogger<LibertyCore.World.Handlers.EquipmentAndWeaponHandler>.Instance, embeddedRepo);
+            (_, List<uint> staffButtons, _) = equipHandler.ResolveWeaponHotbarFromCatalog("Staff");
+            uint staffCastBase = staffButtons[0];
+            uint staffCastVariant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, staffCastBase);
+            byte[] staffCastPayload = CastPayload(staffCastBase, staffCastVariant);
 
             // 1. Rejected cast while dead with Staff emits ZoneSkillInstanceEndNotifyS2C for Staff PrimeSkillId
             var outbound = Channel.CreateUnbounded<RawPacketFrame>();
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[55]), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, staffCastPayload), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> rejectFrames = DrainUnpacked(outbound);
             var rejectEnded = rejectFrames
                 .Where(f => f.Opcode == WorldOpcodes.ZoneSkillInstanceEndNotifyS2C)
@@ -3375,7 +3413,7 @@ internal static class Program
             };
             session.SpawnedNpcs[wolf.EntityId] = wolf;
             session.CurrentTargetEntityId = wolf.EntityId;
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[55]), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(staffCastBase, staffCastVariant, wolf.EntityId)), outbound.Writer, CancellationToken.None);
             DrainUnpacked(outbound);
             Assert(session.PendingPlayerHits.Count == 1,
                 $"Slot-0 Staff hotbar spell must queue 1 hit (not 3-hit melee Valiant Brawl), got {session.PendingPlayerHits.Count}");
@@ -3436,18 +3474,19 @@ internal static class Program
             session.SpawnedNpcs[wolf.EntityId] = wolf;
             session.CurrentTargetEntityId = wolf.EntityId;
 
-            // 1. Dynamic 10-weapon charged cast (0x12344443 -> 0x12344444 -> release 0x12344473) with Staff emits Staff buttons[0] & matching Sequence
+            // 1. Dynamic charged cast (0x12344443 -> 0x12344444 -> release 0x12344457) with Staff echoes base hash & matching Sequence
             var outbound = Channel.CreateUnbounded<RawPacketFrame>();
             (_, List<uint> staffButtons, _) = equipHandler.ResolveWeaponHotbarFromCatalog("Staff");
             await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneGrappleCastC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[55]), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneSkillTriggerC2S, TriggerPayload(1895887488u)), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> chargeFrames = DrainUnpacked(outbound);
             ZoneSkillChargeAck chargeAck = ZoneSkillChargeAck.Parser.ParseFrom(chargeFrames.First(f => f.Opcode == WorldOpcodes.ZoneGrappleCastAckS2C).Payload.Span);
             ZoneEntityCombatStateNotify chargeExec = ZoneEntityCombatStateNotify.Parser.ParseFrom(chargeFrames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C).Payload.Span);
+            uint staffChargeVariant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, staffButtons[0]);
             Assert(chargeAck.SkillHash == staffButtons[0] &&
-                   chargeExec.StateHash == staffButtons[0] &&
+                   chargeExec.StateHash == staffChargeVariant &&
                    chargeAck.CastSequence == chargeExec.Sequence,
-                $"Open-World Staff charged cast must match Staff hash {staffButtons[0]} and sequence {chargeAck.CastSequence}");
+                $"Open-World Staff charged release must echo base {staffButtons[0]} and cast variant {staffChargeVariant} with sequence {chargeAck.CastSequence}");
 
             // 2. StepPendingEscapeWarp resets IsMorphed and wolf IsAggroed=false
             session.PendingEscapeWarpAtUtc = DateTimeOffset.UtcNow.AddMilliseconds(-50);
@@ -3683,7 +3722,7 @@ internal static class Program
             session.CurrentTargetEntityId = wolf!.EntityId;
             DrainUnpacked(outbound);
 
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[54]), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, BasicCastPayload()), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> castFrames = DrainUnpacked(outbound);
             Assert(!session.IsMorphed && MathF.Abs(session.MoveSpeed - 600.0f) < 0.01f,
                 $"Casting combat skill while morphed in Open World must unmorph (IsMorphed={session.IsMorphed}, Speed={session.MoveSpeed})");
@@ -3799,51 +3838,80 @@ internal static class Program
             session.CurrentTargetEntityId = wolf!.EntityId;
             DrainUnpacked(outbound);
 
+            var equipHandler = new LibertyCore.World.Handlers.EquipmentAndWeaponHandler(NullLogger<LibertyCore.World.Handlers.EquipmentAndWeaponHandler>.Instance, embeddedRepo);
+
             // 1. Staff LMB must keep Staff PrimeSkillId in ZoneActiveSkillBarNotifyS2C instead of a Greatsword combo variant
             uint staffPrimeId = LibertyCore.World.Handlers.EquipmentAndWeaponHandler.ResolveActivePrimeSkillId(session, embeddedRepo);
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[54]), outbound.Writer, CancellationToken.None);
+            uint staffPrimeVariant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, staffPrimeId);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(staffPrimeId, staffPrimeVariant)), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> staffLmbFrames = DrainUnpacked(outbound);
             ZoneActiveSkillBarNotify staffBar = ZoneActiveSkillBarNotify.Parser.ParseFrom(staffLmbFrames.First(f => f.Opcode == WorldOpcodes.ZoneActiveSkillBarNotifyS2C).Payload.Span);
-            Assert(staffBar.Entries.Any(e => e.SkillId == staffPrimeId && e.EquippedVariantOrFlag == staffPrimeId),
-                $"Slot-0 Staff LMB must preserve Staff PrimeSkillId ({staffPrimeId}) in 0x12346878, got {staffBar.Entries.FirstOrDefault()?.EquippedVariantOrFlag}");
+            Assert(staffBar.Entries.Any(e => e.SkillId == staffPrimeId && e.EquippedVariantOrFlag == 1897384560u),
+                $"Slot-0 Staff LMB must keep Staff PrimeSkillId ({staffPrimeId}) and queue next chain variant BasicAttack_2 (1897384560) in 0x12346878, got {staffBar.Entries.FirstOrDefault()?.EquippedVariantOrFlag}");
 
-            // 2. Sequential Slot-0 Hotbar 1-4 casts must emit distinct radial CooldownFeatureIds (120 then 122)
+            // 2. Sequential Slot-0 Hotbar 1-2 casts must emit distinct radial CooldownFeatureIds (120 then 122)
+            (_, List<uint> staffButtons, _) = equipHandler.ResolveWeaponHotbarFromCatalog("Staff");
+            uint staffHb1Base = staffButtons[0];
+            uint staffHb1Variant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, staffHb1Base);
             session.ActionLockUntilUtc = DateTimeOffset.MinValue;
             session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
             session.AutoAttackEngagedUtc = DateTimeOffset.MinValue;
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[56]), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(staffHb1Base, staffHb1Variant)), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> hb1Frames = DrainUnpacked(outbound);
             int hb1Feat = ZoneTutorialFeatureUnlockNotify.Parser.ParseFrom(hb1Frames.First(f => f.Opcode == WorldOpcodes.ZoneFeatureUnlockNotifyS2C).Payload.Span).Entries[0].FeatureId;
             Assert(hb1Feat == 120, $"Slot-0 Hotbar 1 must emit FeatureId=120, got {hb1Feat}");
 
+            uint staffHb2Base = staffButtons[1];
+            uint staffHb2Variant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, staffHb2Base);
             session.ActionLockUntilUtc = DateTimeOffset.MinValue;
             session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[56]), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(staffHb2Base, staffHb2Variant)), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> hb2Frames = DrainUnpacked(outbound);
             int hb2Feat = ZoneTutorialFeatureUnlockNotify.Parser.ParseFrom(hb2Frames.First(f => f.Opcode == WorldOpcodes.ZoneFeatureUnlockNotifyS2C).Payload.Span).Entries[0].FeatureId;
             Assert(hb2Feat == 122, $"Slot-0 Hotbar 2 must emit distinct FeatureId=122, got {hb2Feat}");
 
-            // 3. Swapped-slot Greatsword in Slot 1 must use Greatsword LMB combo chain (1895908316 -> 1896825994) and Slot-1 FeatureId=152
+            // 3. Swapped-slot Greatsword in Slot 1 must use Greatsword LMB combo chain (1895908316 -> 1896825994) and Slot-1 FeatureId=140
             session.ActiveWeaponSlot = 1;
             session.AutoAttackComboStep = 0;
-            session.HotbarCycleIndex = 0;
             session.ActionLockUntilUtc = DateTimeOffset.MinValue;
             session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
             session.AutoAttackEngagedUtc = DateTimeOffset.MinValue;
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[54]), outbound.Writer, CancellationToken.None);
+            session.AutoAttackBlockedUntilUtc = DateTimeOffset.MinValue;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, BasicCastPayload()), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> gsLmbFrames = DrainUnpacked(outbound);
             uint gsCastHash = ZoneEntityCombatStateNotify.Parser.ParseFrom(gsLmbFrames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C).Payload.Span).StateHash;
             ZoneActiveSkillBarNotify gsBar = ZoneActiveSkillBarNotify.Parser.ParseFrom(gsLmbFrames.First(f => f.Opcode == WorldOpcodes.ZoneActiveSkillBarNotifyS2C).Payload.Span);
             Assert(gsCastHash == 1895908316u && gsBar.Entries.Any(e => e.EquippedVariantOrFlag == 1896825994u),
                 $"Slot-1 Greatsword LMB must cast Hit0 (1895908316) & queue Hit1 (1896825994), got cast={gsCastHash}");
 
+            (_, List<uint> gsButtons, _) = equipHandler.ResolveWeaponHotbarFromCatalog("Greatsword");
+            uint gsHb1Base = gsButtons[0];
+            uint gsHb1Variant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, gsHb1Base);
             session.ActionLockUntilUtc = DateTimeOffset.MinValue;
             session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
             session.AutoAttackEngagedUtc = DateTimeOffset.MinValue;
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, new byte[56]), outbound.Writer, CancellationToken.None);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(gsHb1Base, gsHb1Variant)), outbound.Writer, CancellationToken.None);
             IReadOnlyList<RawPacketFrame> gsHb1Frames = DrainUnpacked(outbound);
             int gsHb1Feat = ZoneTutorialFeatureUnlockNotify.Parser.ParseFrom(gsHb1Frames.First(f => f.Opcode == WorldOpcodes.ZoneFeatureUnlockNotifyS2C).Payload.Span).Entries[0].FeatureId;
-            Assert(gsHb1Feat == 152, $"Slot-1 Greatsword Hotbar 1 must emit Slot-1 FeatureId=152, got {gsHb1Feat}");
+            Assert(gsHb1Feat == 140, $"Slot-1 Greatsword Hotbar 1 must emit Slot-1 FeatureId=140, got {gsHb1Feat}");
+
+            int[] slot1FeatureIds = [140, 142, 148, 152];
+            for (int slotBtnIdx = 1; slotBtnIdx < gsButtons.Count && slotBtnIdx < slot1FeatureIds.Length; slotBtnIdx++)
+            {
+                Assert(LibertyCore.World.Handlers.EquipmentAndWeaponHandler.ResolveHotbarCooldownFeatureId(1, slotBtnIdx) == slot1FeatureIds[slotBtnIdx],
+                    $"Slot-1 Hotbar {slotBtnIdx + 1} must map to FeatureId={slot1FeatureIds[slotBtnIdx]}");
+                uint gsBtnBase = gsButtons[slotBtnIdx];
+                uint gsBtnVariant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, gsBtnBase);
+                session.ActionLockUntilUtc = DateTimeOffset.MinValue;
+                session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
+                session.AutoAttackEngagedUtc = DateTimeOffset.MinValue;
+                session.InfiniteMp = true;
+                wolf!.CurrentHp = 200000;
+                await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, CastPayload(gsBtnBase, gsBtnVariant)), outbound.Writer, CancellationToken.None);
+                IReadOnlyList<RawPacketFrame> gsBtnFrames = DrainUnpacked(outbound);
+                int gsBtnFeat = ZoneTutorialFeatureUnlockNotify.Parser.ParseFrom(gsBtnFrames.First(f => f.Opcode == WorldOpcodes.ZoneFeatureUnlockNotifyS2C).Payload.Span).Entries[0].FeatureId;
+                Assert(gsBtnFeat == slot1FeatureIds[slotBtnIdx], $"Slot-1 Greatsword Hotbar {slotBtnIdx + 1} must emit FeatureId={slot1FeatureIds[slotBtnIdx]}, got {gsBtnFeat}");
+            }
         });
 
         await RunTestAsync("49. Open World (20212) 10-Hub Laslan Streaming (Starlight, Nesting, Turayne, Carmine, Fonos) & Solisium Mainland Promotion", async () =>
@@ -4617,91 +4685,31 @@ internal static class Program
                 "Exploration bitfield #85 must be 128B with Kastleton (15), Golden Rye (6), and Herba Village (69) revealed");
         });
 
-        await RunTestAsync("60. RX Stream Cipher Sync & Decoded C2S 0x12344473 Greatsword SkillHash + Target Routing", async () =>
+        await RunTestAsync("60. Decoded C2S 0x12344473 Cast Proto Target Routing", async () =>
         {
             (WorldPacketRouter router, _, WorldSessionState session, Channel<RawPacketFrame> outbound, _) =
                 await CreateEnteredTutorialSessionAsync();
-
-            byte[] key = "LibertyCore-Test-RX-Key-2026"u8.ToArray();
-            var txCipher = new Arc4WorldStreamCipher(key);
-            session.RxCipher = new Arc4WorldStreamCipher(key);
-
-            // Spawn two distinct hostile targets within melee range
-            NpcRuntimeState targetA = session.SpawnedNpcs.Values.First(n => n.NpcTemplateId == 2020018);
-            var targetB = new NpcRuntimeState
-            {
-                EntityId = 26429999UL,
-                NpcTemplateId = 2020018,
-                MaxHp = 2600,
-                CurrentHp = 2600,
-                IsHostile = true,
-                X = targetA.X + 120.0f,
-                Y = targetA.Y,
-                Z = targetA.Z,
-                HomeX = targetA.X + 120.0f,
-                HomeY = targetA.Y,
-                HomeZ = targetA.Z
-            };
-            session.SpawnedNpcs[targetB.EntityId] = targetB;
-            session.X = targetA.X + 60.0f;
-            session.Y = targetA.Y;
-            session.Z = targetA.Z;
+            NpcRuntimeState firstMob = session.SpawnedNpcs.Values.First(n => n.NpcTemplateId == 2020018);
+            session.X = firstMob.X - 180.0f;
+            session.Y = firstMob.Y;
+            session.Z = firstMob.Z;
             session.HasPlaintextPosition = true;
-            session.CurrentTargetEntityId = 0;
+            session.CurrentTargetEntityId = 777001UL; // stale target; cast payload #9 must override it
 
-            static byte[] EncodeEncryptedCast(Arc4WorldStreamCipher enc, uint skillHash, ulong targetEid, int seq, float x, float y, float z)
-            {
-                using var ms = new MemoryStream(48);
-                using (var cos = new CodedOutputStream(ms, leaveOpen: true))
-                {
-                    cos.WriteTag(1, WireFormat.WireType.Varint);
-                    cos.WriteUInt32(skillHash);
-                    cos.WriteTag(2, WireFormat.WireType.Varint);
-                    cos.WriteUInt64(targetEid);
-                    cos.WriteTag(3, WireFormat.WireType.Varint);
-                    cos.WriteInt32(seq);
-                    byte[] vec = new WorldVector3 { X = x, Y = y, Z = z }.ToByteArray();
-                    cos.WriteTag(8, WireFormat.WireType.LengthDelimited);
-                    cos.WriteBytes(ByteString.CopyFrom(vec));
-                }
-                byte[] buf = ms.ToArray();
-                enc.DecryptInPlace(WorldOpcodes.ZoneActionOrSkillCastC2S, (uint)seq, buf); // RC4 XOR is symmetric
-                return buf;
-            }
+            // Plaintext C2S frame keeps this test independent of the transport cipher implementation.
+            byte[] plainCast = CastPayload(1897769536u, 1912351328u, firstMob.EntityId);
+            ZoneActionOrSkillCastRequest decoded = ZoneActionOrSkillCastRequest.Parser.ParseFrom(plainCast);
+            Assert(decoded.BaseSkillHash == 1897769536u && decoded.SkillHash == 1912351328u && decoded.TargetEntityId == firstMob.EntityId,
+                $"Cast proto mismatch: base={decoded.BaseSkillHash} skill={decoded.SkillHash} target={decoded.TargetEntityId}");
 
-            // 1. Interleave an encrypted non-combat C2S ping frame to verify RX keystream stays synchronized across opcodes
-            byte[] encryptedPing = new byte[8];
-            txCipher.DecryptInPlace(WorldOpcodes.ZoneSyncPingC2S, 1u, encryptedPing);
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneSyncPingC2S, encryptedPing), outbound.Writer, CancellationToken.None);
-            DrainUnpacked(outbound);
-
-            // 2. Cast Death Blow (1934119240u) explicitly targeting targetB -> must NOT cycle to Valiant Brawl or hit targetA
-            byte[] encDeathBlow = EncodeEncryptedCast(txCipher, 1934119240u, targetB.EntityId, 1, targetB.X, targetB.Y, targetB.Z);
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, encDeathBlow), outbound.Writer, CancellationToken.None);
-            IReadOnlyList<RawPacketFrame> cast1Frames = DrainUnpacked(outbound);
-            RawPacketFrame cast1NotifyFrame = cast1Frames.FirstOrDefault(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C);
-            Assert(cast1NotifyFrame.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C, "Encrypted Death Blow must emit 0x12344474");
-            ZoneEntityCombatStateNotify cast1 = ZoneEntityCombatStateNotify.Parser.ParseFrom(cast1NotifyFrame.Payload.Span);
-            Assert(cast1.StateHash == 1934119240u && session.CurrentTargetEntityId == targetB.EntityId,
-                $"Expected decoded Death Blow (1934119240) on TargetB ({targetB.EntityId}), got Skill={cast1.StateHash} Target={session.CurrentTargetEntityId}");
-
-            // Clear animation lock & GCD so we can immediately verify a second distinct Greatsword skill on targetA
-            session.ActionLockUntilUtc = DateTimeOffset.MinValue;
-            session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
-            session.PendingCastEndAtUtc = null;
-            session.LastSkillCastUtc = DateTimeOffset.MinValue;
-            session.CurrentMp = session.MaxMp;
-            session.PendingPlayerHits.Clear();
-
-            // 3. Cast Stunning Blow (1911735536u) explicitly targeting targetA
-            byte[] encStunningBlow = EncodeEncryptedCast(txCipher, 1911735536u, targetA.EntityId, 2, targetA.X, targetA.Y, targetA.Z);
-            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, encStunningBlow), outbound.Writer, CancellationToken.None);
-            IReadOnlyList<RawPacketFrame> cast2Frames = DrainUnpacked(outbound);
-            RawPacketFrame cast2NotifyFrame = cast2Frames.FirstOrDefault(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C);
-            Assert(cast2NotifyFrame.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C, "Encrypted Stunning Blow must emit 0x12344474");
-            ZoneEntityCombatStateNotify cast2 = ZoneEntityCombatStateNotify.Parser.ParseFrom(cast2NotifyFrame.Payload.Span);
-            Assert(cast2.StateHash == 1911735536u && session.CurrentTargetEntityId == targetA.EntityId,
-                $"Expected decoded Stunning Blow (1911735536) on TargetA ({targetA.EntityId}), got Skill={cast2.StateHash} Target={session.CurrentTargetEntityId}");
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, plainCast), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> castFrames = DrainUnpacked(outbound);
+            RawPacketFrame? combatNotify = castFrames.FirstOrDefault(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C);
+            Assert(combatNotify is not null &&
+                   ZoneEntityCombatStateNotify.Parser.ParseFrom(combatNotify.Value.Payload.Span).StateHash == 1912351328u,
+                "Decoded cast must execute Valiant Brawl (0x12344474 StateHash=1912351328)");
+            Assert(session.CurrentTargetEntityId == firstMob.EntityId,
+                $"Cast #9 target must override stale session target, got {session.CurrentTargetEntityId}");
         });
 
         await RunTestAsync("61. Kastleton Outskirts Hostile Monsters (140 Captured Mobs, 600m AoI, Hostile 0x12346F69 & Patrol AI)", async () =>
@@ -5113,6 +5121,1025 @@ internal static class Program
                 "C2S 0x12347E52 must return 0x12347E53 sync ack");
         });
 
+        await RunTestAsync("67. Retail Combat Catalog: Formula Resolution, TLEffectProperty Graph & Abnormal ModifyGroups", async () =>
+        {
+            var repo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await repo.LoadWorldCatalogAsync(CancellationToken.None);
+
+            // 1. TLFormulaParameterNew resolves cost / cooldown and TLFormulaRangeNew resolves weapon-scaled range.
+            Assert(catalog.Skills.TryGetValue(967094537, out SkillTemplateEntity? gaiaCrash) &&
+                   gaiaCrash.ManaCost == 180 && gaiaCrash.CooldownMs == 24000 && gaiaCrash.RangeCm == 350 &&
+                   gaiaCrash.TimerAMs == 2700 && gaiaCrash.HitTimeMs == 2000 &&
+                   gaiaCrash.PrimaryDamageFormula == "SW2_GaiaCrash_DD",
+                "GaiaCrash (967094537) must resolve real 180 MP / 24000ms CD / 350cm range / 2700ms timer / SW2_GaiaCrash_DD");
+
+            Assert(catalog.SkillEffects is not null &&
+                   catalog.SkillEffects.TryGetValue(967094537, out SkillEffectEntity? gaiaEff) &&
+                   MathF.Abs(gaiaEff.DamageMultiplier - 2.55f) < 0.01f &&
+                   gaiaEff.PrimaryEffectKey == "WP_SW2_S_GaiaCrash_DD" &&
+                   gaiaEff.PrimaryFormulaType == "kAmountFromAttackPower" &&
+                   gaiaEff.Effects.Any(e => e.Key == "WP_SW2_S_GaiaCrash_DD" && e.Group == "Direct_Damage" && MathF.Abs(e.Potency - 2.55f) < 0.01f && MathF.Abs(e.FlatAmount - 37f) < 0.01f) &&
+                   gaiaEff.Effects.Any(e => e.Key == "WP_SW2_S_GaiaCrash_Pattern1" && e.Group == "Pattern" && MathF.Abs(e.AreaRangeCm - 400f) < 0.01f),
+                "GaiaCrash must link TLEffectProperty rows to its 255%+37 SW2_GaiaCrash_DD formula and 400cm Pattern1-4 rows");
+
+            Assert(catalog.SkillEffects!.TryGetValue(947954158, out SkillEffectEntity? basicEff) &&
+                   basicEff.PrimaryEffectKey == "WP_SW2_S_BasicAttack_1_DD" &&
+                   basicEff.PrimaryFormulaType == "kAmountFromAttackPowerForPrimeAttack" &&
+                   MathF.Abs(basicEff.DamageMultiplier - 1.0f) < 0.01f &&
+                   catalog.Skills[947954158].RangeCm == 350 && catalog.Skills[947954158].DamageType == "kMelee",
+                "Greatsword BasicAttack_1 must resolve SW2_PrimeAttack_DD 100% potency and 350cm melee range");
+
+            Assert(catalog.SkillEffects!.TryGetValue(955968982, out SkillEffectEntity? dashEff) &&
+                   catalog.Skills[955968982].CooldownMs == 15000 && catalog.Skills[955968982].ManaCost == 100 &&
+                   catalog.Skills[955968982].RangeCm == 903 && MathF.Abs(dashEff.DamageMultiplier - 1.1f) < 0.01f &&
+                   dashEff.PrimaryFormulaType == "kAmountFromAttackPowerMultiplyMoveDistance" &&
+                   dashEff.Effects.Any(e => e.Key == "WP_SW2_S_DashAttack_Bind" && e.Abnormal == "abn_WP_SW2_DashAttack_Bind"),
+                "DashAttack_Hero must resolve 2.58x 350cm=903cm range, 100 MP / 15000ms CD and the Bind effect row");
+
+            Assert(catalog.Skills.TryGetValue(962272451, out SkillTemplateEntity? strongShot) &&
+                   strongShot.ManaCost == 60 && strongShot.CooldownMs == 6000 && strongShot.RangeCm == 1600 &&
+                   catalog.SkillEffects!.TryGetValue(962272451, out SkillEffectEntity? strongEff) &&
+                   strongEff is { PrimaryFormulaKey: "BO_StrongShot_DD_from_Range" } &&
+                   MathF.Abs(strongEff.DamageMultiplier - 3.2f) < 0.01f,
+                "Longbow StrongShot_Hero must resolve 60 MP / 6000ms CD / 1600cm range and 320% range-scaled formula");
+
+            // 2. All TLAbnormalState_*.json tables merged with ModifyGroup + disable flags.
+            Assert(catalog.Abnormals is { Count: >= 10000 }, $"Expected merged abnormal states >=10000, got {catalog.Abnormals?.Count ?? 0}");
+            Assert(catalog.AbnormalsByName!.TryGetValue("abn_WP_SW2_Stun", out AbnormalTemplateRecord? stunAbn) &&
+                   stunAbn is { ModifyGroup: "kStun", DisablesMove: true, DisablesAttack: true, IsHardCrowdControl: true },
+                "abn_WP_SW2_Stun must expose kStun ModifyGroup with move+attack disable flags");
+            Assert(catalog.AbnormalsByName.TryGetValue("abn_WP_SW2_DashAttack_Bind", out AbnormalTemplateRecord? bindAbn) &&
+                   bindAbn is { ModifyGroup: "kBind", DisablesMove: true, DisablesAttack: false, IsHardCrowdControl: true },
+                "abn_WP_SW2_DashAttack_Bind must expose kBind ModifyGroup with move-only disable");
+            Assert(catalog.AbnormalsByName.TryGetValue("abn_WP_SW2_StunAttackArmorDebuff", out AbnormalTemplateRecord? armorDebuff) &&
+                   armorDebuff is { ModifyGroup: "kWeaken", IsDebuff: true },
+                "abn_WP_SW2_StunAttackArmorDebuff must resolve kWeaken debuff template");
+
+            // 3. Runtime registry hydrates real catalog metadata (non-tutorial Greatsword/Staff skills).
+            LibertyCore.World.Combat.SkillDefinition? gaiaDef = LibertyCore.World.Combat.SkillDefinitionRegistry.Default.TryGet(1934189074u);
+            Assert(gaiaDef is not null && gaiaDef.MpCost == 180 && gaiaDef.CooldownMs == 24000 && gaiaDef.RangeCm == 350,
+                $"Hydrated registry must expose GaiaCrash wire 1934189074 with real 180 MP / 24000ms / 350cm, got {gaiaDef?.MpCost}/{gaiaDef?.CooldownMs}/{gaiaDef?.RangeCm}");
+            LibertyCore.World.Combat.SkillDefinition? staffBasic = LibertyCore.World.Combat.SkillDefinitionRegistry.Default.TryGet(1896723514u);
+            Assert(staffBasic is not null && staffBasic.RangeCm == 1600 && staffBasic.CooldownMs == 1444 && staffBasic.PerHitDamage == 100,
+                $"Hydrated registry must expose Staff BasicAttack_1 wire 1896723514 with 1600cm range / 1444ms / 100 potency, got {staffBasic?.RangeCm}/{staffBasic?.CooldownMs}/{staffBasic?.PerHitDamage}");
+        });
+
+        await RunTestAsync("68. Catalog-Driven Combat Runtime: Real MP/Cooldown/Timings, Stun/Bind Application & Heal Casts", async () =>
+        {
+            var repo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await repo.LoadWorldCatalogAsync(CancellationToken.None);
+            var session = new WorldSessionState(Guid.NewGuid(), 11000) { MaxMp = 3000, CurrentMp = 3000, CurrentHp = 3000, MaxHp = 5562 };
+
+            // 1. SkillExecutionEngine resolves real cost / cooldown / range / timings / potency from the catalog.
+            ResolvedSkillExecution gaia = SkillExecutionEngine.Resolve(session, repo, 1934189074u, 0u, 50, 0, 350, 1000, 0);
+            Assert(gaia.CatalogHit && gaia.MpCost == 180 && gaia.CooldownMs == 24000 && gaia.MaxRangeCm == 350 &&
+                   gaia.TimerAMs == 2700 && gaia.HitTimeMs == 2000 && MathF.Abs(gaia.DamageMultiplier - 2.55f) < 0.01f,
+                $"GaiaCrash Resolve must return 180 MP / 24000ms CD / 350cm / TimerA 2700 / HitTime 2000 / 2.55x, got MP={gaia.MpCost} CD={gaia.CooldownMs} Range={gaia.MaxRangeCm} TimerA={gaia.TimerAMs} HitTime={gaia.HitTimeMs} Mult={gaia.DamageMultiplier}");
+
+            ResolvedSkillExecution staffHit = SkillExecutionEngine.Resolve(session, repo, 1896723514u, 0u, 10, 0, 350, 1000, 0);
+            Assert(staffHit.CatalogHit && staffHit.MaxRangeCm == 1600 && staffHit.TimerAMs == 1444 && staffHit.HitTimeMs == 999 &&
+                   staffHit.CooldownMs == 1444 && MathF.Abs(staffHit.DamageMultiplier - 1.0f) < 0.01f,
+                $"Staff BasicAttack_1 Resolve must return 1600cm / TimerA 1444 / HitTime 999 / CD 1444, got Range={staffHit.MaxRangeCm} TimerA={staffHit.TimerAMs} HitTime={staffHit.HitTimeMs} CD={staffHit.CooldownMs}");
+
+            // 2. Formula potency resolver uses linked TLEffectProperty descriptor (not fallback heuristics).
+            SkillPotency gaiaPotency = CombatDamageCalculator.ResolveSkillPotency(
+                catalog.Skills[967094537], catalog.SkillEffects![967094537], fallbackPerHitDamage: 116, DamageType.Melee, referenceBaseWeaponDamage: 105f);
+            Assert(MathF.Abs(gaiaPotency.PotencyMultiplier - 2.55f) < 0.01f && MathF.Abs(gaiaPotency.FlatSkillDamage - 37f) < 0.01f,
+                $"ResolveSkillPotency must use catalog GaiaCrash descriptor (2.55x + 37 flat), got {gaiaPotency.PotencyMultiplier}x + {gaiaPotency.FlatSkillDamage}");
+
+            // 3. Catalog hit effects apply Stun (kStun) / Bind (kBind) but ignore non-CC flag abnormals.
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            var stunTarget = new NpcRuntimeState { EntityId = 70001UL, NpcTemplateId = 2020018, MaxHp = 2600, CurrentHp = 2600, IsHostile = true };
+            int stunApplied = LibertyCore.World.Combat.SkillEffectProcessor.ApplyCatalogHitEffects(stunTarget, repo, 1911735536u, 0u, now);
+            Assert(stunApplied >= 1 && stunTarget.StunnedUntilUtc > now, $"StunAttack_Hero must apply Stun from abn_WP_SW2_Stun (applied={stunApplied})");
+
+            var bindTarget = new NpcRuntimeState { EntityId = 70002UL, NpcTemplateId = 2020018, MaxHp = 2600, CurrentHp = 2600, IsHostile = true };
+            int bindApplied = LibertyCore.World.Combat.SkillEffectProcessor.ApplyCatalogHitEffects(bindTarget, repo, 1911937964u, 0u, now);
+            Assert(bindApplied >= 1 && bindTarget.BoundUntilUtc > now && bindTarget.StunnedUntilUtc == DateTimeOffset.MinValue,
+                $"DashAttack_Hero must apply Bind (kBind) without Stun (applied={bindApplied})");
+
+            var flagTarget = new NpcRuntimeState { EntityId = 70003UL, NpcTemplateId = 2020018, MaxHp = 2600, CurrentHp = 2600, IsHostile = true };
+            LibertyCore.World.Combat.SkillEffectProcessor.ApplyCatalogHitEffects(flagTarget, repo, 1912351328u, 0u, now);
+            Assert(flagTarget.StunnedUntilUtc == DateTimeOffset.MinValue && flagTarget.BoundUntilUtc == DateTimeOffset.MinValue,
+                "MainAttack_Hero non-CC flag abnormal must not stun or bind the target");
+
+            // 4. Catalog self-cast heal applies Instant_Heal descriptor amount.
+            var healSession = new WorldSessionState(Guid.NewGuid(), 11000) { CurrentHp = 3000, MaxHp = 5562 };
+            int healed = LibertyCore.World.Combat.SkillEffectProcessor.ApplyCatalogCastEffects(healSession, repo, 1886292806u, 0u, now);
+            Assert(healed >= 1 && healSession.CurrentHp == 4200, $"Potion Normal_03 must heal 1200 HP (3000 -> 4200), got {healSession.CurrentHp} (applied={healed})");
+        });
+
+        await RunTestAsync("69. Catalog Skill Hash Aliases, Weapon Affinity, Real Staff Variants & Safe Dash/Encrypted Move Anchoring", async () =>
+        {
+            var repo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await repo.LoadWorldCatalogAsync(CancellationToken.None);
+            Assert(catalog.SkillHashAliases is { Count: > 0 }, "Catalog must expose SkillHashAliases");
+            Assert(catalog.SkillHashAliases!.TryGetValue(1896555636u, out int staffWideId) && staffWideId == 968087134,
+                $"SkillSet base hash 1896555636 must alias to TLSkill 968087134, got {staffWideId}");
+            Assert(catalog.SkillHashAliases.TryGetValue(1936174268u, out int staffWideVariantId) && staffWideVariantId == 968087134,
+                "Variant wire hash 1936174268 must alias to TLSkill 968087134");
+
+            Assert(LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, 1896555636u) == 1936174268u,
+                "Staff kButton01 base 1896555636 must resolve to cast variant 1936174268");
+            Assert(LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, 1895887488u) == 1896723514u,
+                "Staff prime 1895887488 must resolve to variant 1896723514");
+            Assert(LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, 1924210320u) == 1926018332u,
+                "Staff defense 1924210320 must resolve to variant 1926018332");
+            Assert(LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, 1897769536u) == 1912351328u,
+                "Retail-verified GS Valiant Brawl 1897769536 must keep resolving to 1912351328");
+
+            var session = new WorldSessionState(Guid.NewGuid(), 11000) { MaxMp = 8400, CurrentMp = 8400, CurrentHp = 16362, MaxHp = 16362 };
+            ResolvedSkillExecution staffWide = SkillExecutionEngine.Resolve(session, repo, 1896555636u, 0u, 70, 0, 1600, 12000, 0);
+            Assert(staffWide.CatalogHit && staffWide.MpCost == 70 && staffWide.CooldownMs == 12000 && staffWide.MaxRangeCm == 1600 &&
+                   staffWide.TimerAMs == 2700 && staffWide.HitTimeMs == 2160 && MathF.Abs(staffWide.DamageMultiplier - 1.5f) < 0.01f,
+                $"Staff WideAreaAttack base hash must resolve catalog data (70 MP/12000ms/1600cm/TimerA 2700/1.5x), got Hit={staffWide.CatalogHit} MP={staffWide.MpCost} CD={staffWide.CooldownMs} Range={staffWide.MaxRangeCm} TimerA={staffWide.TimerAMs} HitTime={staffWide.HitTimeMs} Mult={staffWide.DamageMultiplier}");
+            ResolvedSkillExecution staffWideVariant = SkillExecutionEngine.Resolve(session, repo, 1936174268u, 1896555636u, 70, 0, 1600, 12000, 0);
+            Assert(staffWideVariant.CatalogHit && staffWideVariant.MpCost == 70 && staffWideVariant.TimerAMs == 2700 && MathF.Abs(staffWideVariant.DamageMultiplier - 1.5f) < 0.01f,
+                "Staff WideAreaAttack variant hash must resolve identical catalog data");
+
+            Assert(LibertyCore.World.Combat.SkillCatalogResolver.IsSkillAllowedForWeapon(catalog, 1936174268u, 1896555636u, "Staff"),
+                "Staff skill must be allowed with Staff equipped");
+            Assert(!LibertyCore.World.Combat.SkillCatalogResolver.IsSkillAllowedForWeapon(catalog, 1936174268u, 1896555636u, "Greatsword"),
+                "Staff skill must be rejected while Greatsword is active");
+            Assert(!LibertyCore.World.Combat.SkillCatalogResolver.IsSkillAllowedForWeapon(catalog, 1912351328u, 1897769536u, "Staff"),
+                "Greatsword skill must be rejected while Staff is active");
+            Assert(LibertyCore.World.Combat.SkillCatalogResolver.IsSkillAllowedForWeapon(catalog, 1912351328u, 1897769536u, "Greatsword"),
+                "Greatsword skill must be allowed with Greatsword equipped");
+
+            ResolvedSkillExecution powerShot = SkillExecutionEngine.Resolve(session, repo, 1929163952u, 1894071908u, 100, 0, 1600, 18000, 1);
+            Assert(!powerShot.IsDash && powerShot.DashDistanceCm == 0,
+                $"PowerShot_Charge must not be a dash, got IsDash={powerShot.IsDash} DashDistance={powerShot.DashDistanceCm}");
+
+            var moveSession = new WorldSessionState(Guid.NewGuid(), 11000)
+            {
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                PostSpawnUnlocked = true,
+                KeyExchangeCompleted = true,
+                EntityId = 20000099UL,
+                X = 1000f, Y = 2000f, Z = 3000f,
+                AnchorX = 1000f, AnchorY = 2000f, AnchorZ = 3000f,
+                HasPlaintextPosition = true
+            };
+            var charRepo2 = new InMemoryCharacterRepository();
+            var router2 = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo2, new WorldCommandChannel(), repo);
+            var out2 = Channel.CreateUnbounded<RawPacketFrame>();
+            await router2.HandleFrameAsync(moveSession, new RawPacketFrame(WorldOpcodes.ZoneMoveSyncC2S, new byte[] { 0xFF, 0xFF, 0xFF }), out2.Writer, CancellationToken.None);
+            Assert(!moveSession.HasPlaintextPosition &&
+                   MathF.Abs(moveSession.X - moveSession.AnchorX) < 0.01f &&
+                   MathF.Abs(moveSession.Y - moveSession.AnchorY) < 0.01f &&
+                   MathF.Abs(moveSession.Z - moveSession.AnchorZ) < 0.01f,
+                "Encrypted MoveSync must clear HasPlaintextPosition and sync X/Y/Z with the tracked Anchor");
+            await router2.HandleFrameAsync(moveSession, new RawPacketFrame(WorldOpcodes.ZoneEntityStopC2S, new byte[] { 0xFF, 0xFF, 0xFF }), out2.Writer, CancellationToken.None);
+            Assert(!moveSession.HasPlaintextPosition && MathF.Abs(moveSession.X - moveSession.AnchorX) < 0.01f,
+                "Encrypted EntityStop must keep X/Y/Z synced to Anchor");
+
+            var dashSession = new WorldSessionState(Guid.NewGuid(), 11000)
+            {
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                EntityId = 20000098UL,
+                X = WorldPacketRouter.KastletonTownHubCenter.X,
+                Y = WorldPacketRouter.KastletonTownHubCenter.Y,
+                Z = WorldPacketRouter.KastletonTownHubCenter.Z,
+                AnchorX = WorldPacketRouter.KastletonTownHubCenter.X,
+                AnchorY = WorldPacketRouter.KastletonTownHubCenter.Y,
+                AnchorZ = WorldPacketRouter.KastletonTownHubCenter.Z,
+                HasPlaintextPosition = false
+            };
+            var dashTarget = new NpcRuntimeState
+            {
+                EntityId = 990002UL, NpcTemplateId = 1000022, IsHostile = true, MaxHp = 100, CurrentHp = 100,
+                X = dashSession.X + 900f, Y = dashSession.Y, Z = dashSession.Z
+            };
+            var dashSpec = new ResolvedSkillExecution(0, 0, 0, 1500, 15000, 1, "dash", "single_enemy", 1.1f, 1050, 180, 675);
+            FloorElevationGrid floorGrid = FloorElevationGrid.LoadFromCatalogOrDisk(repo);
+            float dashExpectedX = dashSession.X + 720f;
+            float dashStartX = dashSession.X;
+            (float ddx, float ddy, float ddz, ZoneDashMotion dmotion) = SkillExecutionEngine.ApplyDashMovement(
+                dashSession, dashSpec, dashSession.X, dashSession.Y, dashSession.Z, 0u, dashTarget, (_, _, _, fz) => fz, DateTimeOffset.UtcNow, floorGrid);
+            Assert(dmotion is not null &&
+                   MathF.Abs(ddx - dashExpectedX) < 0.01f && MathF.Abs(ddy - dashSession.Y) < 0.01f && MathF.Abs(ddz - dashSession.Z) < 0.01f &&
+                   MathF.Abs(dmotion.Destination.Position.X - dashExpectedX) < 0.01f,
+                $"Uncovered-navmesh encrypted dash must move to the capped standoff (720cm, no warp) with DashMotion, got motion={dmotion is not null} movedX={ddx - dashStartX:F1}cm");
+        });
+
+        await RunTestAsync("70. C2S-Driven Combat: Staff 3-Hit LMB Chain, 400ms GCD, EffectId=2*Uid, Cast Position #7, Dash Aim #8 & Uncovered Dash", async () =>
+        {
+            var repo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await repo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, repo);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            IOptions<WorldOptions> worldOptions = Options.Create(new WorldOptions());
+            var sim = new WorldSimulationEngine(
+                NullLogger<WorldSimulationEngine>.Instance,
+                worldOptions,
+                cmdChannel,
+                new AoiGrid(worldOptions),
+                new WorldSessionRegistry(),
+                repo);
+            var session = new WorldSessionState(Guid.NewGuid(), 11057)
+            {
+                EntityId = 20000057UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                X = -460000f, Y = 513000f, Z = -48148f,
+                AnchorX = -460000f, AnchorY = 513000f, AnchorZ = -48148f,
+                HasPlaintextPosition = false,
+                ActiveWeaponSlot = 0,
+                MaxHp = 5562, CurrentHp = 5562, MaxMp = 3000, CurrentMp = 3000, MaxStamina = 3000, CurrentStamina = 3000
+            };
+            ItemTemplateEntity staffItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Staff", StringComparison.OrdinalIgnoreCase));
+            ItemTemplateEntity gsItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Greatsword", StringComparison.OrdinalIgnoreCase));
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, repo, 0, staffItem.ItemId);
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, repo, 1, gsItem.ItemId);
+            NpcRuntimeState wolf = (await router.SpawnCatalogNpcAsync(session, 1000022, session.X + 800.0f, session.Y, session.Z, hostileOverride: true, outbound.Writer, CancellationToken.None))!;
+            session.CurrentTargetEntityId = wolf.EntityId;
+            DrainUnpacked(outbound);
+
+            // 1. Catalog EffectId = 2 * primary Direct_Damage TLEffectProperty uid (verified handler 0x12344A7F rule).
+            Assert(LibertyCore.World.Combat.SkillDefinitionRegistry.Default.TryGet(1926583472u) is { EffectId: 1897779950u },
+                "Staff MainAttack_Hero (0x72D554B0) must carry EffectId 1897779950 (2*uid 948889975)");
+            Assert(LibertyCore.World.Combat.SkillDefinitionRegistry.Default.TryGet(1897384560u) is { EffectId: 1897253488u },
+                "Staff BasicAttack_2 must carry EffectId 1897253488 (2*uid 948626744)");
+            Assert(LibertyCore.World.Combat.SkillDefinitionRegistry.Default.TryGet(1925535758u) is { EffectId: 1897951784u },
+                "Staff WideAreaDebuffAttack_Hero must carry EffectId 1897951784 (primary Area_DD 2*uid 948975892)");
+            Assert(LibertyCore.World.Combat.SkillDefinitionRegistry.Default.TryGet(1936174268u) is { EffectId: 1934178594u },
+                "Staff WideAreaAttack_Hero_1 (no own descriptors) must borrow ancestor descriptors: EffectId 1934178594 = 2*uid 967089297 (DD_Hero)");
+            LibertyCore.World.Combat.SkillDefinition? staffBasic1 = LibertyCore.World.Combat.SkillDefinitionRegistry.Default.TryGet(1896723514u);
+            Assert(staffBasic1 is { RangeCm: 1600 } && MathF.Abs(staffBasic1.Area.ProjectileSpeedCmPerSec - 3000f) < 0.01f,
+                $"Staff BasicAttack_1 must hydrate 1600cm range and 3000cm/s projectile speed, got range={staffBasic1?.RangeCm} speed={staffBasic1?.Area.ProjectileSpeedCmPerSec}");
+
+            // 2. Staff kPrimeSkill trigger rotates the real 3-hit chain BasicAttack_1 -> 2 -> 3 -> 1 with catalog timings.
+            uint[] chain = [1896723514u, 1897384560u, 1897646740u, 1896723514u];
+            uint[] nextChain = [1897384560u, 1897646740u, 1896723514u, 1897384560u];
+            int[] chainTimers = [1444, 945, 1660, 1444];
+            for (int i = 0; i < chain.Length; i++)
+            {
+                session.PendingPlayerHits.Clear();
+                session.ActionLockUntilUtc = DateTimeOffset.MinValue;
+                session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
+                session.LastSkillCastUtc = DateTimeOffset.MinValue;
+                await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneSkillTriggerC2S, TriggerPayload(1895887488u)), outbound.Writer, CancellationToken.None);
+                IReadOnlyList<RawPacketFrame> frames = DrainUnpacked(outbound);
+                ZoneEntityCombatStateNotify castState = ZoneEntityCombatStateNotify.Parser.ParseFrom(
+                    frames.First(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C).Payload.Span);
+                Assert(castState.StateHash == chain[i] && castState.TimerA == chainTimers[i],
+                    $"Staff LMB trigger #{i + 1} must cast 0x{chain[i]:X8} TimerA={chainTimers[i]}, got 0x{castState.StateHash:X8} TimerA={castState.TimerA}");
+                ZoneActiveSkillBarNotify bar = ZoneActiveSkillBarNotify.Parser.ParseFrom(
+                    frames.First(f => f.Opcode == WorldOpcodes.ZoneActiveSkillBarNotifyS2C).Payload.Span);
+                Assert(bar.Entries.Any(e => e.SkillId == 1895887488u && e.EquippedVariantOrFlag == nextChain[i]),
+                    $"Staff LMB trigger #{i + 1} must announce next chain variant 0x{nextChain[i]:X8} in 0x12346878");
+            }
+
+            // 3. C2S cast #7 position replaces a stale encrypted-movement anchor; #9 target + #3 variant drive the cast.
+            float castPosX = session.X + 200.0f;
+            float castPosY = session.Y;
+            float castPosZ = session.Z;
+            session.PendingPlayerHits.Clear();
+            session.ActionLockUntilUtc = DateTimeOffset.MinValue;
+            session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
+            session.LastSkillCastUtc = DateTimeOffset.MinValue;
+            session.AnchorX = -470000f;
+            session.AnchorY = castPosY;
+            session.AnchorZ = castPosZ;
+            session.X = session.AnchorX;
+            session.Y = session.AnchorY;
+            session.Z = session.AnchorZ;
+            session.CurrentMp = 3000;
+            byte[] mainCast = new ZoneActionOrSkillCastRequest
+            {
+                BaseSkillHash = 1895900240u,
+                SkillHash = 1926583472u,
+                Position = new WorldVector3 { X = castPosX, Y = castPosY, Z = castPosZ },
+                TargetPosition = new WorldVector3 { X = wolf.X, Y = wolf.Y, Z = wolf.Z },
+                TargetEntityId = wolf.EntityId
+            }.ToByteArray();
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, mainCast), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> mainFrames = DrainUnpacked(outbound);
+            Assert(MathF.Abs(session.X - castPosX) < 0.01f && MathF.Abs(session.AnchorX - castPosX) < 0.01f,
+                $"C2S cast #7 must sync server/anchor X from stale -470000 to {castPosX:F1}, got X={session.X:F1} AnchorX={session.AnchorX:F1}");
+            Assert(mainFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C &&
+                   ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span).StateHash == 1926583472u),
+                "Staff MainAttack_Hero cast from synced #7 position (600cm from wolf) must execute with StateHash=1926583472");
+            InvokeStepPendingPlayerHits(sim, session, outbound.Writer, DateTimeOffset.UtcNow.AddSeconds(5));
+            IReadOnlyList<RawPacketFrame> hitFrames = DrainUnpacked(outbound);
+            ZoneSkillHitEffectNotify? mainHit = hitFrames
+                .Where(f => f.Opcode == WorldOpcodes.ZoneSkillHitEffectNotifyS2C)
+                .Select(f => ZoneSkillHitEffectNotify.Parser.ParseFrom(f.Payload.Span))
+                .FirstOrDefault(h => h.SkillHash == 1926583472u);
+            Assert(mainHit is not null && mainHit.EffectId == 1897779950u,
+                $"Staff MainAttack_Hero hit must send wire EffectId 1897779950, got {mainHit?.EffectId}");
+
+            // 4. Catalog global cooldown is 400ms and accepts the 200ms CheckToleranceMs window.
+            ResolvedSkillExecution mainSpec = SkillExecutionEngine.Resolve(session, repo, 1926583472u, 1895900240u, 80, 0, 1600, 6000, 0);
+            Assert(mainSpec.GlobalCooldownMs == 400,
+                $"Catalog skills must use the real 400ms GCD (no 700ms floor), got {mainSpec.GlobalCooldownMs}");
+            DateTimeOffset gcdNow = DateTimeOffset.UtcNow;
+            session.GlobalCooldownUntilUtc = gcdNow.AddMilliseconds(120);
+            Assert(LibertyCore.World.Combat.SkillCooldownTracker.IsGlobalCooldownReady(session, gcdNow, out _),
+                "400ms GCD with 120ms remaining must be ready inside the 200ms tolerance");
+            session.GlobalCooldownUntilUtc = gcdNow.AddMilliseconds(260);
+            Assert(!LibertyCore.World.Combat.SkillCooldownTracker.IsGlobalCooldownReady(session, gcdNow, out _),
+                "400ms GCD with 260ms remaining must still reject");
+            session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
+
+            // 5. Precision Dash in the unmapped live area uses C2S #7 position and #8 dash destination (capped, with DashMotion).
+            session.ActiveWeaponSlot = 1;
+            session.PendingPlayerHits.Clear();
+            session.ActionLockUntilUtc = DateTimeOffset.MinValue;
+            session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
+            session.LastSkillCastUtc = DateTimeOffset.MinValue;
+            session.CurrentStamina = 3000;
+            float dashPosX = session.X;
+            float dashPosY = session.Y;
+            float dashPosZ = session.Z;
+            float dashAimX = dashPosX + 700.0f;
+            byte[] dashCast = new ZoneActionOrSkillCastRequest
+            {
+                BaseSkillHash = 1898294348u,
+                SkillHash = 1911937964u,
+                Position = new WorldVector3 { X = dashPosX, Y = dashPosY, Z = dashPosZ },
+                TargetPosition = new WorldVector3 { X = dashAimX, Y = dashPosY, Z = dashPosZ },
+                TargetEntityId = wolf.EntityId
+            }.ToByteArray();
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, dashCast), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> dashFrames = DrainUnpacked(outbound);
+            ZoneEntityCombatStateNotify? dashNotify = dashFrames
+                .Where(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C)
+                .Select(f => ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span))
+                .FirstOrDefault(c => c.StateHash == 1911937964u);
+            float dashMovedX = session.X - dashPosX;
+            Assert(dashNotify?.DashMotion is not null &&
+                   MathF.Abs(dashMovedX - 700.0f) < 1.0f &&
+                   MathF.Abs(dashNotify.DashMotion.Destination.Position.X - dashAimX) < 1.0f,
+                $"Precision Dash must follow C2S #8 destination +700cm and emit DashMotion, got motion={dashNotify?.DashMotion is not null} movedX={dashMovedX:F1}");
+        });
+
+        await RunTestAsync("71. Active Hotbar Skills (Staff & Greatsword 1-4) Cast From C2S Variants With Catalog Data, GS Cleave & Stun", async () =>
+        {
+            var repo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await repo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, repo);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            IOptions<WorldOptions> worldOptions = Options.Create(new WorldOptions());
+            var sim = new WorldSimulationEngine(
+                NullLogger<WorldSimulationEngine>.Instance,
+                worldOptions,
+                cmdChannel,
+                new AoiGrid(worldOptions),
+                new WorldSessionRegistry(),
+                repo);
+            var equipHandler = new LibertyCore.World.Handlers.EquipmentAndWeaponHandler(
+                NullLogger<LibertyCore.World.Handlers.EquipmentAndWeaponHandler>.Instance, repo);
+            var session = new WorldSessionState(Guid.NewGuid(), 11058)
+            {
+                EntityId = 20000058UL,
+                ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                CutsceneCompleted = true,
+                X = -460000f, Y = 513000f, Z = -48148f,
+                AnchorX = -460000f, AnchorY = 513000f, AnchorZ = -48148f,
+                HasPlaintextPosition = false,
+                ActiveWeaponSlot = 0,
+                MaxHp = 5562, CurrentHp = 5562, MaxMp = 3000, CurrentMp = 3000, MaxStamina = 3000, CurrentStamina = 3000
+            };
+            ItemTemplateEntity staffItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Staff", StringComparison.OrdinalIgnoreCase));
+            ItemTemplateEntity gsItem = catalog.Items.Values.First(i => i.WeaponType.Equals("Greatsword", StringComparison.OrdinalIgnoreCase));
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, repo, 0, staffItem.ItemId);
+            LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, repo, 1, gsItem.ItemId);
+            NpcRuntimeState wolfA = (await router.SpawnCatalogNpcAsync(session, 1000022, session.X + 250.0f, session.Y, session.Z, hostileOverride: true, outbound.Writer, CancellationToken.None))!;
+            NpcRuntimeState wolfB = (await router.SpawnCatalogNpcAsync(session, 1000022, session.X + 250.0f, session.Y + 90.0f, session.Z, hostileOverride: true, outbound.Writer, CancellationToken.None))!;
+            NpcRuntimeState wolfC = (await router.SpawnCatalogNpcAsync(session, 1000022, session.X - 450.0f, session.Y, session.Z, hostileOverride: true, outbound.Writer, CancellationToken.None))!;
+            DrainUnpacked(outbound);
+
+            byte[] MakeCast(uint baseHash, uint variant, float ax, float ay, float az, ulong targetId) =>
+                new ZoneActionOrSkillCastRequest
+                {
+                    BaseSkillHash = baseHash,
+                    SkillHash = variant,
+                    Position = new WorldVector3 { X = session.X, Y = session.Y, Z = session.Z },
+                    TargetPosition = new WorldVector3 { X = ax, Y = ay, Z = az },
+                    TargetEntityId = targetId
+                }.ToByteArray();
+            void ResetCastState(NpcRuntimeState target)
+            {
+                session.PendingPlayerHits.Clear();
+                session.ActionLockUntilUtc = DateTimeOffset.MinValue;
+                session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
+                session.LastSkillCastUtc = DateTimeOffset.MinValue;
+                session.AutoAttackBlockedUntilUtc = DateTimeOffset.MinValue;
+                session.CurrentMp = 3000;
+                session.CurrentStamina = 3000;
+                session.CurrentTargetEntityId = target.EntityId;
+                target.CurrentHp = target.MaxHp;
+                target.StunnedUntilUtc = DateTimeOffset.MinValue;
+                target.BoundUntilUtc = DateTimeOffset.MinValue;
+            }
+
+            // 1. Staff hotbar 1-4: each C2S variant casts with catalog TimerA, MP cost, cooldown feature and hit EffectId.
+            (uint staffPrimeBase, List<uint> staffButtons, _) = equipHandler.ResolveWeaponHotbarFromCatalog("Staff");
+            uint[] staffVariants = [1936174268u, 1925535758u, 1936858852u, 1926583472u];
+            int[] staffMp = [70, 200, 200, 80];
+            int[] staffTimerA = [2700, 2025, 972, 1350];
+            uint[] staffEffectIds = [1934178594u, 1897951784u, 1937010068u, 1897779950u];
+            Assert(staffButtons.Count == 4, $"Staff hotbar must have 4 active skills, got {staffButtons.Count}");
+            for (int i = 0; i < 4; i++)
+            {
+                uint variant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, staffButtons[i]);
+                Assert(variant == staffVariants[i], $"Staff hotbar {i + 1} base 0x{staffButtons[i]:X8} must resolve to variant 0x{staffVariants[i]:X8}, got 0x{variant:X8}");
+                ResetCastState(wolfA);
+                await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S,
+                    MakeCast(staffButtons[i], variant, wolfA.X, wolfA.Y, wolfA.Z, wolfA.EntityId)), outbound.Writer, CancellationToken.None);
+                IReadOnlyList<RawPacketFrame> frames = DrainUnpacked(outbound);
+                ZoneEntityCombatStateNotify? castState = frames.Where(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C)
+                    .Select(f => ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span)).FirstOrDefault(c => c.StateHash == variant);
+                PendingPlayerSkillImpact? impact = session.PendingPlayerHits.FirstOrDefault(h => h.TargetEntityId == wolfA.EntityId);
+                Assert(castState is not null && castState.TimerA == staffTimerA[i],
+                    $"Staff hotbar {i + 1} must cast variant 0x{variant:X8} TimerA={staffTimerA[i]}, got TimerA={castState?.TimerA}");
+                Assert(3000 - session.CurrentMp == staffMp[i], $"Staff hotbar {i + 1} must cost {staffMp[i]} MP from catalog, spent {3000 - session.CurrentMp}");
+                Assert(impact is not null && impact.EffectId == staffEffectIds[i], $"Staff hotbar {i + 1} hit must use EffectId {staffEffectIds[i]}, got {impact?.EffectId}");
+            }
+
+            // Re-casting Staff MainAttack_Hero at once rejects on cooldown with no MP/sequence change and a clean cast-end.
+            ResetCastState(wolfA);
+            int mainSeqBefore = session.CastSequence;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S,
+                MakeCast(staffButtons[3], staffVariants[3], wolfA.X, wolfA.Y, wolfA.Z, wolfA.EntityId)), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> cdFrames = DrainUnpacked(outbound);
+            Assert(!cdFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C && ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span).StateHash == staffVariants[3]) &&
+                   session.CastSequence == mainSeqBefore && session.CurrentMp == 3000 &&
+                   cdFrames.Any(f => f.Opcode == WorldOpcodes.ZoneSkillCastEndNotifyS2C),
+                "Repeated Staff MainAttack_Hero click must reject on cooldown with no MP/sequence change and a clean cast-end");
+
+            // 1b. Client auto-attack triggers (0x12344457) during a Staff hotbar cast must be ignored: the skill must
+            // not be hijacked by a basic attack mid-cast. Once the cast window ends the trigger casts the basic again.
+            ResetCastState(wolfA);
+            session.NoCooldown = true;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S,
+                MakeCast(staffButtons[0], staffVariants[0], wolfA.X, wolfA.Y, wolfA.Z, wolfA.EntityId)), outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            Assert(session.AutoAttackBlockedUntilUtc > DateTimeOffset.UtcNow.AddMilliseconds(1500),
+                $"Staff kButton01 cast must block auto-attack triggers for its 2700ms cast window, blockedUntil={session.AutoAttackBlockedUntilUtc:O}");
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneSkillTriggerC2S, TriggerPayload(staffPrimeBase)), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> midCastTriggerFrames = DrainUnpacked(outbound);
+            Assert(!midCastTriggerFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C &&
+                   ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span).StateHash != staffVariants[0]) &&
+                   session.PendingPlayerHits.All(h => h.SkillHash == staffVariants[0]),
+                "Auto-attack trigger during a Staff hotbar cast must be ignored and never replace the skill with a basic attack");
+            uint staffBasicVariant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, staffPrimeBase);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S,
+                CastPayload(staffPrimeBase, staffBasicVariant, wolfA.EntityId)), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> midCastBasicFrames = DrainUnpacked(outbound);
+            Assert(!midCastBasicFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C) &&
+                   session.PendingPlayerHits.All(h => h.SkillHash == staffVariants[0]),
+                "57B basic-attack cast (0x12344473) arriving during a Staff hotbar cast must be ignored, not replace the skill");
+            session.AutoAttackBlockedUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(-1);
+            session.ActionLockUntilUtc = DateTimeOffset.UtcNow.AddMilliseconds(-500);
+            session.LastSkillCastUtc = DateTimeOffset.UtcNow.AddSeconds(-2);
+            session.PendingPlayerHits.Clear();
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneSkillTriggerC2S, TriggerPayload(staffPrimeBase)), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> postCastTriggerFrames = DrainUnpacked(outbound);
+            Assert(postCastTriggerFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C) &&
+                   session.PendingPlayerHits.Count > 0 && session.PendingPlayerHits.All(h => h.SkillHash != staffVariants[0]),
+                "Auto-attack trigger after the hotbar cast window must cast a basic attack again");
+            session.NoCooldown = false;
+
+            // 2. Greatsword Slash I cleaves both wolves in the 300cm/160deg cone, not the wolf behind.
+            session.ActiveWeaponSlot = 1;
+            session.AutoAttackComboStep = 0;
+            ResetCastState(wolfA);
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneSkillTriggerC2S, TriggerPayload(1897506892u)), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> cleaveFrames = DrainUnpacked(outbound);
+            Assert(cleaveFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C &&
+                   ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span).StateHash == 1895908316u),
+                "Greatsword LMB trigger must cast Slash I (1895908316)");
+            List<ulong> cleaveTargets = session.PendingPlayerHits.Select(h => h.TargetEntityId).Distinct().OrderBy(id => id).ToList();
+            Assert(cleaveTargets.Count == 2 && cleaveTargets.Contains(wolfA.EntityId) && cleaveTargets.Contains(wolfB.EntityId) && !cleaveTargets.Contains(wolfC.EntityId),
+                $"Greatsword Slash I must cleave wolves A+B (300cm/160deg cone) and skip wolf C behind, got [{string.Join(",", cleaveTargets)}]");
+
+            // 2b. A hotbar skill pressed immediately after an auto-attack swing must cancel that swing, not be rejected
+            // into auto attack by the animation lock.
+            (_, List<uint> quickGsButtons, _) = equipHandler.ResolveWeaponHotbarFromCatalog("Greatsword");
+            uint quickValiantVariant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, quickGsButtons[0]);
+            session.NoCooldown = true;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S,
+                MakeCast(quickGsButtons[0], quickValiantVariant, wolfA.X, wolfA.Y, wolfA.Z, wolfA.EntityId)), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> quickCancelFrames = DrainUnpacked(outbound);
+            Assert(quickCancelFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C &&
+                   ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span).StateHash == quickValiantVariant),
+                "Hotbar skill pressed right after an auto-attack swing must cast the skill (cancel the swing), not be rejected into auto attack");
+            session.NoCooldown = false;
+
+            // 3. Greatsword hotbar 1-4: Valiant Brawl (3 hits + cleave), Precision Dash (#8 aim), Stun (stuns on hit), Counter Attack.
+            (_, List<uint> gsButtons, _) = equipHandler.ResolveWeaponHotbarFromCatalog("Greatsword");
+            uint[] gsVariants = [1912351328u, 1911937964u, 1911735536u, 1934119240u];
+            int[] gsMp = [70, 100, 150, 120];
+            int[] gsTimerA = [675, 675, 1350, 2025];
+            uint[] gsEffectIds = [1910778464u, 1882443436u, 1897039624u, 1881267626u];
+            Assert(gsButtons.Count == 4, $"Greatsword hotbar must have 4 active skills, got {gsButtons.Count}");
+            for (int i = 0; i < 4; i++)
+            {
+                uint variant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, gsButtons[i]);
+                Assert(variant == gsVariants[i], $"Greatsword hotbar {i + 1} base 0x{gsButtons[i]:X8} must resolve to variant 0x{gsVariants[i]:X8}, got 0x{variant:X8}");
+                ResetCastState(wolfA);
+                float aimX = i == 1 ? session.X + 200.0f : wolfA.X;
+                float aimY = i == 1 ? session.Y : wolfA.Y;
+                await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S,
+                    MakeCast(gsButtons[i], variant, aimX, aimY, session.Z, wolfA.EntityId)), outbound.Writer, CancellationToken.None);
+                IReadOnlyList<RawPacketFrame> frames = DrainUnpacked(outbound);
+                ZoneEntityCombatStateNotify? castState = frames.Where(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C)
+                    .Select(f => ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span)).FirstOrDefault(c => c.StateHash == variant);
+                PendingPlayerSkillImpact? impact = session.PendingPlayerHits.FirstOrDefault(h => h.TargetEntityId == wolfA.EntityId);
+                Assert(castState is not null && castState.TimerA == gsTimerA[i],
+                    $"Greatsword hotbar {i + 1} must cast variant 0x{variant:X8} TimerA={gsTimerA[i]}, got TimerA={castState?.TimerA}");
+                Assert(3000 - session.CurrentMp == gsMp[i], $"Greatsword hotbar {i + 1} must cost {gsMp[i]} MP from catalog, spent {3000 - session.CurrentMp}");
+                Assert(impact is not null && impact.EffectId == gsEffectIds[i], $"Greatsword hotbar {i + 1} hit must use EffectId {gsEffectIds[i]}, got {impact?.EffectId}");
+                if (i == 0)
+                {
+                    Assert(session.PendingPlayerHits.Count(h => h.TargetEntityId == wolfA.EntityId) == 3,
+                        "Valiant Brawl must queue 3 hits on the primary target");
+                    Assert(session.PendingPlayerHits.Any(h => h.TargetEntityId == wolfB.EntityId) && !session.PendingPlayerHits.Any(h => h.TargetEntityId == wolfC.EntityId),
+                        "Valiant Brawl must cleave wolf B (250cm/180deg) and skip wolf C behind");
+                }
+                else if (i == 1)
+                {
+                    Assert(castState!.DashMotion is not null && MathF.Abs(session.X - aimX) < 1.0f,
+                        $"Precision Dash must move to the C2S #8 destination {aimX:F1}, got X={session.X:F1}");
+                }
+                else if (i == 2)
+                {
+                    InvokeStepPendingPlayerHits(sim, session, outbound.Writer, DateTimeOffset.UtcNow.AddSeconds(5));
+                    DrainUnpacked(outbound);
+                    Assert(wolfA.StunnedUntilUtc > DateTimeOffset.UtcNow,
+                        "StunAttack_Hero hit must stun the target (StunnedUntilUtc in the future)");
+                }
+            }
+        });
+
+        await RunTestAsync("72. All 10 Weapons: Hotbar 1-4, LMB Chains, Q Defense & Friendly Self-Casts From C2S", async () =>
+        {
+            var repo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);
+            WorldTemplateCatalog catalog = await repo.LoadWorldCatalogAsync(CancellationToken.None);
+            var charRepo = new InMemoryCharacterRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, repo);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            IOptions<WorldOptions> worldOptions = Options.Create(new WorldOptions());
+            var sim = new WorldSimulationEngine(
+                NullLogger<WorldSimulationEngine>.Instance,
+                worldOptions,
+                cmdChannel,
+                new AoiGrid(worldOptions),
+                new WorldSessionRegistry(),
+                repo);
+            var equipHandler = new LibertyCore.World.Handlers.EquipmentAndWeaponHandler(
+                NullLogger<LibertyCore.World.Handlers.EquipmentAndWeaponHandler>.Instance, repo);
+
+            // Canonical weapon slot matching must never confuse Sword with Greatsword or Bow with Crossbow.
+            Assert(LibertyCore.World.OpenWorld.OpenWorldRpgService.ResolveWeaponSlotForType("Sword", "Sword", "Greatsword", 0) == 0 &&
+                   LibertyCore.World.OpenWorld.OpenWorldRpgService.ResolveWeaponSlotForType("Sword", "Greatsword", "Sword", 0) == 1 &&
+                   LibertyCore.World.OpenWorld.OpenWorldRpgService.ResolveWeaponSlotForType("Greatsword", "Sword", "Greatsword", 0) == 1 &&
+                   LibertyCore.World.OpenWorld.OpenWorldRpgService.ResolveWeaponSlotForType("Greatsword", "Greatsword", "Sword", 0) == 0 &&
+                   LibertyCore.World.OpenWorld.OpenWorldRpgService.ResolveWeaponSlotForType("Crossbow", "Longbow", "Crossbow", 0) == 1 &&
+                   LibertyCore.World.OpenWorld.OpenWorldRpgService.ResolveWeaponSlotForType("Longbow", "Crossbow", "Longbow", 0) == 1,
+                "ResolveWeaponSlotForType must match canonical weapon names exactly (Sword != Greatsword, Bow != Crossbow)");
+
+            (string Weapon, uint FirstStage, uint SecondStage, int SelfCastButton)[] weapons =
+            [
+                ("Greatsword", 1895908316u, 1896825994u, -1),
+                ("Longbow", 1895103854u, 1895046634u, -1),
+                ("Crossbow", 1895162480u, 1895051124u, 1),
+                ("Dagger", 1894231266u, 1895628270u, 2),
+                ("Gauntlet", 1881160830u, 1881159204u, -1),
+                ("Orb", 1928713558u, 1928582504u, 3),
+                ("Spear", 1928596548u, 1927549424u, -1),
+                ("Staff", 1896723514u, 1897384560u, -1),
+                ("Sword", 1895879456u, 1896536758u, -1),
+                ("Wand", 1903850782u, 1901229826u, 2)
+            ];
+
+            HashSet<string> catalogSkillKeys = catalog.Skills.Values
+                .Where(s => !string.IsNullOrWhiteSpace(s.NameKey))
+                .SelectMany(s => LibertyCore.World.Combat.SkillCatalogResolver.EnumerateSkillKeyCandidates(s.NameKey))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            for (int wi = 0; wi < weapons.Length; wi++)
+            {
+                (string weapon, uint firstStage, uint secondStage, int selfCastButton) = weapons[wi];
+                var session = new WorldSessionState(Guid.NewGuid(), 11059 + wi)
+                {
+                    EntityId = 20000059UL + (ulong)wi,
+                    ZoneId = WorldPacketRouter.OpenWorldZoneId,
+                    CutsceneCompleted = true,
+                    X = -460000f, Y = 513000f, Z = -48148f,
+                    AnchorX = -460000f, AnchorY = 513000f, AnchorZ = -48148f,
+                    HasPlaintextPosition = false,
+                    ActiveWeaponSlot = 0,
+                    MaxHp = 5562, CurrentHp = 5562, MaxMp = 3000, CurrentMp = 3000, MaxStamina = 3000, CurrentStamina = 3000
+                };
+                string slot1Weapon = weapon == "Greatsword" ? "Sword" : "Greatsword";
+                ItemTemplateEntity weaponItem = catalog.Items.Values.First(i => i.WeaponType.Equals(weapon, StringComparison.OrdinalIgnoreCase));
+                ItemTemplateEntity slot1Item = catalog.Items.Values.First(i => i.WeaponType.Equals(slot1Weapon, StringComparison.OrdinalIgnoreCase));
+                LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, repo, 0, weaponItem.ItemId);
+                LibertyCore.World.OpenWorld.OpenWorldRpgService.TryEquipWeapon(session, repo, 1, slot1Item.ItemId);
+                NpcRuntimeState wolf = (await router.SpawnCatalogNpcAsync(session, 1000022, session.X + 200.0f, session.Y, session.Z, hostileOverride: true, outbound.Writer, CancellationToken.None))!;
+                session.CurrentTargetEntityId = wolf.EntityId;
+                DrainUnpacked(outbound);
+
+                (uint primeBase, List<uint> buttons, uint defBase) = equipHandler.ResolveWeaponHotbarFromCatalog(weapon);
+                Assert(primeBase != 0u && buttons.Count == 4 && defBase != 0u,
+                    $"{weapon} hotbar must resolve prime + 4 buttons + defense from skill_sets.json, got prime=0x{primeBase:X8} buttons={buttons.Count} def=0x{defBase:X8}");
+                uint primeVariant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, primeBase);
+                Assert(primeVariant == firstStage, $"{weapon} prime 0x{primeBase:X8} must resolve to stage-1 variant 0x{firstStage:X8}, got 0x{primeVariant:X8}");
+                uint defVariant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, defBase);
+                Assert(defVariant != defBase, $"{weapon} Q defense 0x{defBase:X8} must resolve to a catalog variant");
+
+                // Bar 0x12346878 must contain prime + 4 active buttons + defense with real variants (never 1).
+                ZoneActiveSkillBarNotify bar = equipHandler.BuildActiveSkillBar(session, unlockAll: true, hotbarOnly: true);
+                Assert(bar.Entries.Count == 10, $"{weapon} dynamic bar must have 10 entries (prime + 4+4 buttons + defense), got {bar.Entries.Count}");
+                Assert(bar.Entries[0].SkillId == primeBase && bar.Entries[0].EquippedVariantOrFlag == firstStage && bar.Entries[0].UnknownField3 == 1,
+                    $"{weapon} bar entry 0 must be prime 0x{primeBase:X8} variant 0x{firstStage:X8}, got 0x{bar.Entries[0].SkillId:X8}/0x{bar.Entries[0].EquippedVariantOrFlag:X8}");
+                var buttonVariants = new uint[4];
+                for (int bi = 0; bi < 4; bi++)
+                {
+                    uint baseHash = buttons[bi];
+                    uint variant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, baseHash);
+                    buttonVariants[bi] = variant;
+                    int catalogId = LibertyCore.World.Combat.SkillCatalogResolver.ResolveCatalogId(catalog, variant);
+                    Assert(variant != baseHash && catalogId > 0 && catalog.Skills.TryGetValue(catalogId, out SkillTemplateEntity? btnTpl) &&
+                           btnTpl.WeaponType.Equals(weapon, StringComparison.OrdinalIgnoreCase),
+                        $"{weapon} kButton0{bi + 1} base 0x{baseHash:X8} must resolve to a {weapon} catalog variant, got 0x{variant:X8} (catalog {catalogId})");
+                    Assert(bar.Entries.Any(e => e.SkillId == baseHash && e.EquippedVariantOrFlag == variant && e.UnknownField6 == 0),
+                        $"{weapon} bar must list kButton0{bi + 1} 0x{baseHash:X8} with variant 0x{variant:X8} unlocked");
+                }
+                Assert(bar.Entries.Any(e => e.SkillId == defBase && e.EquippedVariantOrFlag == defVariant),
+                    $"{weapon} bar must list Q defense 0x{defBase:X8} with variant 0x{defVariant:X8}");
+
+                // Every active skill row (all kButton01..12 hotbar/skill-menu entries + prime + defense) in the weapon's
+                // SkillSet must resolve to a real catalog variant when skills.json has a matching row.
+                string setRowId = weapon switch { "Greatsword" => "Weapon_Sword2h", "Longbow" => "Weapon_Bow", _ => $"Weapon_{weapon}" };
+                int resolvedActiveRows = 0, missingCatalogRows = 0;
+                foreach (SkillSetEntity setRow in catalog.SkillSets ?? [])
+                {
+                    if (!string.Equals(setRow.SkillSetId, setRowId, StringComparison.OrdinalIgnoreCase) ||
+                        setRow.WireSkillHash <= 0 ||
+                        !(setRow.SlotAffinity.StartsWith("kButton", StringComparison.OrdinalIgnoreCase) ||
+                          setRow.SlotAffinity.Equals("kPrimeSkill", StringComparison.OrdinalIgnoreCase) ||
+                          setRow.SlotAffinity.Equals("kDefenseAction", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        continue;
+                    }
+
+                    bool hasCatalogRow = LibertyCore.World.Combat.SkillCatalogResolver.EnumerateSkillKeyCandidates(setRow.SkillIdKey)
+                        .Any(catalogSkillKeys.Contains);
+                    if (!hasCatalogRow)
+                    {
+                        missingCatalogRows++;
+                        continue;
+                    }
+
+                    uint baseHash = unchecked((uint)setRow.WireSkillHash);
+                    uint variant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, baseHash);
+                    Assert(variant != baseHash && LibertyCore.World.Combat.SkillCatalogResolver.ResolveCatalogId(catalog, variant) > 0,
+                        $"{weapon} active skill row {setRow.SlotAffinity} {setRow.SkillIdKey} base 0x{baseHash:X8} must resolve to a catalog variant");
+                    resolvedActiveRows++;
+                }
+
+                Assert(resolvedActiveRows >= 15 && missingCatalogRows == (weapon == "Staff" ? 1 : 0),
+                    $"{weapon} SkillSet active rows: resolved={resolvedActiveRows}, missingCatalog={missingCatalogRows} (only Staff GlobalCoolDownBuff lacks a skills.json row)");
+                int weaponSkillCount = LibertyCore.World.Combat.SkillDefinitionRegistry.Default.GetWeaponSkills(weapon).Count;
+                Assert(weaponSkillCount >= 5, $"{weapon} hydrated registry weapon bindings must be non-empty, got {weaponSkillCount}");
+
+                byte[] MakeCast(uint baseHash, uint variant, ulong targetId) =>
+                    new ZoneActionOrSkillCastRequest
+                    {
+                        BaseSkillHash = baseHash,
+                        SkillHash = variant,
+                        Position = new WorldVector3 { X = session.X, Y = session.Y, Z = session.Z },
+                        TargetPosition = new WorldVector3 { X = wolf.X, Y = wolf.Y, Z = wolf.Z },
+                        TargetEntityId = targetId
+                    }.ToByteArray();
+                void ResetCast(bool clearTarget)
+                {
+                    session.PendingPlayerHits.Clear();
+                    session.ActionLockUntilUtc = DateTimeOffset.MinValue;
+                    session.GlobalCooldownUntilUtc = DateTimeOffset.MinValue;
+                    session.LastSkillCastUtc = DateTimeOffset.MinValue;
+                    session.AutoAttackBlockedUntilUtc = DateTimeOffset.MinValue;
+                    session.CurrentMp = 3000;
+                    session.CurrentStamina = 3000;
+                    session.CurrentHp = 5562;
+                    session.CurrentTargetEntityId = clearTarget ? 0UL : wolf.EntityId;
+                    wolf.CurrentHp = wolf.MaxHp;
+                    wolf.StunnedUntilUtc = DateTimeOffset.MinValue;
+                    wolf.BoundUntilUtc = DateTimeOffset.MinValue;
+                }
+
+                // LMB trigger drives the real stage chain (Greatsword 4-chain, Longbow 3-chain, others from skill_sets rows).
+                uint[] triggerExpect = [firstStage, secondStage];
+                for (int step = 0; step < 2; step++)
+                {
+                    ResetCast(clearTarget: false);
+                    await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneSkillTriggerC2S, TriggerPayload(primeBase)), outbound.Writer, CancellationToken.None);
+                    IReadOnlyList<RawPacketFrame> tf = DrainUnpacked(outbound);
+                    ZoneEntityCombatStateNotify? ts = tf.Where(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C)
+                        .Select(f => ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span))
+                        .FirstOrDefault(c => c.StateHash == triggerExpect[step]);
+                    Assert(ts is not null, $"{weapon} LMB trigger #{step + 1} must cast variant 0x{triggerExpect[step]:X8}");
+                    SkillTemplateEntity? stageTpl = catalog.Skills.GetValueOrDefault(LibertyCore.World.Combat.SkillCatalogResolver.ResolveCatalogId(catalog, triggerExpect[step]));
+                    if (stageTpl is { TimerAMs: > 0 })
+                    {
+                        Assert(ts!.TimerA == stageTpl.TimerAMs, $"{weapon} LMB trigger #{step + 1} TimerA must be {stageTpl.TimerAMs}, got {ts!.TimerA}");
+                    }
+                    if (step == 0)
+                    {
+                        ZoneActiveSkillBarNotify? nextBar = tf.Where(f => f.Opcode == WorldOpcodes.ZoneActiveSkillBarNotifyS2C)
+                            .Select(f => ZoneActiveSkillBarNotify.Parser.ParseFrom(f.Payload.Span))
+                            .FirstOrDefault();
+                        Assert(nextBar is not null && nextBar.Entries.Any(e => e.SkillId == primeBase && e.EquippedVariantOrFlag == secondStage),
+                            $"{weapon} LMB trigger must announce next chain variant 0x{secondStage:X8} in 0x12346878");
+                    }
+                }
+
+                // Hotbar 1-4: every C2S variant casts, costs catalog MP, and applies either a hit (damage) or self-cast effects.
+                for (int bi = 0; bi < 4; bi++)
+                {
+                    uint variant = buttonVariants[bi];
+                    bool expectsSelfCast = bi == selfCastButton;
+                    ResetCast(clearTarget: expectsSelfCast);
+                    if (expectsSelfCast)
+                    {
+                        session.CurrentHp = 3000;
+                    }
+                    ulong targetId = expectsSelfCast ? session.EntityId : wolf.EntityId;
+                    await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, MakeCast(buttons[bi], variant, targetId)), outbound.Writer, CancellationToken.None);
+                    IReadOnlyList<RawPacketFrame> frames = DrainUnpacked(outbound);
+                    ZoneEntityCombatStateNotify? castState = frames.Where(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C)
+                        .Select(f => ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span))
+                        .FirstOrDefault(c => c.StateHash == variant);
+                    Assert(castState is not null, $"{weapon} hotbar #{bi + 1} (0x{variant:X8}) must cast with StateHash equal to the C2S variant");
+                    int catalogId = LibertyCore.World.Combat.SkillCatalogResolver.ResolveCatalogId(catalog, variant);
+                    SkillTemplateEntity tpl = catalog.Skills[catalogId];
+                    SkillEffectEntity eff = catalog.SkillEffects?[catalogId] ?? new SkillEffectEntity();
+                    int expectedMp = eff.MpCost > 0 ? eff.MpCost : tpl.ManaCost;
+                    Assert(3000 - session.CurrentMp == expectedMp,
+                        $"{weapon} hotbar #{bi + 1} must cost {expectedMp} MP from catalog, spent {3000 - session.CurrentMp}");
+                    if (expectsSelfCast)
+                    {
+                        Assert(session.PendingPlayerHits.Count == 0,
+                            $"{weapon} hotbar #{bi + 1} is a friendly self-cast and must not schedule hostile hits, got {session.PendingPlayerHits.Count}");
+                        if (weapon == "Wand" && bi == 2)
+                        {
+                            Assert(session.CurrentHp > 3000, $"Wand Heal must heal the caster at cast, HP={session.CurrentHp}");
+                        }
+                    }
+                    else
+                    {
+                        PendingPlayerSkillImpact? impact = session.PendingPlayerHits.FirstOrDefault(h => h.TargetEntityId == wolf.EntityId);
+                        LibertyCore.World.Combat.SkillDefinition? def = LibertyCore.World.Combat.SkillDefinitionRegistry.Default.TryGet(variant);
+                        Assert(impact is not null && impact.SkillHash == variant && def is not null && impact.EffectId == def.EffectId && impact.EffectId != 0u,
+                            $"{weapon} hotbar #{bi + 1} must queue a hit with EffectId 0x{def?.EffectId:X8}, got 0x{impact?.EffectId:X8}");
+                    }
+                }
+
+                // Wand Heal All (heal + damage hybrid) must still cast with no hostile target: the caster is healed
+                // and no NPC hit is queued. With a hostile target the hotbar loop above already checked the hit.
+                if (weapon == "Wand")
+                {
+                    SkillTemplateEntity healAllTpl = catalog.Skills.Values.First(s => s.NameKey.Equals("WP_WA_GR_S_HealAll", StringComparison.OrdinalIgnoreCase));
+                    SkillSetEntity healAllRow = (catalog.SkillSets ?? []).First(r =>
+                        string.Equals(r.SkillSetId, setRowId, StringComparison.OrdinalIgnoreCase) &&
+                        LibertyCore.World.Combat.SkillCatalogResolver.EnumerateSkillKeyCandidates(r.SkillIdKey).Any(c => c.Equals("WP_WA_GR_S_HealAll", StringComparison.OrdinalIgnoreCase)));
+                    uint healAllBase = unchecked((uint)healAllRow.WireSkillHash);
+                    uint healAllVariant = LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, healAllBase);
+                    Assert(healAllVariant == unchecked((uint)healAllTpl.SkillId * 2u),
+                        $"Wand Heal All base 0x{healAllBase:X8} must resolve to 0x{(uint)healAllTpl.SkillId * 2u:X8}, got 0x{healAllVariant:X8}");
+                    ResetCast(clearTarget: true);
+                    wolf.CurrentHp = 0;
+                    session.CurrentHp = 1000;
+                    await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S,
+                        MakeCast(healAllBase, healAllVariant, session.EntityId)), outbound.Writer, CancellationToken.None);
+                    IReadOnlyList<RawPacketFrame> hFrames = DrainUnpacked(outbound);
+                    Assert(hFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C &&
+                           ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span).StateHash == healAllVariant),
+                        $"Wand Heal All (0x{healAllVariant:X8}) must cast with no hostile target");
+                    Assert(session.CurrentHp > 1000,
+                        $"Wand Heal All must heal the caster with no hostile target, HP={session.CurrentHp}");
+                    Assert(session.PendingPlayerHits.Count == 0,
+                        $"Wand Heal All with no hostile target must not queue hits, got {session.PendingPlayerHits.Count}");
+                }
+
+                // Re-clicking hotbar 4 right away must reject on cooldown without MP loss or a second cast state.
+                ResetCast(clearTarget: false);
+                int seqBefore = session.CastSequence;
+                await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, MakeCast(buttons[3], buttonVariants[3], wolf.EntityId)), outbound.Writer, CancellationToken.None);
+                IReadOnlyList<RawPacketFrame> cdFrames = DrainUnpacked(outbound);
+                Assert(!cdFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C && ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span).StateHash == buttonVariants[3]) &&
+                       session.CastSequence == seqBefore && session.CurrentMp == 3000 &&
+                       cdFrames.Any(f => f.Opcode == WorldOpcodes.ZoneSkillCastEndNotifyS2C),
+                    $"{weapon} repeated hotbar #4 click must reject on cooldown cleanly");
+
+                // Q defense action: casts with its resolved variant, costs catalog stamina (35) and no MP.
+                ResetCast(clearTarget: true);
+                await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, MakeCast(defBase, defVariant, session.EntityId)), outbound.Writer, CancellationToken.None);
+                IReadOnlyList<RawPacketFrame> defFrames = DrainUnpacked(outbound);
+                Assert(defFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C &&
+                       ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span).StateHash == defVariant),
+                    $"{weapon} Q defense 0x{defBase:X8} must cast with variant 0x{defVariant:X8}");
+                Assert(session.CurrentMp == 3000, $"{weapon} Q defense must cost 0 MP, spent {3000 - session.CurrentMp}");
+                int defCatalogId = LibertyCore.World.Combat.SkillCatalogResolver.ResolveCatalogId(catalog, defVariant);
+                int defStamina = (catalog.SkillEffects?[defCatalogId] ?? new SkillEffectEntity()).StaminaCost;
+                Assert(3000 - session.CurrentStamina == defStamina,
+                    $"{weapon} Q defense must cost {defStamina} stamina from catalog, spent {3000 - session.CurrentStamina}");
+
+                // Off-bar friendly-tagged ATTACK skills (no damage => self-cast, but these carry real Direct_Damage
+                // descriptors) must still target and hit the selected wolf instead of being treated as self-cast.
+                string? friendlyDamageKey = weapon switch
+                {
+                    "Bow" => "WP_BO_S_DoubleShot",
+                    "Sword" => "WP_SW_SH_S_ShieldThrow",
+                    "Crossbow" => "WP_CR_ElementalBolt",
+                    "Dagger" => "WP_DA_DA_S_ShadowChaser",
+                    _ => null
+                };
+                if (friendlyDamageKey is not null)
+                {
+                    SkillTemplateEntity fdTpl = catalog.Skills.Values.First(s => s.NameKey.Equals(friendlyDamageKey, StringComparison.OrdinalIgnoreCase));
+                    SkillSetEntity fdRow = (catalog.SkillSets ?? []).First(r =>
+                        string.Equals(r.SkillSetId, setRowId, StringComparison.OrdinalIgnoreCase) &&
+                        LibertyCore.World.Combat.SkillCatalogResolver.EnumerateSkillKeyCandidates(r.SkillIdKey).Any(c => c.Equals(friendlyDamageKey, StringComparison.OrdinalIgnoreCase)));
+                    uint fdBase = unchecked((uint)fdRow.WireSkillHash);
+                    uint fdVariant = unchecked((uint)fdTpl.SkillId * 2u);
+                    Assert(LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, fdBase) == fdVariant,
+                        $"{weapon} {friendlyDamageKey} base 0x{fdBase:X8} must resolve to 0x{fdVariant:X8}");
+                    ResetCast(clearTarget: false);
+                    await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, MakeCast(fdBase, fdVariant, wolf.EntityId)), outbound.Writer, CancellationToken.None);
+                    IReadOnlyList<RawPacketFrame> fdFrames = DrainUnpacked(outbound);
+                    Assert(fdFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C &&
+                           ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span).StateHash == fdVariant),
+                        $"{weapon} {friendlyDamageKey} must cast with variant 0x{fdVariant:X8}");
+                    PendingPlayerSkillImpact? fdImpact = session.PendingPlayerHits.FirstOrDefault(h => h.TargetEntityId == wolf.EntityId && h.SkillHash == fdVariant);
+                    Assert(fdImpact is not null,
+                        $"{weapon} friendly-tagged damage skill {friendlyDamageKey} must hit the selected wolf (not self-cast), pending={session.PendingPlayerHits.Count}");
+                }
+
+                // Ground-targeted (target-area) skills: Staff kButton01 (WP_ST_S_WideAreaAttack_Hero_1) and kButton02
+                // (WP_ST_S_WideAreaDebuffAttack_Hero) are CastRange_TargetAreaRange_Magic. Cast #8 is the ground aim
+                // point: the cast must NOT snap PositionOnly to the mob, OwnerOrFlag is 1, hits use a circle around
+                // the ground point, and descriptor-less rows borrow base descriptors (non-zero hit EffectId).
+                if (weapon == "Staff")
+                {
+                    NpcRuntimeState wolf2 = (await router.SpawnCatalogNpcAsync(session, 1000022, session.X + 450.0f, session.Y, session.Z, hostileOverride: true, outbound.Writer, CancellationToken.None))!;
+                    DrainUnpacked(outbound);
+                    session.NoCooldown = true;
+                    foreach (int gtIdx in new[] { 0, 1 })
+                    {
+                        uint gtVariant = buttonVariants[gtIdx];
+                        int gtCatalogId = LibertyCore.World.Combat.SkillCatalogResolver.ResolveCatalogId(catalog, gtVariant);
+                        SkillTemplateEntity gtTpl = catalog.Skills[gtCatalogId];
+                        Assert(gtTpl.ValidRangeKey.Contains("TargetAreaRange", StringComparison.OrdinalIgnoreCase),
+                            $"Staff kButton0{gtIdx + 1} must be target-area (valid_range_key={gtTpl.ValidRangeKey})");
+                        LibertyCore.World.Combat.SkillDefinition gtDef = LibertyCore.World.Combat.SkillDefinitionRegistry.Default.TryGet(gtVariant)!;
+                        Assert(gtDef is not null && gtDef.Area.GroundTargeted && gtDef.Area.Shape == LibertyCore.World.Combat.SkillAreaShape.Circle &&
+                               gtDef.Area.RadiusOrLengthCm >= 250f && gtDef.Area.MaxTargets > 1,
+                            $"Staff kButton0{gtIdx + 1} must have a ground-targeted circle area, got {gtDef?.Area}");
+                        Assert(gtDef!.EffectId != 0u && gtDef.EffectId != gtVariant,
+                            $"Staff kButton0{gtIdx + 1} must resolve a real hit EffectId from borrowed base descriptors, got 0x{gtDef.EffectId:X8}");
+
+                        // Aim far from both wolves (900cm ahead: 450cm+ from the nearest wolf at +450): no hits.
+                        float farAimX = session.X + 900.0f;
+                        ResetCast(clearTarget: false);
+                        await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S,
+                            new ZoneActionOrSkillCastRequest
+                            {
+                                BaseSkillHash = buttons[gtIdx],
+                                SkillHash = gtVariant,
+                                Position = new WorldVector3 { X = session.X, Y = session.Y, Z = session.Z },
+                                TargetPosition = new WorldVector3 { X = farAimX, Y = session.Y, Z = session.Z },
+                                TargetEntityId = wolf.EntityId
+                            }.ToByteArray()), outbound.Writer, CancellationToken.None);
+                        IReadOnlyList<RawPacketFrame> farFrames = DrainUnpacked(outbound);
+                        ZoneEntityCombatStateNotify? farState = farFrames.Where(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C)
+                            .Select(f => ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span))
+                            .FirstOrDefault(c => c.StateHash == gtVariant);
+                        Assert(farState is not null, $"Staff kButton0{gtIdx + 1} ground cast must emit combat state 0x{gtVariant:X8}");
+                        Assert(MathF.Abs(farState!.PositionOnly.Position.X - farAimX) < 1.0f &&
+                               MathF.Abs(farState.PositionOnly.Position.Y - session.Y) < 1.0f,
+                            $"Staff kButton0{gtIdx + 1} PositionOnly must be the cast #8 ground aim X={farAimX}, got ({farState.PositionOnly.Position.X}, {farState.PositionOnly.Position.Y})");
+                        Assert(farState.OwnerOrFlag == 1UL, $"Staff kButton0{gtIdx + 1} ground cast must not snap OwnerOrFlag to the mob, got {farState.OwnerOrFlag}");
+                        Assert(session.PendingPlayerHits.Count == 0,
+                            $"Staff kButton0{gtIdx + 1} aimed at empty ground must not hit far wolves, got {session.PendingPlayerHits.Count} hits");
+
+                        // Aim between the two wolves (session.X+300: wolf1 at +200 is 100cm away, wolf2 at +450 is 150cm away).
+                        ResetCast(clearTarget: false);
+                        await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S,
+                            new ZoneActionOrSkillCastRequest
+                            {
+                                BaseSkillHash = buttons[gtIdx],
+                                SkillHash = gtVariant,
+                                Position = new WorldVector3 { X = session.X, Y = session.Y, Z = session.Z },
+                                TargetPosition = new WorldVector3 { X = session.X + 300.0f, Y = session.Y, Z = session.Z },
+                                TargetEntityId = wolf.EntityId
+                            }.ToByteArray()), outbound.Writer, CancellationToken.None);
+                        IReadOnlyList<RawPacketFrame> nearFrames = DrainUnpacked(outbound);
+                        ZoneEntityCombatStateNotify? nearState = nearFrames.Where(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C)
+                            .Select(f => ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span))
+                            .FirstOrDefault(c => c.StateHash == gtVariant);
+                        Assert(nearState is not null && MathF.Abs(nearState.PositionOnly.Position.X - (session.X + 300.0f)) < 1.0f,
+                            $"Staff kButton0{gtIdx + 1} ground cast PositionOnly must stay at aim X={session.X + 300.0f}");
+                        Assert(session.PendingPlayerHits.Any(h => h.TargetEntityId == wolf.EntityId && h.SkillHash == gtVariant) &&
+                               session.PendingPlayerHits.Any(h => h.TargetEntityId == wolf2.EntityId && h.SkillHash == gtVariant),
+                            $"Staff kButton0{gtIdx + 1} ground circle must hit BOTH wolves around the aim point (pending={session.PendingPlayerHits.Count})");
+                        foreach (PendingPlayerSkillImpact gh in session.PendingPlayerHits)
+                        {
+                            Assert(gh.EffectId == gtDef.EffectId && gh.EffectId != 0u && gh.EffectId != gtVariant,
+                                $"Staff kButton0{gtIdx + 1} ground hit EffectId must be 0x{gtDef.EffectId:X8}, got 0x{gh.EffectId:X8}");
+                        }
+
+                        // Range is checked against the ground aim point: 2500cm is beyond range 1600 + tolerance.
+                        ResetCast(clearTarget: false);
+                        await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S,
+                            new ZoneActionOrSkillCastRequest
+                            {
+                                BaseSkillHash = buttons[gtIdx],
+                                SkillHash = gtVariant,
+                                Position = new WorldVector3 { X = session.X, Y = session.Y, Z = session.Z },
+                                TargetPosition = new WorldVector3 { X = session.X + 2500.0f, Y = session.Y, Z = session.Z },
+                                TargetEntityId = wolf.EntityId
+                            }.ToByteArray()), outbound.Writer, CancellationToken.None);
+                        IReadOnlyList<RawPacketFrame> farRejectFrames = DrainUnpacked(outbound);
+                        Assert(!farRejectFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C &&
+                               ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span).StateHash == gtVariant) &&
+                               session.PendingPlayerHits.Count == 0,
+                            $"Staff kButton0{gtIdx + 1} ground cast 2500cm away must reject OutOfRange without hits");
+                    }
+
+                    // Staff Firecombo (WP_ST_S_Firecombo): 1 initial hit + 10 numbered Call_Child bombs = 11 hits.
+                    SkillSetEntity fcRow = (catalog.SkillSets ?? []).First(r =>
+                        string.Equals(r.SkillSetId, setRowId, StringComparison.OrdinalIgnoreCase) &&
+                        LibertyCore.World.Combat.SkillCatalogResolver.EnumerateSkillKeyCandidates(r.SkillIdKey).Any(c => c.Equals("WP_ST_S_Firecombo", StringComparison.OrdinalIgnoreCase)));
+                    uint fcBase = unchecked((uint)fcRow.WireSkillHash);
+                    uint fcVariant = 968448408u * 2u;
+                    Assert(LibertyCore.World.Combat.SkillCatalogResolver.ResolveVariantWireHash(catalog, fcBase) == fcVariant,
+                        $"Staff Firecombo base 0x{fcBase:X8} must resolve to 0x{fcVariant:X8}");
+                    ResetCast(clearTarget: false);
+                    await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S,
+                        MakeCast(fcBase, fcVariant, wolf.EntityId)), outbound.Writer, CancellationToken.None);
+                    IReadOnlyList<RawPacketFrame> fcFrames = DrainUnpacked(outbound);
+                    ZoneEntityCombatStateNotify? fcState = fcFrames.Where(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C)
+                        .Select(f => ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span))
+                        .FirstOrDefault(c => c.StateHash == fcVariant);
+                    int fcHits = session.PendingPlayerHits.Count(h => h.TargetEntityId == wolf.EntityId && h.SkillHash == fcVariant);
+                    Assert(fcState is not null && fcState.TimerA == 2700, $"Staff Firecombo must cast with TimerA=2700, got {fcState?.TimerA}");
+                    Assert(3000 - session.CurrentMp == 300, $"Staff Firecombo must cost 300 MP from catalog, spent {3000 - session.CurrentMp}");
+                    Assert(fcHits == 11, $"Staff Firecombo must queue 11 serial bomb hits (1 initial + 10 Call_Child bombs), got {fcHits}");
+
+                    // Staff kButton02 (Frost Smokescreen) has Continuous_Damage descriptors: the landed hit must schedule
+                    // 4 one-second DoT ticks that deal damage and do not block other casts/cast-end cleanup.
+                    ResetCast(clearTarget: false);
+                    wolf.MaxHp = 200000;
+                    wolf.CurrentHp = 200000;
+                    uint dotVariant = buttonVariants[1];
+                    await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S,
+                        MakeCast(buttons[1], dotVariant, wolf.EntityId)), outbound.Writer, CancellationToken.None);
+                    DrainUnpacked(outbound);
+                    PendingPlayerSkillImpact? dotHitSource = session.PendingPlayerHits.FirstOrDefault(h => h.TargetEntityId == wolf.EntityId && h.SkillHash == dotVariant && !h.IsDotTick);
+                    Assert(dotHitSource is not null, "Staff kButton02 must queue a direct hit on the wolf before DoT ticks");
+                    InvokeStepPendingPlayerHits(sim, session, outbound.Writer, dotHitSource!.DueAtUtc.AddMilliseconds(1));
+                    DrainUnpacked(outbound);
+                    int dotHpAfterHit = wolf.CurrentHp;
+                    List<PendingPlayerSkillImpact> dotTicks = session.PendingPlayerHits
+                        .Where(h => h.IsDotTick && h.TargetEntityId == wolf.EntityId && h.SkillHash == dotVariant).ToList();
+                    Assert(dotHpAfterHit < 200000, $"Staff kButton02 direct hit must deal damage, HP still {dotHpAfterHit}");
+                    Assert(dotTicks.Count == 4, $"Staff kButton02 must schedule 4 one-second DoT ticks, got {dotTicks.Count}");
+                    Assert(dotTicks.All(t => t.EffectId != 0u && t.EffectId != dotVariant),
+                        "Staff kButton02 DoT ticks must use the Continuous_Damage descriptor EffectId, not the skill hash");
+
+                    // Pending DoT ticks must not block a new cast (HasPendingDirectHits ignores IsDotTick).
+                    await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S,
+                        MakeCast(buttons[0], buttonVariants[0], wolf.EntityId)), outbound.Writer, CancellationToken.None);
+                    IReadOnlyList<RawPacketFrame> castWhileDotFrames = DrainUnpacked(outbound);
+                    Assert(castWhileDotFrames.Any(f => f.Opcode == WorldOpcodes.ZoneEntityCombatStateNotifyS2C &&
+                           ZoneEntityCombatStateNotify.Parser.ParseFrom(f.Payload.Span).StateHash == buttonVariants[0]),
+                        "A new cast must succeed while only DoT ticks are pending");
+                    Assert(session.PendingPlayerHits.Any(h => !h.IsDotTick && h.SkillHash == buttonVariants[0]),
+                        "A new cast while DoT ticks are pending must queue its own direct hit");
+                    Assert(dotTicks.All(t => session.PendingPlayerHits.Any(h => h.IsDotTick && h.TargetEntityId == t.TargetEntityId && h.SkillHash == t.SkillHash)),
+                        "New cast while DoT ticks are pending must not drop the existing DoT ticks");
+
+                    InvokeStepPendingPlayerHits(sim, session, outbound.Writer, dotHitSource.DueAtUtc.AddSeconds(6));
+                    DrainUnpacked(outbound);
+                    Assert(wolf.CurrentHp < dotHpAfterHit, $"Staff kButton02 DoT ticks must deal damage over time, HP {dotHpAfterHit} -> {wolf.CurrentHp}");
+                    Assert(!session.PendingPlayerHits.Any(h => h.IsDotTick && h.TargetEntityId == wolf.EntityId && h.SkillHash == dotVariant),
+                        "Staff kButton02 DoT ticks must be consumed after the 4s duration");
+                    session.NoCooldown = false;
+                }
+            }
+        });
+
         Console.WriteLine("======================================================================");
         Console.WriteLine($" Result: {_passed} passed, {_skipped} skipped (missing fixture), {_failed} failed");
         Console.WriteLine("======================================================================");
@@ -5174,6 +6201,23 @@ internal static class Program
 
         return PcapNgWorldStreamReader.UnpackOutboundFrames(list);
     }
+
+    private static byte[] CastPayload(uint baseSkillHash, uint skillHash, ulong targetEntityId = 1UL) =>
+        new ZoneActionOrSkillCastRequest
+        {
+            BaseSkillHash = baseSkillHash,
+            SkillHash = skillHash,
+            TargetEntityId = targetEntityId
+        }.ToByteArray();
+
+    private static byte[] BasicCastPayload(uint variantHash = 1895908316u, ulong targetEntityId = 1UL) =>
+        CastPayload(1897506892u, variantHash, targetEntityId);
+
+    private static byte[] TriggerPayload(uint baseSkillHash = 1897506892u) =>
+        new ZoneSkillTriggerRequest { BaseSkillHash = baseSkillHash }.ToByteArray();
+
+    private static byte[] TargetSelectPayload(ulong targetEntityId) =>
+        new ZoneTargetSelectRequest { TargetEntityId = targetEntityId }.ToByteArray();
 
     private static async Task RunTestAsync(string name, Func<Task> test)
     {

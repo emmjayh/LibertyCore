@@ -243,6 +243,7 @@ public sealed class NpcAiAndPhysicsEngine(IGameDataRepository? gameDataRepositor
                     session.PendingCastEndAtUtc = null;
                     session.ActionLockUntilUtc = DateTimeOffset.MinValue;
                     session.AutoAttackEngaged = false;
+                    session.AutoAttackBlockedUntilUtc = DateTimeOffset.MinValue;
                     session.CurrentTargetEntityId = 0;
                     session.InCombatStance = false;
                     WorldPacketRouter.AppendMorphCleanupFramesLocked(session, hitBatch);

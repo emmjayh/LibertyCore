@@ -195,23 +195,56 @@ public static class CombatDamageCalculator
     {
         float potency = effect is { DamageMultiplier: > 0.05f } ? effect.DamageMultiplier : 0.0f;
         float flatDamage = 0.0f;
+        bool hasCatalogDescriptor = false;
 
-        TryReadPotencyFromJson(effect?.RawPropertiesJson, ref potency, ref flatDamage);
-        TryReadPotencyFromJson(template?.RawPropertiesJson, ref potency, ref flatDamage);
-
-        // Normalize percentage-encoded potencies (e.g. 150 -> 1.50x, 450 -> 4.50x).
-        if (potency > 15.0f)
+        // Prefer the linked TLEffectProperty -> TLFormulaParameterNew damage descriptor (real formula_type/potency).
+        if (effect?.Effects is { Count: > 0 } descriptors)
         {
-            potency /= 100.0f;
+            SkillEffectDescriptor? primary = null;
+            foreach (SkillEffectDescriptor descriptor in descriptors)
+            {
+                if (!descriptor.IsDirectDamage || string.IsNullOrEmpty(descriptor.FormulaType) || descriptor.Potency <= 0.0f)
+                {
+                    continue;
+                }
+
+                if (primary is null || descriptor.Key.EndsWith("_DD", StringComparison.OrdinalIgnoreCase))
+                {
+                    primary = descriptor;
+                    if (descriptor.Key.EndsWith("_DD", StringComparison.OrdinalIgnoreCase))
+                    {
+                        break;
+                    }
+                }
+            }
+
+            if (primary is not null)
+            {
+                potency = primary.Potency;
+                flatDamage = MathF.Max(0.0f, primary.FlatAmount);
+                hasCatalogDescriptor = true;
+            }
         }
 
-        if (potency <= 0.05f || (potency == 1.0f && flatDamage <= 0.0f && fallbackPerHitDamage > 0 && Math.Abs(fallbackPerHitDamage - referenceBaseWeaponDamage) > 15.0f))
+        if (!hasCatalogDescriptor)
         {
-            // Scale cleanly from verified retail per-hit baseline when raw JSON lacks explicit potency.
-            float baseline = MathF.Max(1.0f, referenceBaseWeaponDamage);
-            potency = fallbackPerHitDamage > 0
-                ? Math.Clamp(fallbackPerHitDamage / baseline, 0.50f, 6.0f)
-                : 1.0f;
+            TryReadPotencyFromJson(effect?.RawPropertiesJson, ref potency, ref flatDamage);
+            TryReadPotencyFromJson(template?.RawPropertiesJson, ref potency, ref flatDamage);
+
+            // Normalize percentage-encoded potencies (e.g. 150 -> 1.50x, 450 -> 4.50x).
+            if (potency > 15.0f)
+            {
+                potency /= 100.0f;
+            }
+
+            if (potency <= 0.05f || (potency == 1.0f && flatDamage <= 0.0f && fallbackPerHitDamage > 0 && Math.Abs(fallbackPerHitDamage - referenceBaseWeaponDamage) > 15.0f))
+            {
+                // Scale cleanly from verified retail per-hit baseline when raw JSON lacks explicit potency.
+                float baseline = MathF.Max(1.0f, referenceBaseWeaponDamage);
+                potency = fallbackPerHitDamage > 0
+                    ? Math.Clamp(fallbackPerHitDamage / baseline, 0.50f, 6.0f)
+                    : 1.0f;
+            }
         }
 
         return new SkillPotency(potency, MathF.Max(0.0f, flatDamage), damageType);

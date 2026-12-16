@@ -551,6 +551,36 @@ message ZoneGameplaySettingsNotify {
   repeated ZoneGameplaySettingEntry entries = 1;
 }
 
+// [C2S] Wire opcode 0x12344473 (port 11000, RC4 stream-encrypted after key exchange) — Skill / hotbar cast request.
+// Decrypted from live session payloads on 2026-12-15 (Staff AoeTeleport 57B, Staff CounterMove 70B, Greatsword DashAttack/CounterAttack 57B):
+// field #2 is the SkillSet base wire hash, field #3 is the concrete cast variant wire hash (2 * TLSkill.UID).
+message ZoneActionOrSkillCastRequest {
+  int64 unknown_field_1 = 1;        // TODO: Unverified wire field — observed 26939..61367
+  uint32 base_skill_hash = 2;       // Verified: SkillSet wire_skill_hash (2 * complex_guid), e.g. 1936879584 (Staff kButton03 AoeTeleport)
+  uint32 skill_hash = 3;            // Verified: cast variant wire hash (2 * TLSkill.UID), e.g. 1936858852 = WP_ST_S_AoeTeleport_Hero
+  int32 unknown_field_4 = 4;        // TODO: Unverified wire field — observed even counter 4,6,8..64 across casts
+  WorldVector3 position = 7;        // Verified: caster world position at cast time
+  WorldVector3 target_position = 8; // Verified: target/aim world position (equals #7 on self-cast; dash destination on dash casts)
+  uint64 target_entity_id = 9;      // Verified: target entity id (caster entity id on self-cast, selected NPC id on hostile target, 1 when unset)
+  ZoneSkillCastExtra extra = 13;    // TODO: Unverified wire field — observed only on 70B defense-action cast
+}
+
+// Nested extra block inside ZoneActionOrSkillCastRequest (#13).
+message ZoneSkillCastExtra {
+  int64 unknown_field_1 = 1; // TODO: Unverified wire field — observed 1797379040
+  int64 unknown_field_2 = 2; // TODO: Unverified wire field — observed 24000000
+}
+
+// [C2S] Wire opcode 0x12344457 (port 11000, RC4 stream-encrypted after key exchange) — Basic-attack trigger (LMB hold / 'E').
+message ZoneSkillTriggerRequest {
+  uint32 base_skill_hash = 1; // Verified: SkillSet wire_skill_hash (2 * complex_guid) of active weapon basic attack (observed 1895887488 Staff, 0x7119A84C Greatsword)
+}
+
+// [C2S] Wire opcode 0x12346F23 (port 11000, RC4 stream-encrypted after key exchange) — Target lock / clear request.
+message ZoneTargetSelectRequest {
+  uint64 target_entity_id = 1; // Verified: selected target entity id; 1 = clear target (live: 26920000, 26920002, 0801 = 1)
+}
+
 // Nested dash/charge motion payload inside ZoneEntityCombatStateNotify (0x12344474 #10),
 // verified from Precision Dash (1911937964) frames [646]/[974]/[2073] in 231357.pcapng.
 message ZoneDashMotion {
@@ -803,7 +833,7 @@ message ZoneNpcMoveToNotify {
 
 // [S2C] Wire opcode 0x12344A7F (port 11000) — Skill hit, damage dealt, and remaining target HP notification.
 message ZoneSkillHitEffectNotify {
-  uint32 effect_id = 1;           // TODO: Unverified wire field — observed 1897039624
+  uint32 effect_id = 1;           // Verified: 2 * TLEffectProperty Direct_Damage uid (e.g. StunAttack_DD_Hero 948519812 -> 1897039624; catalog-hydrated skills use the same rule)
   uint64 target_entity_id = 2;    // Verified: target entity receiving damage
   uint64 attacker_entity_id = 3;  // Verified: caster/attacker entity
   int32 cast_sequence = 4;        // Verified: matches 0x12344474 #2

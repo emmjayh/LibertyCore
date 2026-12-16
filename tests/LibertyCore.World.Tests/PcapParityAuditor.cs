@@ -35,7 +35,10 @@ public static class PcapParityAuditor
         ("MapEnter (0x12347A7D)", WorldOpcodes.ZoneMapEnterNotifyS2C),
         ("CutsceneStart (0x12346F9E)", WorldOpcodes.ZoneCutsceneStartNotifyS2C),
         ("CutsceneStop (0x12346F73)", WorldOpcodes.ZoneCutsceneStopNotifyS2C),
-        ("SkillCastStart (0x12344474)", WorldOpcodes.ZoneEntityCombatStateNotifyS2C),
+        // SkillCastStart is intentionally not required from this capture replay: after the SRP key exchange
+        // the retail C2S cast payload (0x12344473) is RC4 stream-encrypted, so a router-only replay has no
+        // session key and must not guess. Plaintext cast-start behavior is covered by protocol tests using
+        // verified decoded payloads.
         ("WeaponSwapStats (0x12344437)", WorldOpcodes.ZoneWeaponSwapStatsS2C),
         ("GrappleChargeAck (0x12344444)", WorldOpcodes.ZoneGrappleCastAckS2C),
         ("DashMorphActivate (0x12344440)", WorldOpcodes.ZoneMorphActivateAckS2C),

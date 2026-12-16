@@ -37,7 +37,7 @@ public sealed class CombatAndSkillEngine(
         for (int i = 0; i < session.PendingPlayerHits.Count; i++)
         {
             PendingPlayerSkillImpact impact = session.PendingPlayerHits[i];
-            if (!impact.ExecSyncSent && now >= impact.ExecSyncDueAtUtc)
+            if (!impact.IsDotTick && !impact.ExecSyncSent && now >= impact.ExecSyncDueAtUtc)
             {
                 impact.ExecSyncSent = true;
                 if (session.SpawnedNpcs.TryGetValue(impact.TargetEntityId, out NpcRuntimeState? syncNpc) && syncNpc.CurrentHp > 0)
@@ -115,11 +115,23 @@ public sealed class CombatAndSkillEngine(
             bool bossThresholdReached = isTutorialBoss && targetNpc.CurrentHp <= bossHpFloor && session.TutorialStage < 4;
             bool killedTarget = !isTutorialBoss && targetNpc.CurrentHp <= 0;
 
-            if (!killedTarget &&
-                !impact.IsEvaded &&
-                SkillDefinitionRegistry.Default.TryGet(impact.SkillHash) is { Effects.Count: > 0 } hitDef)
+            SkillDefinition? landedDef = SkillDefinitionRegistry.Default.TryGet(impact.SkillHash);
+            if (!killedTarget && !impact.IsEvaded && !impact.IsDotTick && landedDef is { Effects.Count: > 0 } hitDef)
             {
                 SkillEffectProcessor.ApplyTargetHitEffects(targetNpc, hitDef.Effects, now);
+            }
+
+            if (!killedTarget && !impact.IsEvaded && !impact.IsDotTick)
+            {
+                // Catalog-driven hit effects (TLEffectProperty.Abnormal -> abnormals.json ModifyGroup/flags).
+                SkillEffectProcessor.ApplyCatalogHitEffects(targetNpc, gameDataRepository, impact.SkillHash, 0u, now);
+
+                // Periodic damage from Continuous_Damage descriptors: schedule one tick per second for the spec duration.
+                if (landedDef is { Effects.Count: > 0 } dotDef &&
+                    dotDef.Effects.Any(e => e.Kind == SkillEffectKind.DamageOverTime && e.DurationMs > 0))
+                {
+                    ScheduleDotTicks(session, impact, targetNpc.EntityId, dotDef, now);
+                }
             }
 
             var hitEffect = new ZoneSkillHitEffectNotify
@@ -152,7 +164,7 @@ public sealed class CombatAndSkillEngine(
                 impact.IsHeavyAttack,
                 impact.IsEvaded,
                 targetNpc.CurrentHp);
-            if (!impact.IsEvaded && (impact.IsCritical || impact.IsHeavyAttack || rawDamage >= 300))
+            if (!impact.IsEvaded && !impact.IsDotTick && (impact.IsCritical || impact.IsHeavyAttack || rawDamage >= 300))
             {
                 hitEffect.IsCritical = 1;
             }
@@ -182,7 +194,7 @@ public sealed class CombatAndSkillEngine(
 
             impactBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneSkillHitEffectNotifyS2C, hitEffect.ToByteArray()));
 
-            if (impact.IsFinalHitOfCast || killedTarget)
+            if (!impact.IsDotTick && (impact.IsFinalHitOfCast || killedTarget))
             {
                 impactBatch.Add(new RawPacketFrame(
                     WorldOpcodes.ZoneSkillCooldownNotifyS2C,
@@ -350,25 +362,29 @@ public sealed class CombatAndSkillEngine(
 
                 // Immediately clear active cast montage (1881241310), dead target's remaining hits, action lock, and input lock
                 // matching retail 231357.pcapng [290..293] (0x1234443B + 0x1234444A -> 0x12346F2E) so WASD unlocks immediately on kill,
-                // while preserving in-flight cleave/multi-hit rows on surviving nearby targets.
-                session.CurrentTargetEntityId = 0;
-                session.AutoAttackEngaged = false;
+                // while preserving in-flight cleave/multi-hit rows on surviving nearby targets. A damage-over-time tick
+                // killing the target must never end or unlock a different cast the player started in the meantime.
                 session.PendingPlayerHits.RemoveAll(h => h.TargetEntityId == targetNpc.EntityId);
-                EmitCastCompletePackets(
-                    session,
-                    outboundWriter,
-                    impact.SkillHash,
-                    EquipmentAndWeaponHandler.ResolveActivePrimeSkillId(session, gameDataRepository));
+                if (!impact.IsDotTick)
+                {
+                    session.CurrentTargetEntityId = 0;
+                    session.AutoAttackEngaged = false;
+                    EmitCastCompletePackets(
+                        session,
+                        outboundWriter,
+                        impact.SkillHash,
+                        EquipmentAndWeaponHandler.ResolveActivePrimeSkillId(session, gameDataRepository));
 
-                outboundWriter.TryWrite(new RawPacketFrame(
-                    WorldOpcodes.ZoneTargetSelectNotifyS2C,
-                    new ZoneTargetSelectNotify
-                    {
-                        SourceEntityId = session.EntityId,
-                        TargetEntityId = 1UL,
-                        Mode3 = 2,
-                        OwnerEntityId = 1UL
-                    }.ToByteArray()));
+                    outboundWriter.TryWrite(new RawPacketFrame(
+                        WorldOpcodes.ZoneTargetSelectNotifyS2C,
+                        new ZoneTargetSelectNotify
+                        {
+                            SourceEntityId = session.EntityId,
+                            TargetEntityId = 1UL,
+                            Mode3 = 2,
+                            OwnerEntityId = 1UL
+                        }.ToByteArray()));
+                }
 
                 if (session.ZoneId == WorldPacketRouter.TutorialZoneId)
                 {
@@ -397,7 +413,7 @@ public sealed class CombatAndSkillEngine(
 
         if (session.PendingCastEndAtUtc is { } endAt &&
             now >= endAt &&
-            session.PendingPlayerHits.Count == 0)
+            !session.HasPendingDirectHits)
         {
             EmitCastCompletePackets(
                 session,
@@ -434,6 +450,78 @@ public sealed class CombatAndSkillEngine(
                     Reason3 = 1
                 }.ToByteArray()));
         }
+    }
+
+    /// <summary>
+    /// Schedules periodic damage ticks for skills whose catalog descriptors include <c>Continuous_Damage</c>
+    /// (e.g. Staff Frost Smokescreen DOTs). One tick per second for the longest DoT duration; damage uses the
+    /// descriptor potency (potency * 100) and the DoT descriptor uid * 2 as effect id. TODO: verify tick damage
+    /// scaling and effect id against a retail DoT capture.
+    /// </summary>
+    private void ScheduleDotTicks(
+        WorldSessionState session,
+        PendingPlayerSkillImpact sourceImpact,
+        ulong targetEntityId,
+        SkillDefinition dotDef,
+        DateTimeOffset now)
+    {
+        SkillEffectSpec? dot = dotDef.Effects
+            .Where(e => e.Kind == SkillEffectKind.DamageOverTime && e.DurationMs > 0)
+            .OrderByDescending(e => e.DurationMs)
+            .FirstOrDefault();
+        if (dot is null)
+        {
+            return;
+        }
+
+        uint dotEffectId = ResolveDotEffectId(sourceImpact.SkillHash, sourceImpact.EffectId);
+        int tickCount = Math.Clamp(dot.DurationMs / 1000, 1, 8);
+        int tickDamage = Math.Max(20, dot.Magnitude);
+
+        // Refresh rather than stack: drop older pending ticks of the same skill on the same target.
+        session.PendingPlayerHits.RemoveAll(h => h.IsDotTick && h.TargetEntityId == targetEntityId && h.SkillHash == sourceImpact.SkillHash);
+        for (int tick = 1; tick <= tickCount; tick++)
+        {
+            DateTimeOffset due = now.AddMilliseconds(tick * 1000);
+            session.PendingPlayerHits.Add(new PendingPlayerSkillImpact
+            {
+                ExecSyncDueAtUtc = due,
+                ExecSyncSent = true,
+                DueAtUtc = due,
+                TargetEntityId = targetEntityId,
+                CastSequence = sourceImpact.CastSequence,
+                ActionSlot3 = sourceImpact.ActionSlot3,
+                SkillHash = sourceImpact.SkillHash,
+                EffectId = dotEffectId,
+                RawDamage = tickDamage,
+                HitCount = 1,
+                Flag21 = 1,
+                HitTimeMs = 0,
+                ReactionFlags = 0,
+                CooldownFeatureId = 0,
+                IsFinalHitOfCast = false,
+                IsDotTick = true
+            });
+        }
+
+        session.PendingPlayerHits.Sort((a, b) => a.DueAtUtc.CompareTo(b.DueAtUtc));
+    }
+
+    private uint ResolveDotEffectId(uint skillHash, uint fallbackEffectId)
+    {
+        WorldTemplateCatalog? catalog = gameDataRepository?.CachedCatalog;
+        if (catalog is not null &&
+            SkillCatalogResolver.TryResolveEffect(catalog, skillHash, 0u, out SkillEffectEntity? effect) &&
+            effect?.Effects is { Count: > 0 } descriptors)
+        {
+            SkillEffectDescriptor? dotDescriptor = descriptors.FirstOrDefault(d => d.IsContinuousDamage && d.Uid > 0);
+            if (dotDescriptor is not null)
+            {
+                return unchecked((uint)dotDescriptor.Uid * 2u);
+            }
+        }
+
+        return fallbackEffectId;
     }
 
     private LootTemplateRecord? ResolveLootEntry(int npcTemplateId)

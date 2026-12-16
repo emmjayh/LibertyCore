@@ -30,7 +30,21 @@ public enum SkillEffectKind
     Dash = 3,
     DefenseGuard = 4,
     HpHeal = 5,
-    MpRestore = 6
+    MpRestore = 6,
+    Slow = 7,
+    Silence = 8,
+    Fear = 9,
+    Airborne = 10,
+    Knockback = 11,
+    AttackUp = 12,
+    DefenseUp = 13,
+    DefenseDown = 14,
+    DamageOverTime = 15,
+    Shield = 16,
+    Dispel = 17,
+    Sleep = 18,
+    Petrify = 19,
+    Blind = 20
 }
 
 /// <summary>
@@ -42,7 +56,8 @@ public sealed record SkillAreaSpec(
     float WidthOrAngle = 120.0f,
     int MaxTargets = 1,
     bool OnTarget = false,
-    float ProjectileSpeedCmPerSec = 0.0f)
+    float ProjectileSpeedCmPerSec = 0.0f,
+    bool GroundTargeted = false)
 {
     public bool IsArea => Shape != SkillAreaShape.SingleTarget && MaxTargets > 1;
     public bool IsProjectile => ProjectileSpeedCmPerSec > 0.0f;
@@ -209,11 +224,35 @@ public sealed class SkillDefinitionRegistry
     /// </summary>
     public (int CatalogSkills, int WeaponBindings, int ComboLinks) HydrateFromCatalog(WorldTemplateCatalog catalog)
     {
+        if (_hydratedCatalogSkills > 0)
+        {
+            return (_hydratedCatalogSkills, _hydratedWeaponBindings, _hydratedComboLinks);
+        }
+
         int hydratedSkills = 0;
         int hydratedBindings = 0;
         int hydratedCombos = 0;
 
-        // Index SkillSet rows by SkillIdKey for fast weapon/slot enrichment
+        bool TryGetDefinitionByNameKey(string? key, out SkillDefinition? definition)
+        {
+            definition = null;
+            if (string.IsNullOrWhiteSpace(key))
+            {
+                return false;
+            }
+
+            foreach (string candidate in SkillCatalogResolver.EnumerateSkillKeyCandidates(key))
+            {
+                if (_byNameKey.TryGetValue(candidate, out definition))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Index SkillSet rows by SkillIdKey (raw and normalized, e.g. SkillSet_WP_CR_CR_S_RapidShot -> WP_CR_CR_S_RapidShot)
         var skillSetByKey = new Dictionary<string, SkillSetEntity>(StringComparer.OrdinalIgnoreCase);
         if (catalog.SkillSets is not null)
         {
@@ -221,7 +260,10 @@ public sealed class SkillDefinitionRegistry
             {
                 if (!string.IsNullOrWhiteSpace(ss.SkillIdKey))
                 {
-                    skillSetByKey.TryAdd(ss.SkillIdKey, ss);
+                    foreach (string candidate in SkillCatalogResolver.EnumerateSkillKeyCandidates(ss.SkillIdKey))
+                    {
+                        skillSetByKey.TryAdd(candidate, ss);
+                    }
                 }
             }
         }
@@ -237,12 +279,20 @@ public sealed class SkillDefinitionRegistry
             }
 
             uint wireHash = unchecked((uint)skillId);
-            SkillEffectEntity? eff = catalog.SkillEffects is not null && catalog.SkillEffects.TryGetValue(skillId, out SkillEffectEntity? foundEff)
-                ? foundEff
-                : null;
-            SkillSetEntity? setRow = !string.IsNullOrWhiteSpace(tmpl.NameKey) && skillSetByKey.TryGetValue(tmpl.NameKey, out SkillSetEntity? foundSet)
-                ? foundSet
-                : null;
+            // TryResolveEffect also borrows descriptors from the closest named ancestor when a catalog row has none
+            // (e.g. WP_ST_S_WideAreaAttack_Hero_1 -> WP_ST_S_WideAreaAttack).
+            SkillCatalogResolver.TryResolveEffect(catalog, wireHash, 0u, out SkillEffectEntity? eff);
+            SkillSetEntity? setRow = null;
+            if (!string.IsNullOrWhiteSpace(tmpl.NameKey))
+            {
+                foreach (string candidate in SkillCatalogResolver.EnumerateSkillKeyCandidates(tmpl.NameKey))
+                {
+                    if (skillSetByKey.TryGetValue(candidate, out setRow))
+                    {
+                        break;
+                    }
+                }
+            }
 
             (int castMs, int hitFrameMs, int animMs, int timerAMs, int hitTimeMs) = ReadTimings(tmpl.RawPropertiesJson, eff?.RawPropertiesJson);
 
@@ -272,10 +322,12 @@ public sealed class SkillDefinitionRegistry
             string weapon = NormalizeWeaponName(!string.IsNullOrWhiteSpace(setRow?.WeaponCategory) ? setRow.WeaponCategory : tmpl.WeaponType);
             bool isRanged = IsRangedWeapon(weapon);
             string effectType = eff?.EffectType ?? "damage";
-            bool isDefense = string.Equals(effectType, "defense", StringComparison.OrdinalIgnoreCase) ||
-                             string.Equals(setRow?.SlotAffinity, "kDefenseAction", StringComparison.OrdinalIgnoreCase);
+            string lowerNameKey = (tmpl.NameKey ?? string.Empty).ToLowerInvariant();
+            bool isDefense = string.Equals(setRow?.SlotAffinity, "kDefenseAction", StringComparison.OrdinalIgnoreCase) ||
+                             (string.Equals(effectType, "defense", StringComparison.OrdinalIgnoreCase) &&
+                              (lowerNameKey.Contains("defenceaction") || lowerNameKey.Contains("parry") || lowerNameKey.Contains("block") || lowerNameKey.Contains("guard")));
             bool isDash = string.Equals(effectType, "dash", StringComparison.OrdinalIgnoreCase) || (eff?.DashDistanceCm ?? 0) > 0;
-            bool isHeal = string.Equals(effectType, "heal", StringComparison.OrdinalIgnoreCase);
+            bool isHeal = string.Equals(effectType, "heal", StringComparison.OrdinalIgnoreCase) || eff?.Effects.Any(e => e.IsHeal) == true;
             bool isBasic = setRow is { IsBasicAttack: true } || string.Equals(setRow?.SlotAffinity, "kPrimeSkill", StringComparison.OrdinalIgnoreCase);
 
             SkillCategory category = isDefense ? SkillCategory.DefenseBlock
@@ -291,44 +343,66 @@ public sealed class SkillDefinitionRegistry
                 rangeCm = isRanged ? 1450 : 350;
             }
 
-            SkillAreaSpec area = category switch
-            {
-                SkillCategory.DefenseBlock => new SkillAreaSpec(SkillAreaShape.SingleTarget, 0f, 0f, 1),
-                SkillCategory.Projectile => new SkillAreaSpec(SkillAreaShape.SingleTarget, rangeCm, 0f, 1, ProjectileSpeedCmPerSec: 3600f),
-                SkillCategory.AoECleave => new SkillAreaSpec(SkillAreaShape.Arc, Math.Min(rangeCm, 450), 150f, 3),
-                _ => new SkillAreaSpec(SkillAreaShape.SingleTarget, rangeCm, 0f, 1)
-            };
+            // Cursor ground-targeted (target-area) skills: the client sends the ground aim point in cast #8 and the
+            // skill must hit around that point, never snap to a mob. Narrowed to positional bases or real Call_Area
+            // descriptors so melee/targeted TargetAreaRange rows keep normal target-centered handling.
+            bool isGroundTargeted = !isDefense && !isBasic && !isDash &&
+                SkillCatalogResolver.IsCursorGroundTargeted(tmpl, eff);
+            float descriptorAreaCm = eff?.Effects is { Count: > 0 } areaDescriptors
+                ? areaDescriptors.Where(d => d.AreaRangeCm > 0f).Select(d => d.AreaRangeCm).DefaultIfEmpty(0f).Max()
+                : 0f;
+            float groundRadiusCm = Math.Clamp(
+                descriptorAreaCm > 0f ? descriptorAreaCm : (tmpl.AreaRangeCm > 0 ? tmpl.AreaRangeCm : 350f),
+                150f,
+                1200f);
 
-            List<SkillEffectSpec> effects = [];
-            if (isDefense)
+            SkillAreaSpec area;
+            if (category == SkillCategory.DefenseBlock)
             {
-                effects.Add(new SkillEffectSpec(SkillEffectKind.DefenseGuard, DurationMs: 2500));
+                area = new SkillAreaSpec(SkillAreaShape.SingleTarget, 0f, 0f, 1);
             }
-            if (isDash)
+            else if (isGroundTargeted)
             {
-                effects.Add(new SkillEffectSpec(SkillEffectKind.Dash, Magnitude: eff?.DashDistanceCm > 0 ? eff.DashDistanceCm : 1000));
+                area = new SkillAreaSpec(SkillAreaShape.Circle, groundRadiusCm, 0f, 6, OnTarget: false, GroundTargeted: true);
             }
-            if (isHeal)
+            else if (category == SkillCategory.Projectile)
             {
-                effects.Add(new SkillEffectSpec(SkillEffectKind.HpHeal, Magnitude: 350));
+                area = descriptorAreaCm > 0f
+                    ? new SkillAreaSpec(SkillAreaShape.Circle, Math.Clamp(descriptorAreaCm, 150f, 1200f), 0f, 5, OnTarget: true,
+                        ProjectileSpeedCmPerSec: tmpl.ProjectileSpeed > 0f ? tmpl.ProjectileSpeed : 3600f)
+                    : new SkillAreaSpec(SkillAreaShape.SingleTarget, rangeCm, 0f, 1, ProjectileSpeedCmPerSec: tmpl.ProjectileSpeed > 0f ? tmpl.ProjectileSpeed : 3600f);
+            }
+            else if (!isRanged && !isDash && tmpl.ConeAngleDeg > 0f &&
+                     (category is SkillCategory.AoECleave or SkillCategory.BasicAttack or SkillCategory.ActiveSkill))
+            {
+                // Melee cone geometry from skills.json area_range_cm + cone_angle_deg
+                // (e.g. Greatsword basics 300cm/160deg, Valiant Brawl 250cm/180deg). Melee rows without
+                // cone_angle_deg (bare area_range_cm often mirrors range) stay single-target / default cleave.
+                float meleeAreaCm = Math.Min(tmpl.AreaRangeCm > 0 ? tmpl.AreaRangeCm : rangeCm, Math.Max(250, rangeCm + 100));
+                area = new SkillAreaSpec(SkillAreaShape.Arc, meleeAreaCm, Math.Clamp(tmpl.ConeAngleDeg, 30f, 360f), 3);
+            }
+            else if (category == SkillCategory.AoECleave)
+            {
+                area = new SkillAreaSpec(SkillAreaShape.Arc, Math.Min(rangeCm, 450), 150f, 3);
+            }
+            else
+            {
+                area = new SkillAreaSpec(SkillAreaShape.SingleTarget, rangeCm, 0f, 1, ProjectileSpeedCmPerSec: tmpl.ProjectileSpeed > 0f ? tmpl.ProjectileSpeed : 0f);
             }
 
-            string keyUpper = tmpl.NameKey ?? string.Empty;
-            if (keyUpper.Contains("Stun", StringComparison.OrdinalIgnoreCase) || keyUpper.Contains("Shock", StringComparison.OrdinalIgnoreCase))
-            {
-                effects.Add(new SkillEffectSpec(SkillEffectKind.Stun, DurationMs: 2000));
-            }
-            else if (keyUpper.Contains("Bind", StringComparison.OrdinalIgnoreCase) || keyUpper.Contains("Snare", StringComparison.OrdinalIgnoreCase) || keyUpper.Contains("Root", StringComparison.OrdinalIgnoreCase))
-            {
-                effects.Add(new SkillEffectSpec(SkillEffectKind.Bind, DurationMs: 2000));
-            }
+            List<SkillEffectSpec> effects = BuildHydratedEffects(eff, isDefense, isDash, isHeal, catalog);
+
+            // Numbered Call_Child chains (e.g. Staff Firecombo CallChild1..10) land one hit per bomb after the
+            // initial direct hit, staggered by CombatMath.MultiHitStaggerMs. TODO: verify multi-hit count live.
+            int serialChildHits = SkillCatalogResolver.CountSerialChildHits(eff);
+            int hitCount = isDefense ? 0 : (serialChildHits > 0 ? 1 + serialChildHits : 1);
 
             int baseDmg = Math.Max(40, (int)MathF.Round(100f * (eff is { DamageMultiplier: > 0.1f } ? eff.DamageMultiplier : 1.0f)));
             var def = new SkillDefinition(
                 Name: !string.IsNullOrWhiteSpace(tmpl.DisplayName) ? tmpl.DisplayName : (tmpl.NameKey ?? $"Skill_{skillId}"),
                 SkillHash: wireHash,
                 ParentSkillId: setRow is { WireSkillHash: > 0 } ? unchecked((uint)setRow.WireSkillHash) : wireHash,
-                EffectId: wireHash,
+                EffectId: ResolvePrimaryEffectId(eff, wireHash),
                 WeaponSlot: isRanged ? 1 : 0,
                 Category: category,
                 RangeCm: rangeCm,
@@ -336,7 +410,7 @@ public sealed class SkillDefinitionRegistry
                 StaminaCost: eff?.StaminaCost ?? (isDefense ? 60 : 0),
                 CooldownMs: Math.Max(tmpl.CooldownMs, eff?.CooldownMs ?? 0),
                 CooldownFeatureId: 0,
-                HitCount: isDefense ? 0 : 1,
+                HitCount: hitCount,
                 PerHitDamage: isDefense || isHeal ? 0 : baseDmg,
                 ImpactDelayMs: hitFrameMs > 0 ? hitFrameMs : 200,
                 HitTimeMs: hitTimeMs > 0 ? hitTimeMs : 450,
@@ -376,7 +450,7 @@ public sealed class SkillDefinitionRegistry
                 }
 
                 uint setWireHash = unchecked((uint)ss.WireSkillHash);
-                if (!string.IsNullOrWhiteSpace(ss.SkillIdKey) && _byNameKey.TryGetValue(ss.SkillIdKey, out SkillDefinition? matched))
+                if (TryGetDefinitionByNameKey(ss.SkillIdKey, out SkillDefinition? matched) && matched is not null)
                 {
                     _byHash.TryAdd(setWireHash, matched);
                     string weapon = NormalizeWeaponName(ss.WeaponCategory);
@@ -392,8 +466,8 @@ public sealed class SkillDefinitionRegistry
                         }
                     }
 
-                    if (!string.IsNullOrWhiteSpace(ss.NextSkillId) &&
-                        _byNameKey.TryGetValue(ss.NextSkillId, out SkillDefinition? nextDef) &&
+                    if (TryGetDefinitionByNameKey(ss.NextSkillId, out SkillDefinition? nextDef) &&
+                        nextDef is not null &&
                         nextDef.SkillHash != matched.SkillHash)
                     {
                         AddChainLink(matched.SkillHash, nextDef.SkillHash);
@@ -417,8 +491,8 @@ public sealed class SkillDefinitionRegistry
 
                 for (int i = 0; i < combo.ComboSkillIds.Count - 1; i++)
                 {
-                    if (_byNameKey.TryGetValue(combo.ComboSkillIds[i], out SkillDefinition? prevDef) &&
-                        _byNameKey.TryGetValue(combo.ComboSkillIds[i + 1], out SkillDefinition? nextDef) &&
+                    if (TryGetDefinitionByNameKey(combo.ComboSkillIds[i], out SkillDefinition? prevDef) && prevDef is not null &&
+                        TryGetDefinitionByNameKey(combo.ComboSkillIds[i + 1], out SkillDefinition? nextDef) && nextDef is not null &&
                         prevDef.SkillHash != nextDef.SkillHash)
                     {
                         AddChainLink(prevDef.SkillHash, nextDef.SkillHash);
@@ -450,16 +524,51 @@ public sealed class SkillDefinitionRegistry
     {
         if (string.IsNullOrWhiteSpace(raw)) return string.Empty;
         string s = raw.Trim();
+        switch (s.ToLowerInvariant())
+        {
+            case "greatsword":
+            case "sword2h":
+            case "sw2":
+                return "Greatsword";
+            case "longbow":
+            case "bow":
+            case "bo":
+                return "Longbow";
+            case "crossbow":
+            case "cr":
+                return "Crossbow";
+            case "dagger":
+            case "da":
+                return "Dagger";
+            case "staff":
+            case "st":
+                return "Staff";
+            case "wand":
+            case "wa":
+                return "Wand";
+            case "spear":
+            case "sp":
+                return "Spear";
+            case "orb":
+                return "Orb";
+            case "gauntlet":
+            case "gt":
+                return "Gauntlet";
+            case "sword":
+                return "Sword";
+        }
+
+        // Compound strings (SkillSet ids / name keys): check Crossbow before Bow and Greatsword before Sword.
         if (s.Contains("SW2", StringComparison.OrdinalIgnoreCase) || s.Contains("Sword2h", StringComparison.OrdinalIgnoreCase) || s.Contains("Greatsword", StringComparison.OrdinalIgnoreCase)) return "Greatsword";
-        if (s.Contains("BO", StringComparison.OrdinalIgnoreCase) || s.Contains("Bow", StringComparison.OrdinalIgnoreCase)) return "Longbow";
-        if (s.Contains("CR", StringComparison.OrdinalIgnoreCase) || s.Contains("Crossbow", StringComparison.OrdinalIgnoreCase)) return "Crossbow";
-        if (s.Contains("DA", StringComparison.OrdinalIgnoreCase) || s.Contains("Dagger", StringComparison.OrdinalIgnoreCase)) return "Dagger";
-        if (s.Contains("ST", StringComparison.OrdinalIgnoreCase) || s.Contains("Staff", StringComparison.OrdinalIgnoreCase)) return "Staff";
-        if (s.Contains("WA", StringComparison.OrdinalIgnoreCase) || s.Contains("Wand", StringComparison.OrdinalIgnoreCase)) return "Wand";
-        if (s.Contains("SP", StringComparison.OrdinalIgnoreCase) || s.Contains("Spear", StringComparison.OrdinalIgnoreCase)) return "Spear";
+        if (s.Contains("Crossbow", StringComparison.OrdinalIgnoreCase) || s.Contains("CR_", StringComparison.OrdinalIgnoreCase)) return "Crossbow";
+        if (s.Contains("Bow", StringComparison.OrdinalIgnoreCase) || s.Contains("BO_", StringComparison.OrdinalIgnoreCase)) return "Longbow";
+        if (s.Contains("Dagger", StringComparison.OrdinalIgnoreCase) || s.Contains("DA_", StringComparison.OrdinalIgnoreCase)) return "Dagger";
+        if (s.Contains("Staff", StringComparison.OrdinalIgnoreCase) || s.Contains("ST_", StringComparison.OrdinalIgnoreCase)) return "Staff";
+        if (s.Contains("Wand", StringComparison.OrdinalIgnoreCase) || s.Contains("WA_", StringComparison.OrdinalIgnoreCase)) return "Wand";
+        if (s.Contains("Spear", StringComparison.OrdinalIgnoreCase) || s.Contains("SP_", StringComparison.OrdinalIgnoreCase)) return "Spear";
         if (s.Contains("ORB", StringComparison.OrdinalIgnoreCase)) return "Orb";
-        if (s.Contains("GT", StringComparison.OrdinalIgnoreCase) || s.Contains("Gauntlet", StringComparison.OrdinalIgnoreCase)) return "Gauntlet";
-        if (s.Contains("SW", StringComparison.OrdinalIgnoreCase) || s.Contains("Sword", StringComparison.OrdinalIgnoreCase)) return "Sword";
+        if (s.Contains("Gauntlet", StringComparison.OrdinalIgnoreCase) || s.Contains("GT_", StringComparison.OrdinalIgnoreCase)) return "Gauntlet";
+        if (s.Contains("Sword", StringComparison.OrdinalIgnoreCase) || s.Contains("SW_", StringComparison.OrdinalIgnoreCase)) return "Sword";
         return s;
     }
 
@@ -496,11 +605,279 @@ public sealed class SkillDefinitionRegistry
         }
     }
 
+    /// <summary>
+    /// Verified retail rule (handler 0x12344A7F): <c>SkillHitEffectNotify.effect_id</c> = <c>2 *</c> the
+    /// <c>TLEffectProperty.json</c> uid of the skill's primary <c>Direct_Damage</c> descriptor. Prefer the
+    /// <c>*_DD_Hero</c> descriptor, then the catalog <c>primary_effect_key</c> descriptor, then the first damaging
+    /// descriptor. Falls back to the full variant wire hash (<c>2 * half skill id</c>) when no descriptor exists.
+    /// </summary>
+    private static uint ResolvePrimaryEffectId(SkillEffectEntity? effect, uint halfSkillId)
+    {
+        uint fallback = unchecked(halfSkillId * 2u);
+        IReadOnlyList<SkillEffectDescriptor>? descriptors = effect?.Effects;
+        if (descriptors is not { Count: > 0 })
+        {
+            return fallback;
+        }
+
+        SkillEffectDescriptor? chosen = null;
+        foreach (SkillEffectDescriptor descriptor in descriptors)
+        {
+            if (descriptor.IsDirectDamage && descriptor.Uid > 0 && descriptor.Potency > 0f &&
+                descriptor.Key.EndsWith("_Hero", StringComparison.OrdinalIgnoreCase))
+            {
+                chosen = descriptor;
+                break;
+            }
+        }
+
+        if (chosen is null && !string.IsNullOrWhiteSpace(effect!.PrimaryEffectKey))
+        {
+            foreach (SkillEffectDescriptor descriptor in descriptors)
+            {
+                if (descriptor.IsDirectDamage && descriptor.Uid > 0 && descriptor.Potency > 0f &&
+                    string.Equals(descriptor.Key, effect.PrimaryEffectKey, StringComparison.OrdinalIgnoreCase))
+                {
+                    chosen = descriptor;
+                    break;
+                }
+            }
+        }
+
+        if (chosen is null)
+        {
+            foreach (SkillEffectDescriptor descriptor in descriptors)
+            {
+                if (descriptor.IsDirectDamage && descriptor.Uid > 0 && descriptor.Potency > 0f)
+                {
+                    chosen = descriptor;
+                    break;
+                }
+            }
+        }
+
+        if (chosen is null)
+        {
+            foreach (SkillEffectDescriptor descriptor in descriptors)
+            {
+                if (descriptor.IsDirectDamage && descriptor.Uid > 0)
+                {
+                    chosen = descriptor;
+                    break;
+                }
+            }
+        }
+
+        return chosen is not null ? unchecked((uint)chosen.Uid * 2u) : fallback;
+    }
+
+    /// <summary>
+    /// Builds the executable non-damage effect list for a hydrated catalog skill directly from its linked
+    /// <see cref="SkillEffectEntity.Effects"/> descriptors and the authoritative <c>abnormals.json</c> templates.
+    /// </summary>
+    private static List<SkillEffectSpec> BuildHydratedEffects(
+        SkillEffectEntity? eff,
+        bool isDefense,
+        bool isDash,
+        bool isHeal,
+        WorldTemplateCatalog catalog)
+    {
+        List<SkillEffectSpec> effects = [];
+        if (isDefense)
+        {
+            effects.Add(new SkillEffectSpec(SkillEffectKind.DefenseGuard, DurationMs: 2500));
+        }
+        if (isDash)
+        {
+            effects.Add(new SkillEffectSpec(SkillEffectKind.Dash, Magnitude: eff?.DashDistanceCm > 0 ? eff.DashDistanceCm : 1000));
+        }
+
+        bool hasHealDescriptor = false;
+        if (eff?.Effects is { Count: > 0 } descriptors)
+        {
+            foreach (SkillEffectDescriptor descriptor in descriptors)
+            {
+                string lowerKey = descriptor.Key.ToLowerInvariant();
+                if (descriptor.IsHeal)
+                {
+                    hasHealDescriptor = true;
+                    int magnitude = descriptor.FlatAmount > 0.0f
+                        ? (int)MathF.Round(descriptor.FlatAmount)
+                        : (descriptor.Potency > 0.0f ? (int)MathF.Round(descriptor.Potency * 100.0f) : 350);
+                    effects.Add(new SkillEffectSpec(SkillEffectKind.HpHeal, Magnitude: Math.Max(50, magnitude)));
+                }
+                else if (descriptor.IsContinuousDamage)
+                {
+                    effects.Add(new SkillEffectSpec(SkillEffectKind.DamageOverTime, Magnitude: Math.Max(20, (int)MathF.Round(descriptor.Potency * 100.0f)), DurationMs: 4000));
+                }
+                else if (descriptor.Group == "Dispel")
+                {
+                    effects.Add(new SkillEffectSpec(SkillEffectKind.Dispel, DurationMs: 1000));
+                }
+                else if (descriptor.Group == "forced_movement" || lowerKey.Contains("knockback") || lowerKey.Contains("knockdown"))
+                {
+                    effects.Add(new SkillEffectSpec(SkillEffectKind.Knockback, DurationMs: 1200));
+                }
+
+                if (string.IsNullOrWhiteSpace(descriptor.Abnormal))
+                {
+                    continue;
+                }
+
+                AbnormalTemplateRecord? abnormal = null;
+                if (catalog.AbnormalsByName is { Count: > 0 } byName)
+                {
+                    byName.TryGetValue(descriptor.Abnormal, out abnormal);
+                }
+                SkillEffectKind? mapped = MapAbnormalToEffectKind(descriptor, abnormal);
+                if (mapped is { } kind)
+                {
+                    int durationMs = kind switch
+                    {
+                        SkillEffectKind.AttackUp or SkillEffectKind.DefenseUp or SkillEffectKind.DefenseDown or SkillEffectKind.Slow => 6000,
+                        SkillEffectKind.DamageOverTime => 4000,
+                        _ => 2000
+                    };
+                    int magnitude = kind is SkillEffectKind.AttackUp or SkillEffectKind.DefenseUp or SkillEffectKind.DefenseDown
+                        ? Math.Max(10, (int)MathF.Round(descriptor.Potency > 0 ? descriptor.Potency * 100f : 10f))
+                        : 0;
+                    effects.Add(new SkillEffectSpec(kind, Magnitude: magnitude, DurationMs: durationMs));
+                }
+            }
+        }
+
+        if (isHeal && !hasHealDescriptor)
+        {
+            effects.Add(new SkillEffectSpec(SkillEffectKind.HpHeal, Magnitude: 350));
+        }
+
+        // Deduplicate by kind, keeping the strongest magnitude / longest duration.
+        List<SkillEffectSpec> deduped = [];
+        foreach (SkillEffectSpec spec in effects)
+        {
+            int existingIndex = deduped.FindIndex(e => e.Kind == spec.Kind);
+            if (existingIndex < 0)
+            {
+                deduped.Add(spec);
+                continue;
+            }
+
+            SkillEffectSpec existing = deduped[existingIndex];
+            deduped[existingIndex] = existing with
+            {
+                Magnitude = Math.Max(existing.Magnitude, spec.Magnitude),
+                DurationMs = Math.Max(existing.DurationMs, spec.DurationMs)
+            };
+        }
+
+        return deduped;
+    }
+
+    private static SkillEffectKind? MapAbnormalToEffectKind(SkillEffectDescriptor descriptor, AbnormalTemplateRecord? abnormal)
+    {
+        string lowerName = ($"{descriptor.Abnormal} {descriptor.Key}").ToLowerInvariant();
+        string group = descriptor.Group;
+        bool isDebuff = abnormal?.IsDebuff ?? descriptor.Abnormal.Contains("Debuff", StringComparison.OrdinalIgnoreCase) || lowerName.Contains("debuff");
+        string modifyGroup = abnormal?.ModifyGroup ?? string.Empty;
+
+        if (isDebuff)
+        {
+            switch (modifyGroup)
+            {
+                case "kStun":
+                case "kSleep":
+                    return SkillEffectKind.Stun;
+                case "kPetrification":
+                    return SkillEffectKind.Petrify;
+                case "kCollide":
+                    return SkillEffectKind.Airborne;
+                case "kBind":
+                    return SkillEffectKind.Bind;
+                case "kSilence":
+                    return SkillEffectKind.Silence;
+                case "kFear":
+                    return SkillEffectKind.Fear;
+                case "kBlind":
+                    return SkillEffectKind.Blind;
+            }
+
+            if (abnormal is { DisablesAttack: true, DisablesMove: true })
+            {
+                return SkillEffectKind.Stun;
+            }
+            if (abnormal is { DisablesAttack: true })
+            {
+                return SkillEffectKind.Silence;
+            }
+            if (abnormal is { DisablesMove: true })
+            {
+                return SkillEffectKind.Bind;
+            }
+
+            if (lowerName.Contains("stun") || lowerName.Contains("shock"))
+            {
+                return SkillEffectKind.Stun;
+            }
+            if (lowerName.Contains("bind") || lowerName.Contains("root") || lowerName.Contains("snare"))
+            {
+                return SkillEffectKind.Bind;
+            }
+            if (lowerName.Contains("silence"))
+            {
+                return SkillEffectKind.Silence;
+            }
+            if (lowerName.Contains("fear"))
+            {
+                return SkillEffectKind.Fear;
+            }
+            if (lowerName.Contains("sleep"))
+            {
+                return SkillEffectKind.Sleep;
+            }
+            if (lowerName.Contains("slow") || lowerName.Contains("movespeed") || lowerName.Contains("movement"))
+            {
+                return SkillEffectKind.Slow;
+            }
+            if (lowerName.Contains("airborne") || lowerName.Contains("knockup") || lowerName.Contains("knock_up"))
+            {
+                return SkillEffectKind.Airborne;
+            }
+            if (group is "Adjust_Stat" or "Adjust_Dynamic_Stat")
+            {
+                return SkillEffectKind.DefenseDown;
+            }
+
+            return null;
+        }
+
+        // Beneficial abnormal states: heals/shields/buffs.
+        if (group == "Instant_Heal")
+        {
+            return SkillEffectKind.HpHeal;
+        }
+        if (lowerName.Contains("shield"))
+        {
+            return SkillEffectKind.Shield;
+        }
+        if (group is "Adjust_Stat" or "Adjust_Dynamic_Stat")
+        {
+            if (lowerName.Contains("attack") || lowerName.Contains("damage") || lowerName.Contains("crit") || lowerName.Contains("cost") || lowerName.Contains("haste") || lowerName.Contains("speed"))
+            {
+                return SkillEffectKind.AttackUp;
+            }
+            return SkillEffectKind.DefenseUp;
+        }
+
+        return null;
+    }
+
     private static SkillDefinitionRegistry CreateDefault()
     {
         var reg = new SkillDefinitionRegistry();
 
-        var gsCleaveArea = new SkillAreaSpec(SkillAreaShape.Arc, RadiusOrLengthCm: 350f, WidthOrAngle: 150f, MaxTargets: 3, OnTarget: false);
+        var gsBasicCleaveArea = new SkillAreaSpec(SkillAreaShape.Arc, RadiusOrLengthCm: 300f, WidthOrAngle: 160f, MaxTargets: 3, OnTarget: false);
+        var gsValiantCleaveArea = new SkillAreaSpec(SkillAreaShape.Arc, RadiusOrLengthCm: 250f, WidthOrAngle: 180f, MaxTargets: 3, OnTarget: false);
+        var gsCounterArea = new SkillAreaSpec(SkillAreaShape.Circle, RadiusOrLengthCm: 250f, WidthOrAngle: 0f, MaxTargets: 3, OnTarget: false);
         var gsSingleArea = new SkillAreaSpec(SkillAreaShape.SingleTarget, RadiusOrLengthCm: 350f, MaxTargets: 1);
         var bowProjectileArea = new SkillAreaSpec(SkillAreaShape.SingleTarget, RadiusOrLengthCm: 1450f, MaxTargets: 1, ProjectileSpeedCmPerSec: 3600f);
         var bowAoeArea = new SkillAreaSpec(SkillAreaShape.Circle, RadiusOrLengthCm: 400f, MaxTargets: 4, OnTarget: true, ProjectileSpeedCmPerSec: 3600f);
@@ -530,10 +907,10 @@ public sealed class SkillDefinitionRegistry
             Effects: [new SkillEffectSpec(SkillEffectKind.DefenseGuard, DurationMs: 2500)]));
 
         // --- Greatsword 4-Hit LMB Basic Attack Chain (Single-Target) ---
-        reg.Register(new SkillDefinition("Greatsword Slash I", 1895908316u, 1897506892u, 1896301532u, 0, SkillCategory.BasicAttack, 350, 0, 0, 860, 0, 1, 82, 230, 520, 1398, 1350, 30, 860, gsSingleArea, []));
-        reg.Register(new SkillDefinition("Greatsword Slash II", 1896825994u, 1897506892u, 1897350784u, 0, SkillCategory.BasicAttack, 350, 0, 0, 990, 0, 1, 104, 140, 438, 1398, 1350, 118, 990, gsSingleArea, [], ChainPrevHash: 1895908316u));
-        reg.Register(new SkillDefinition("Greatsword Slash III", 1896694938u, 1897506892u, 1897219732u, 0, SkillCategory.BasicAttack, 350, 0, 0, 840, 0, 1, 112, 265, 800, 1200, 1350, 162, 840, gsSingleArea, [], ChainPrevHash: 1896825994u));
-        reg.Register(new SkillDefinition("Greatsword Slash IV", 1897088176u, 1897506892u, 1897612968u, 0, SkillCategory.BasicAttack, 350, 0, 0, 870, 0, 1, 96, 140, 520, 1398, 1350, 142, 870, gsSingleArea, [], ChainPrevHash: 1896694938u));
+        reg.Register(new SkillDefinition("Greatsword Slash I", 1895908316u, 1897506892u, 1896301532u, 0, SkillCategory.BasicAttack, 350, 0, 0, 860, 0, 1, 82, 230, 520, 1398, 1350, 30, 860, gsBasicCleaveArea, []));
+        reg.Register(new SkillDefinition("Greatsword Slash II", 1896825994u, 1897506892u, 1897350784u, 0, SkillCategory.BasicAttack, 350, 0, 0, 990, 0, 1, 104, 140, 438, 1398, 1350, 118, 990, gsBasicCleaveArea, [], ChainPrevHash: 1895908316u));
+        reg.Register(new SkillDefinition("Greatsword Slash III", 1896694938u, 1897506892u, 1897219732u, 0, SkillCategory.BasicAttack, 350, 0, 0, 840, 0, 1, 112, 265, 800, 1200, 1350, 162, 840, gsBasicCleaveArea, [], ChainPrevHash: 1896825994u));
+        reg.Register(new SkillDefinition("Greatsword Slash IV", 1897088176u, 1897506892u, 1897612968u, 0, SkillCategory.BasicAttack, 350, 0, 0, 870, 0, 1, 96, 140, 520, 1398, 1350, 142, 870, gsBasicCleaveArea, [], ChainPrevHash: 1896694938u));
 
         // --- Secondary / Longbow 3-Hit LMB Basic Attack Chain ---
         reg.Register(new SkillDefinition("Longbow Shot I", 1895103854u, 1895118858u, 1894972782u, 1, SkillCategory.BasicAttack, 1450, 0, 0, 820, 0, 1, 126, 160, 480, 1188, 1350, 140, 820, bowProjectileArea, []));
@@ -541,10 +918,10 @@ public sealed class SkillDefinitionRegistry
         reg.Register(new SkillDefinition("Longbow Shot III", 1894915604u, 1895118858u, 1891332288u, 1, SkillCategory.BasicAttack, 1450, 0, 0, 960, 0, 1, 164, 170, 520, 1848, 1350, 32, 960, bowProjectileArea, [], ChainPrevHash: 1895046634u));
 
         // --- Greatsword Active Skills (Tutorial Hotbar) ---
-        reg.Register(new SkillDefinition("Valiant Brawl", 1912351328u, 1897769536u, 1910778464u, 0, SkillCategory.ActiveSkill, 350, 34, 0, 6000, 120, 1, 116, 135, 198, 674, 1350, 118, 650, gsSingleArea, []), addToHotbar: true);
+        reg.Register(new SkillDefinition("Valiant Brawl", 1912351328u, 1897769536u, 1910778464u, 0, SkillCategory.ActiveSkill, 350, 34, 0, 6000, 120, 1, 116, 135, 198, 674, 1350, 118, 650, gsValiantCleaveArea, []), addToHotbar: true);
         reg.Register(new SkillDefinition("Precision Dash", 1911937964u, 1898294348u, 1882443436u, 0, SkillCategory.DashGapCloser, 1450, 90, 0, 30000, 122, 1, 108, 160, 220, 944, 1350, 106, 820, gsSingleArea, [new SkillEffectSpec(SkillEffectKind.Dash, Magnitude: 1200)]), addToHotbar: true);
         reg.Register(new SkillDefinition("Stunning Blow", 1911735536u, 1898032096u, 1897039624u, 0, SkillCategory.ActiveSkill, 350, 108, 0, 48000, 124, 1, 146, 170, 444, 1350, 1350, 136, 920, gsSingleArea, [new SkillEffectSpec(SkillEffectKind.Stun, DurationMs: 2000)]), addToHotbar: true);
-        reg.Register(new SkillDefinition("Guillotine Blade", 1934119240u, 1898819232u, 1881660954u, 0, SkillCategory.AoECleave, 350, 164, 0, 24000, 128, 1, 494, 620, 1106, 2024, 1350, 186, 1200, gsCleaveArea, []), addToHotbar: true);
+        reg.Register(new SkillDefinition("Counter Attack", 1934119240u, 1898819232u, 1881267626u, 0, SkillCategory.AoECleave, 350, 164, 0, 24000, 128, 1, 494, 620, 1106, 2024, 1350, 186, 1200, gsCounterArea, []), addToHotbar: true);
 
         // --- Greatsword Follow-up Chain Variants ---
         reg.Register(new SkillDefinition("Valiant Brawl II", 1912482400u, 1897769536u, 1910778464u, 0, SkillCategory.ActiveSkill, 320, 30, 0, 12000, 120, 1, 116, 135, 198, 810, 1350, 100, 650, gsSingleArea, [], ChainPrevHash: 1912351328u), addToHotbar: true);

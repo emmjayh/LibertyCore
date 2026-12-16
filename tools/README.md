@@ -13,8 +13,9 @@ All C# probe projects and Python 3 table builders live directly under `tools/` (
 
 ## Python 3 Table Builders (`tools/*.py` -> `tools/data/*.json`)
 Run `python tools/build_all.py` (or `.\tools\import-fmodel.ps1`) to emit normalized JSON tables (`{"table", "schema_version": 1, "count", "records": [...]}` with `snake_case` keys and normalized millisecond timings) into `tools/data/`:
-- `skills.py` -> `tools/data/skills.json`, `tools/data/skill_effects.json`
+- `skills.py` -> `tools/data/skills.json`, `tools/data/skill_effects.json` (resolves `TLFormulaParameterNew` costs/cooldowns, `TLFormulaRangeNew`/`TLFormulaHeightNew` ranges and links `TLEffectProperty` effect rows + formulas + `Abnormal` keys into per-skill descriptors)
 - `skill_combos.py` -> `tools/data/skill_sets.json`, `tools/data/skillset_combos.json`
+- `abnormals.py` -> `tools/data/abnormals.json` (merges every `TLAbnormalState_*.json` table with `ModifyGroup` and disable flags)
 - `npcs.py` -> `tools/data/npcs.json`
 - `world_npcs.py` -> `tools/data/world_npcs.json`
 - `world_objects.py` -> `tools/data/world_objects.json`
