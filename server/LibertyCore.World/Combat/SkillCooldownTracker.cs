@@ -30,7 +30,7 @@ public static class SkillCooldownTracker
 
     public static bool IsGlobalCooldownReady(WorldSessionState session, DateTimeOffset now, out double remainingMs)
     {
-        if (session.NoCooldown || now >= session.GlobalCooldownUntilUtc)
+        if (session.NoCooldown || CombatMath.CooldownReady(now, session.GlobalCooldownUntilUtc))
         {
             remainingMs = 0;
             return true;

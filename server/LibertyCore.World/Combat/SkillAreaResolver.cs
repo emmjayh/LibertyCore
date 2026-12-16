@@ -46,6 +46,25 @@ public static class SkillAreaResolver
     }
 
     /// <summary>
+    /// Resolves the ordered list of living hostile NPCs hit by a ground-targeted (target-area) cast:
+    /// all hostile NPCs inside the area shape around the cast ground point, nearest first.
+    /// </summary>
+    public static List<NpcRuntimeState> ResolveTargetsAtPoint(
+        WorldSessionState session,
+        SkillAreaSpec area,
+        float centerX,
+        float centerY)
+    {
+        int maxTargets = Math.Max(1, area.MaxTargets);
+        return session.SpawnedNpcs.Values
+            .Where(n => n.CurrentHp > 0 && n.IsHostile &&
+                        Contains(area, centerX, centerY, 0.0, n.X, n.Y, n.CollisionRadiusCm))
+            .OrderBy(n => ((n.X - centerX) * (n.X - centerX)) + ((n.Y - centerY) * (n.Y - centerY)))
+            .Take(maxTargets)
+            .ToList();
+    }
+
+    /// <summary>
     /// Resolves the ordered list of living hostile NPCs hit by a skill cast.
     /// </summary>
     public static List<NpcRuntimeState> ResolveTargets(

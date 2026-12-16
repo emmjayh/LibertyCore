@@ -616,16 +616,51 @@ public static class OpenWorldRpgService
             return fallbackSlot;
         }
 
-        if (!string.IsNullOrWhiteSpace(slot0Category) &&
-            (weaponType.Contains(slot0Category, StringComparison.OrdinalIgnoreCase) ||
-             slot0Category.Contains(weaponType, StringComparison.OrdinalIgnoreCase)))
+        static string Canonical(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return string.Empty;
+            }
+
+            string s = raw.Trim();
+            if (s.Equals("Sword2h", StringComparison.OrdinalIgnoreCase) || s.Equals("SW2", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Greatsword";
+            }
+
+            if (s.Equals("Bow", StringComparison.OrdinalIgnoreCase) || s.Equals("BO", StringComparison.OrdinalIgnoreCase))
+            {
+                return "Longbow";
+            }
+
+            return s;
+        }
+
+        string wanted = Canonical(weaponType);
+        string slot0 = Canonical(slot0Category);
+        string slot1 = Canonical(slot1Category);
+        // Exact canonical compare first: substring checks confuse Sword with Greatsword (and Bow with Crossbow).
+        if (slot0.Length > 0 && string.Equals(wanted, slot0, StringComparison.OrdinalIgnoreCase))
         {
             return 0;
         }
 
-        if (!string.IsNullOrWhiteSpace(slot1Category) &&
-            (weaponType.Contains(slot1Category, StringComparison.OrdinalIgnoreCase) ||
-             slot1Category.Contains(weaponType, StringComparison.OrdinalIgnoreCase)))
+        if (slot1.Length > 0 && string.Equals(wanted, slot1, StringComparison.OrdinalIgnoreCase))
+        {
+            return 1;
+        }
+
+        if (slot0.Length > 0 &&
+            (wanted.Contains(slot0, StringComparison.OrdinalIgnoreCase) ||
+             slot0.Contains(wanted, StringComparison.OrdinalIgnoreCase)))
+        {
+            return 0;
+        }
+
+        if (slot1.Length > 0 &&
+            (wanted.Contains(slot1, StringComparison.OrdinalIgnoreCase) ||
+             slot1.Contains(wanted, StringComparison.OrdinalIgnoreCase)))
         {
             return 1;
         }

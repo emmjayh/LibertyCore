@@ -1020,6 +1020,13 @@ public sealed partial class WorldPacketRouter
                 {
                     AdvanceAnchorAlongExploration(session, _floorGrid);
                 }
+
+                // Encrypted move sync means the client is moving: stop treating the spawn/teleport snapshot
+                // (session.X/Y/Z) as the live position or casts snap the player back there.
+                session.HasPlaintextPosition = false;
+                session.X = session.AnchorX;
+                session.Y = session.AnchorY;
+                session.Z = session.AnchorZ;
             }
 
             logger.LogDebug(
@@ -1066,6 +1073,10 @@ public sealed partial class WorldPacketRouter
                 {
                     AdvanceAnchorAlongExploration(session, _floorGrid);
                 }
+
+                session.X = session.AnchorX;
+                session.Y = session.AnchorY;
+                session.Z = session.AnchorZ;
             }
 
             logger.LogDebug(
@@ -1113,6 +1124,9 @@ public sealed partial class WorldPacketRouter
                 session.EncryptedStepsWithoutCast++;
                 session.LastMovePacketUtc = DateTimeOffset.UtcNow;
                 AdvanceAnchorAlongExploration(session, _floorGrid);
+                session.X = session.AnchorX;
+                session.Y = session.AnchorY;
+                session.Z = session.AnchorZ;
             }
 
             logger.LogDebug(

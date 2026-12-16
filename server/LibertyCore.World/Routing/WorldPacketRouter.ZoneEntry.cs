@@ -1827,6 +1827,7 @@ public sealed partial class WorldPacketRouter
             session.CurrentTargetEntityId = 0;
             session.InCombatStance = false;
             session.AutoAttackEngaged = false;
+            session.AutoAttackBlockedUntilUtc = DateTimeOffset.MinValue;
             session.IsMorphed = false;
             session.MoveSpeed = 600.0f;
             if (safeZoneId != TutorialZoneId)

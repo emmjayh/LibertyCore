@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json;
 using LibertyCore.Shared.Persistence;
 using LibertyCore.Shared.Protocol;
+using LibertyCore.World.Combat;
 using LibertyCore.World.Simulation;
 
 namespace LibertyCore.World.Networking;
@@ -52,11 +53,18 @@ public static class SkillExecutionEngine
         int fallbackWeaponSlot)
     {
         WorldTemplateCatalog? catalog = gameDataRepository?.CachedCatalog;
-        IReadOnlyDictionary<int, SkillTemplateEntity>? skillSource =
-            session.SkillTemplates.Count > 0 ? session.SkillTemplates : catalog?.Skills;
+        SkillTemplateEntity? tpl = null;
+        SkillEffectEntity? effect = null;
+        if (catalog is not null)
+        {
+            SkillCatalogResolver.TryResolveTemplate(catalog, skillHash, parentSkillId, out tpl);
+            SkillCatalogResolver.TryResolveEffect(catalog, skillHash, parentSkillId, out effect);
+        }
 
-        SkillTemplateEntity? tpl = LookupByWireOrHalfId(skillSource, skillHash, parentSkillId);
-        SkillEffectEntity? effect = LookupByWireOrHalfId(catalog?.SkillEffects, skillHash, parentSkillId);
+        if (tpl is null && session.SkillTemplates.Count > 0)
+        {
+            tpl = LookupByWireOrHalfId(session.SkillTemplates, skillHash, parentSkillId);
+        }
 
         SkillSetComboMetadata? comboMeta = null;
         if (catalog?.SkillSetCombos is { Count: > 0 } combos)
@@ -85,12 +93,9 @@ public static class SkillExecutionEngine
         int catalogCooldownMs = effect is { CooldownMs: > 0 }
             ? effect.CooldownMs
             : (tpl is { CooldownMs: > 0 } ? tpl.CooldownMs : 0);
-        // Never let TLSkill.json's short skill_delay (~500ms animation time) overwrite an active skill's real multi-second cooldown.
-        int cooldownMs = isBasic
-            ? (catalogCooldownMs > 0 ? catalogCooldownMs : fallbackCooldownMs)
-            : (fallbackCooldownMs >= 2000
-                ? Math.Max(catalogCooldownMs >= 2000 ? catalogCooldownMs : 0, fallbackCooldownMs)
-                : (catalogCooldownMs > 0 ? catalogCooldownMs : fallbackCooldownMs));
+        // tools/data/skills.json + skill_effects.json resolve real level-1 cooldowns from TLFormulaParameterNew
+        // (e.g. SW2_MainAttack_CoolDown=9000ms, SW2_StunAttack_CoolDown=24000ms); fall back to the profile only when absent.
+        int cooldownMs = catalogCooldownMs > 0 ? catalogCooldownMs : fallbackCooldownMs;
 
         int weaponSlot = fallbackWeaponSlot;
         string weaponType = !string.IsNullOrWhiteSpace(tpl?.WeaponType)
@@ -123,10 +128,30 @@ public static class SkillExecutionEngine
             }
         }
 
-        // Resolve normalized millisecond timings from data/server_data/skills.json & skill_effects.json.
+        // Resolve normalized millisecond timings from tools/data/skills.json & skill_effects.json.
         (int jsonTimerAMs, int jsonHitTimeMs, int jsonHitFrameMs, int jsonCastMs, int jsonAnimMs, bool timingHit, string timingSource) =
             ResolveUsmapTiming(effect, tpl);
-        int globalCooldownMs = effect is { GlobalCooldownMs: > 0 } ? Math.Max(700, effect.GlobalCooldownMs) : 750;
+        // Prefer typed catalog timing fields when RawPropertiesJson was not populated.
+        if (!timingHit)
+        {
+            int typedTimerA = tpl is { TimerAMs: > 0 } ? tpl.TimerAMs : (effect?.CastTimeMs ?? 0);
+            int typedHitTime = tpl is { HitTimeMs: > 0 } ? tpl.HitTimeMs : 0;
+            int typedHitFrame = tpl is { HitFrameMs: > 0 } ? tpl.HitFrameMs : 0;
+            int typedCast = tpl is { CastTimeMs: > 0 } ? tpl.CastTimeMs : (effect?.CastTimeMs ?? 0);
+            int typedAnim = tpl is { AnimationDurationMs: > 0 } ? tpl.AnimationDurationMs : typedCast;
+            if (typedTimerA > 0 || typedHitTime > 0 || typedHitFrame > 0 || typedCast > 0)
+            {
+                jsonTimerAMs = typedTimerA;
+                jsonHitTimeMs = typedHitTime;
+                jsonHitFrameMs = typedHitFrame;
+                jsonCastMs = typedCast;
+                jsonAnimMs = typedAnim;
+                timingHit = true;
+                timingSource = "LibertyCore.Data.typed_catalog";
+            }
+        }
+        // Catalog global_cooldown_ms is 400ms for all verified skills; keep 750ms only when no catalog row exists.
+        int globalCooldownMs = effect is { GlobalCooldownMs: > 0 } ? effect.GlobalCooldownMs : 750;
         bool catalogHit = timingHit || tpl is not null || effect is not null;
 
         return new ResolvedSkillExecution(
@@ -246,7 +271,8 @@ public static class SkillExecutionEngine
         NpcRuntimeState? targetNpc,
         Func<WorldSessionState, float, float, float, float> floorZResolver,
         DateTimeOffset now,
-        FloorElevationGrid? floorGrid = null)
+        FloorElevationGrid? floorGrid = null,
+        WorldVector3? clientAimDestination = null)
     {
         float maxDashCm = spec.DashDistanceCm > 0
             ? spec.DashDistanceCm
@@ -254,22 +280,39 @@ public static class SkillExecutionEngine
         float collisionStopCm = targetNpc is not null ? MathF.Max(150.0f, targetNpc.CollisionRadiusCm + 110.0f) : 150.0f;
         float stopOffsetCm = MathF.Max(collisionStopCm, spec.StopOffsetCm);
 
-        float destX;
-        float destY;
-        float fallbackZ;
+        float destX = startX;
+        float destY = startY;
+        float fallbackZ = startZ;
+        bool hasClientDestination = false;
 
-        if (targetNpc is not null)
+        if (clientAimDestination is not null)
+        {
+            float ax = clientAimDestination.X - startX;
+            float ay = clientAimDestination.Y - startY;
+            float aimDist = MathF.Sqrt((ax * ax) + (ay * ay));
+            if (float.IsFinite(aimDist) && aimDist > 1.0f)
+            {
+                // Verified live C2S 0x12344473 #8: on dash casts the client sends the dash destination/aim point.
+                // Use it as the destination, capped to the skill's dash distance so it can never warp.
+                float travel = MathF.Min(aimDist, maxDashCm);
+                float ratio = travel / aimDist;
+                destX = startX + (ax * ratio);
+                destY = startY + (ay * ratio);
+                fallbackZ = float.IsFinite(clientAimDestination.Z) ? clientAimDestination.Z : startZ;
+                hasClientDestination = true;
+            }
+        }
+
+        if (!hasClientDestination && targetNpc is not null)
         {
             float dx = targetNpc.X - startX;
             float dy = targetNpc.Y - startY;
             float dist2D = MathF.Sqrt((dx * dx) + (dy * dy));
             if (dist2D > stopOffsetCm && dist2D > 1.0f)
             {
-                // During encrypted movement, if startX/startY lagged behind > maxDashCm, land directly at
-                // targetNpc's melee standoff instead of stopping mid-air in the gap behind spawn.
-                float travel = !session.HasPlaintextPosition
-                    ? (dist2D - stopOffsetCm)
-                    : MathF.Min(dist2D - stopOffsetCm, maxDashCm);
+                // Never travel farther than the skill's dash distance (previously !HasPlaintextPosition
+                // teleported all the way to the target standoff, warping the player from far away).
+                float travel = MathF.Min(dist2D - stopOffsetCm, maxDashCm);
                 float ratio = travel / dist2D;
                 destX = startX + (dx * ratio);
                 destY = startY + (dy * ratio);
@@ -282,7 +325,7 @@ public static class SkillExecutionEngine
 
             fallbackZ = targetNpc.Z;
         }
-        else
+        else if (!hasClientDestination)
         {
             double rad = (heading * Math.PI) / 65536.0;
             float travel = MathF.Min(maxDashCm, 1050.0f);
@@ -292,41 +335,44 @@ public static class SkillExecutionEngine
         }
 
         float destZ;
-        if (floorGrid is not null && floorGrid.TotalCellCount > 0 && floorGrid.HasCoverageNear(session.ZoneId, startX, startY))
+        bool abortDash = false;
+        bool hasFloorCoverage = floorGrid is not null && floorGrid.TotalCellCount > 0 &&
+                                floorGrid.HasCoverageNear(session.ZoneId, startX, startY);
+        if (hasFloorCoverage)
         {
             // Project every step along the dash path onto walkable floor nodes (<= 150cm from a valid node)
             // so Precision Dash never clips through cave walls or launches off the map.
-            if (floorGrid.TryClampDashPath(session.ZoneId, startX, startY, startZ, destX, destY, 150.0f, out float cx, out float cy, out float cz))
+            if (floorGrid!.TryClampDashPath(session.ZoneId, startX, startY, startZ, destX, destY, 150.0f, out float cx, out float cy, out float cz))
             {
                 destX = cx;
                 destY = cy;
                 destZ = cz;
             }
-            else if (targetNpc is not null)
+            else if (floorGrid.IsOnWalkableFloor(session.ZoneId, destX, destY, 280.0f, out float navDestZ))
             {
-                // Start drifted off-navmesh or target is across a small step: validate destination on walkable floor
-                // directly, falling back to targetNpc's own walkable position so we never teleport below the map.
-                if (floorGrid.IsOnWalkableFloor(session.ZoneId, destX, destY, 280.0f, out float navDestZ))
-                {
-                    destZ = navDestZ;
-                }
-                else
-                {
-                    destX = targetNpc.X;
-                    destY = targetNpc.Y;
-                    destZ = floorZResolver(session, destX, destY, fallbackZ);
-                }
+                destZ = navDestZ;
             }
             else
             {
+                // Blocked path (or destination off-navmesh): refuse to warp; stay at the start position.
                 destX = startX;
                 destY = startY;
                 destZ = startZ;
+                abortDash = true;
             }
         }
         else
         {
+            // Unmapped area (no floor-grid coverage near the caster, e.g. open-world wilderness): travel is
+            // already capped at maxDashCm (<= 1050cm), so let the dash move instead of playing in place.
+            // Z resolves from the nearest known anchor / target instead of aborting on encrypted movement.
             destZ = floorZResolver(session, destX, destY, fallbackZ);
+        }
+
+        if (abortDash)
+        {
+            // Do not mutate session position and emit no 0x12344474 #10 DashMotion: the cast still plays in place.
+            return (startX, startY, startZ, null!);
         }
 
         lock (session.SyncRoot)

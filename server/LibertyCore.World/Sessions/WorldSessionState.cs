@@ -140,13 +140,20 @@ public sealed class WorldSessionState(Guid sessionId, int listenPort)
 
     public DateTimeOffset LastSkillCastUtc { get; set; } = DateTimeOffset.MinValue;
 
-    public DateTimeOffset LastHotbarTriggerUtc { get; set; } = DateTimeOffset.MinValue;
 
     public DateTimeOffset LastAutoAttackUtc { get; set; } = DateTimeOffset.MinValue;
 
     public bool AutoAttackEngaged { get; set; }
 
     public DateTimeOffset AutoAttackEngagedUtc { get; set; } = DateTimeOffset.MinValue;
+
+    /// <summary>While a non-basic skill cast is playing, client auto-attack triggers (0x12344457) are ignored until
+    /// this time so a basic attack never replaces the requested skill mid-cast.</summary>
+    public DateTimeOffset AutoAttackBlockedUntilUtc { get; set; } = DateTimeOffset.MinValue;
+
+    /// <summary>True while a non-basic skill cast window is still active; basic attacks (both 0x12344457 triggers and
+    /// 0x12344473 basic casts) must be ignored until the cast completes.</summary>
+    public bool IsAutoAttackSuppressed(DateTimeOffset now) => now < AutoAttackBlockedUntilUtc;
 
     public DateTimeOffset DashGraceUntilUtc { get; set; } = DateTimeOffset.MinValue;
 
@@ -156,7 +163,6 @@ public sealed class WorldSessionState(Guid sessionId, int listenPort)
 
     public int AutoAttackComboStep { get; set; }
 
-    public int HotbarCycleIndex { get; set; }
 
     public DateTimeOffset GlobalCooldownUntilUtc { get; set; } = DateTimeOffset.MinValue;
 
@@ -247,6 +253,24 @@ public sealed class WorldSessionState(Guid sessionId, int listenPort)
     public List<(ulong EntityId, DateTimeOffset DespawnAtUtc)> PendingCorpseDespawns { get; } = [];
 
     public List<PendingPlayerSkillImpact> PendingPlayerHits { get; } = [];
+
+    /// <summary>True when a cast hit (not a damage-over-time tick) is still pending; DoT ticks must not block
+    /// new casts, auto attacks or cast-end cleanup.</summary>
+    public bool HasPendingDirectHits
+    {
+        get
+        {
+            for (int i = 0; i < PendingPlayerHits.Count; i++)
+            {
+                if (!PendingPlayerHits[i].IsDotTick)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
 
     public HashSet<int> DirtyInventorySlots { get; } = [];
 
@@ -406,6 +430,10 @@ public sealed class PendingPlayerSkillImpact
     public required int ReactionFlags { get; init; }
     public required int CooldownFeatureId { get; init; }
     public required bool IsFinalHitOfCast { get; init; }
+
+    /// <summary>Periodic damage-over-time tick scheduled from a landed skill's <c>Continuous_Damage</c> descriptor.
+    /// Ticks skip ExecSync/cast effects and never block cast completion.</summary>
+    public bool IsDotTick { get; init; }
 }
 
 /// <summary>
