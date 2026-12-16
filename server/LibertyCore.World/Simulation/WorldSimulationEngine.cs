@@ -377,13 +377,17 @@ public sealed class WorldSimulationEngine(
             return;
         }
 
-        bool outOfCombat = (now - session.LastDamageTakenUtc) >= TimeSpan.FromSeconds(4);
+        // Combat persists for 5s after taking damage, casting/attacking, or while queued hits resolve.
+        bool inCombat = (now - session.LastDamageTakenUtc) < TimeSpan.FromSeconds(5) ||
+                        (now - session.LastSkillCastUtc) < TimeSpan.FromSeconds(5) ||
+                        session.PendingPlayerHits.Count > 0;
+        bool outOfCombat = !inCombat;
         bool activelyBlocking = now <= session.BlockActiveUntilUtc;
 
         int hpGain = outOfCombat && session.CurrentHp < session.MaxHp
             ? Math.Min(180, session.MaxHp - session.CurrentHp)
             : 0;
-        int mpStep = session.MaxMp <= 500 ? (outOfCombat ? 25 : 12) : (outOfCombat ? 120 : 45);
+        int mpStep = VitalsFormula.GetManaRegenPerSecond(session, outOfCombat);
         int mpGain = session.CurrentMp < session.MaxMp
             ? Math.Min(mpStep, session.MaxMp - session.CurrentMp)
             : 0;

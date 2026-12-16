@@ -3503,8 +3503,8 @@ internal static class Program
             LibertyCore.World.OpenWorld.OpenWorldRpgService.AcceptQuest(session, embeddedRepo, anyQuest.QuestId, goal: 1, outbound.Writer);
             LibertyCore.World.OpenWorld.OpenWorldRpgService.AdvanceQuest(session, embeddedRepo, anyQuest.QuestId, delta: 1, outbound.Writer);
             IReadOnlyList<RawPacketFrame> questFrames = DrainUnpacked(outbound);
-            Assert(session.Level == 2 && session.MaxHp == 5762 && session.MaxMp == 3100 && session.CurrentHp == session.MaxHp && session.CurrentMp == session.MaxMp,
-                $"Quest level-up must scale & refill vitals to 5762/3100, got Lv.{session.Level} {session.CurrentHp}/{session.MaxHp} MP={session.CurrentMp}/{session.MaxMp}");
+            Assert(session.Level == 2 && session.MaxHp == 5762 && session.MaxMp == 1575 && session.CurrentHp == session.MaxHp && session.CurrentMp == session.MaxMp,
+                $"Quest level-up must scale & refill vitals to 5762/1575 (TLPCLevelStat L2 cost_max), got Lv.{session.Level} {session.CurrentHp}/{session.MaxHp} MP={session.CurrentMp}/{session.MaxMp}");
             Assert(questFrames.Any(f => f.Opcode == WorldOpcodes.ZonePlayerStatsUpdateS2C),
                 "Quest level-up must emit ZonePlayerStatsUpdateS2C (0x12346E77)");
         });
@@ -6138,6 +6138,65 @@ internal static class Program
                     session.NoCooldown = false;
                 }
             }
+        });
+
+        await RunTestAsync("73. L55 Mana Regen: 2%/s In Combat, 10%/s Out Of Combat", async () =>
+        {
+            var session = new WorldSessionState(Guid.NewGuid(), 11000)
+            {
+                Level = 55,
+                MaxHp = 16362,
+                CurrentHp = 16362,
+                MaxMp = 5550,
+                CurrentMp = 1000,
+                MaxStamina = 200,
+                CurrentStamina = 200
+            };
+            int inCombatRate = VitalsFormula.GetManaRegenPerSecond(session, outOfCombat: false);
+            int outOfCombatRate = VitalsFormula.GetManaRegenPerSecond(session, outOfCombat: true);
+            Assert(inCombatRate == 111 && outOfCombatRate == 555,
+                $"L55 (MaxMp 5550) mana regen must be 111/s in combat and 555/s out of combat, got {inCombatRate}/{outOfCombatRate}");
+
+            var tutorial = new WorldSessionState(Guid.NewGuid(), 11000)
+            {
+                Level = 1,
+                MaxHp = 1000,
+                CurrentHp = 1000,
+                MaxMp = 450,
+                CurrentMp = 100,
+                MaxStamina = 200,
+                CurrentStamina = 200
+            };
+            Assert(VitalsFormula.GetManaRegenPerSecond(tutorial, outOfCombat: false) == 9 &&
+                   VitalsFormula.GetManaRegenPerSecond(tutorial, outOfCombat: true) == 45,
+                "Tutorial (MaxMp 450) must use the same regen formula: 9/s in combat and 45/s out of combat");
+
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+            MethodInfo regenMethod = typeof(WorldSimulationEngine).GetMethod("StepSessionVitalsRegen", BindingFlags.Static | BindingFlags.NonPublic)!;
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+
+            // Tutorial session in combat must add 9 MP per regen tick (no separate 1/s tutorial override).
+            tutorial.LastSkillCastUtc = now;
+            regenMethod.Invoke(null, [tutorial, outbound.Writer, now]);
+            Assert(tutorial.CurrentMp == 109, $"Tutorial in-combat regen tick must add 9 MP (100 -> 109), got {tutorial.CurrentMp}");
+            DrainUnpacked(outbound);
+
+            // Recent cast = in combat: one regen tick adds 111 MP and emits the updated MP.
+            session.LastSkillCastUtc = now;
+            regenMethod.Invoke(null, [session, outbound.Writer, now]);
+            Assert(session.CurrentMp == 1111, $"In-combat L55 regen tick must add 111 MP (1000 -> 1111), got {session.CurrentMp}");
+            IReadOnlyList<RawPacketFrame> combatFrames = DrainUnpacked(outbound);
+            ZonePlayerStatsUpdate? combatUpdate = combatFrames
+                .Where(f => f.Opcode == WorldOpcodes.ZonePlayerStatsUpdateS2C)
+                .Select(f => ZonePlayerStatsUpdate.Parser.ParseFrom(f.Payload.Span)).FirstOrDefault();
+            Assert(combatUpdate?.Delta?.CurrentMp?.Value == 1111,
+                $"In-combat regen must emit CurrentMp=1111 in 0x12346E77, got {combatUpdate?.Delta?.CurrentMp?.Value}");
+
+            // No recent cast/damage = out of combat: one regen tick adds 555 MP.
+            session.LastSkillCastUtc = DateTimeOffset.MinValue;
+            session.LastDamageTakenUtc = DateTimeOffset.MinValue;
+            regenMethod.Invoke(null, [session, outbound.Writer, now]);
+            Assert(session.CurrentMp == 1666, $"Out-of-combat L55 regen tick must add 555 MP (1111 -> 1666), got {session.CurrentMp}");
         });
 
         Console.WriteLine("======================================================================");

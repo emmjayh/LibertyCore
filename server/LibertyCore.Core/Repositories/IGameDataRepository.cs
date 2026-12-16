@@ -81,7 +81,7 @@ public sealed record AbnormalTemplateRecord(
 public sealed record CraftRecipeRecord(int CraftId, string NameKey, string CraftType, string ResultItem, int MaxCount, float CriticalRate, float FailureRate);
 public sealed record AchievementTemplateRecord(int AchievementId, string GuidHex, string AchievementType, string RewardKey, int GoalPoint, bool IsHidden);
 public sealed record TeleportTemplateRecord(int TeleportId, string NameKey, int MapId, float PosX, float PosY, float PosZ);
-public sealed record LevelProgressionRecord(int Level, long ExpThreshold, int StatPoints, int SkillTraitPoints, int MaxContracts, int MaxItemContracts);
+public sealed record LevelProgressionRecord(int Level, long ExpThreshold, int StatPoints, int SkillTraitPoints, int MaxContracts, int MaxItemContracts, int HpMax = 0, int CostMax = 0, int AttackRating = 0);
 public sealed record SocialTemplateRecord(int SocialId, string NameKey, string Kind, string SubType, int DurationMs, int MaxMembers);
 
 /// <summary>Granted item of a Solisium Noticeboard / Special Shop product (<c>0x1234677B #2.4</c>).</summary>

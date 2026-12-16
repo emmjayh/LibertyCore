@@ -9,7 +9,10 @@
       "stat_points": 0,
       "skill_trait_points": 0,
       "max_contracts": 0,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 1500,
+      "cost_max": 1500,
+      "attack_rating": 233
     },
     {
       "level": 2,
@@ -17,7 +20,10 @@
       "stat_points": 1,
       "skill_trait_points": 0,
       "max_contracts": 0,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 1575,
+      "cost_max": 1575,
+      "attack_rating": 280
     },
     {
       "level": 3,
@@ -25,7 +31,10 @@
       "stat_points": 1,
       "skill_trait_points": 0,
       "max_contracts": 0,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 1650,
+      "cost_max": 1650,
+      "attack_rating": 327
     },
     {
       "level": 4,
@@ -33,7 +42,10 @@
       "stat_points": 1,
       "skill_trait_points": 0,
       "max_contracts": 0,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 1725,
+      "cost_max": 1725,
+      "attack_rating": 373
     },
     {
       "level": 5,
@@ -41,7 +53,10 @@
       "stat_points": 1,
       "skill_trait_points": 0,
       "max_contracts": 0,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 1800,
+      "cost_max": 1800,
+      "attack_rating": 420
     },
     {
       "level": 6,
@@ -49,7 +64,10 @@
       "stat_points": 1,
       "skill_trait_points": 0,
       "max_contracts": 0,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 1875,
+      "cost_max": 1875,
+      "attack_rating": 467
     },
     {
       "level": 7,
@@ -57,7 +75,10 @@
       "stat_points": 1,
       "skill_trait_points": 0,
       "max_contracts": 0,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 1950,
+      "cost_max": 1950,
+      "attack_rating": 513
     },
     {
       "level": 8,
@@ -65,7 +86,10 @@
       "stat_points": 1,
       "skill_trait_points": 0,
       "max_contracts": 0,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 2025,
+      "cost_max": 2025,
+      "attack_rating": 560
     },
     {
       "level": 9,
@@ -73,7 +97,10 @@
       "stat_points": 1,
       "skill_trait_points": 0,
       "max_contracts": 0,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 2100,
+      "cost_max": 2100,
+      "attack_rating": 607
     },
     {
       "level": 10,
@@ -81,7 +108,10 @@
       "stat_points": 1,
       "skill_trait_points": 0,
       "max_contracts": 0,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 2175,
+      "cost_max": 2175,
+      "attack_rating": 653
     },
     {
       "level": 11,
@@ -89,7 +119,10 @@
       "stat_points": 1,
       "skill_trait_points": 0,
       "max_contracts": 4,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 2250,
+      "cost_max": 2250,
+      "attack_rating": 700
     },
     {
       "level": 12,
@@ -97,7 +130,10 @@
       "stat_points": 1,
       "skill_trait_points": 0,
       "max_contracts": 4,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 2325,
+      "cost_max": 2325,
+      "attack_rating": 747
     },
     {
       "level": 13,
@@ -105,7 +141,10 @@
       "stat_points": 1,
       "skill_trait_points": 0,
       "max_contracts": 4,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 2400,
+      "cost_max": 2400,
+      "attack_rating": 793
     },
     {
       "level": 14,
@@ -113,7 +152,10 @@
       "stat_points": 1,
       "skill_trait_points": 0,
       "max_contracts": 4,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 2475,
+      "cost_max": 2475,
+      "attack_rating": 840
     },
     {
       "level": 15,
@@ -121,7 +163,10 @@
       "stat_points": 1,
       "skill_trait_points": 10,
       "max_contracts": 4,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 2550,
+      "cost_max": 2550,
+      "attack_rating": 887
     },
     {
       "level": 16,
@@ -129,7 +174,10 @@
       "stat_points": 1,
       "skill_trait_points": 12,
       "max_contracts": 4,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 2625,
+      "cost_max": 2625,
+      "attack_rating": 933
     },
     {
       "level": 17,
@@ -137,7 +185,10 @@
       "stat_points": 1,
       "skill_trait_points": 14,
       "max_contracts": 4,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 2700,
+      "cost_max": 2700,
+      "attack_rating": 980
     },
     {
       "level": 18,
@@ -145,7 +196,10 @@
       "stat_points": 1,
       "skill_trait_points": 16,
       "max_contracts": 4,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 2775,
+      "cost_max": 2775,
+      "attack_rating": 1027
     },
     {
       "level": 19,
@@ -153,7 +207,10 @@
       "stat_points": 1,
       "skill_trait_points": 18,
       "max_contracts": 4,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 2850,
+      "cost_max": 2850,
+      "attack_rating": 1073
     },
     {
       "level": 20,
@@ -161,7 +218,10 @@
       "stat_points": 1,
       "skill_trait_points": 20,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 2925,
+      "cost_max": 2925,
+      "attack_rating": 1120
     },
     {
       "level": 21,
@@ -169,7 +229,10 @@
       "stat_points": 1,
       "skill_trait_points": 22,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 3000,
+      "cost_max": 3000,
+      "attack_rating": 1167
     },
     {
       "level": 22,
@@ -177,7 +240,10 @@
       "stat_points": 1,
       "skill_trait_points": 24,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 3075,
+      "cost_max": 3075,
+      "attack_rating": 1213
     },
     {
       "level": 23,
@@ -185,7 +251,10 @@
       "stat_points": 1,
       "skill_trait_points": 26,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 3150,
+      "cost_max": 3150,
+      "attack_rating": 1260
     },
     {
       "level": 24,
@@ -193,7 +262,10 @@
       "stat_points": 1,
       "skill_trait_points": 28,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 3225,
+      "cost_max": 3225,
+      "attack_rating": 1307
     },
     {
       "level": 25,
@@ -201,7 +273,10 @@
       "stat_points": 1,
       "skill_trait_points": 30,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 3300,
+      "cost_max": 3300,
+      "attack_rating": 1353
     },
     {
       "level": 26,
@@ -209,7 +284,10 @@
       "stat_points": 1,
       "skill_trait_points": 32,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 3375,
+      "cost_max": 3375,
+      "attack_rating": 1400
     },
     {
       "level": 27,
@@ -217,7 +295,10 @@
       "stat_points": 1,
       "skill_trait_points": 34,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 3450,
+      "cost_max": 3450,
+      "attack_rating": 1447
     },
     {
       "level": 28,
@@ -225,7 +306,10 @@
       "stat_points": 1,
       "skill_trait_points": 36,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 3525,
+      "cost_max": 3525,
+      "attack_rating": 1493
     },
     {
       "level": 29,
@@ -233,7 +317,10 @@
       "stat_points": 1,
       "skill_trait_points": 38,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 3600,
+      "cost_max": 3600,
+      "attack_rating": 1540
     },
     {
       "level": 30,
@@ -241,7 +328,10 @@
       "stat_points": 1,
       "skill_trait_points": 40,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 3675,
+      "cost_max": 3675,
+      "attack_rating": 1587
     },
     {
       "level": 31,
@@ -249,7 +339,10 @@
       "stat_points": 1,
       "skill_trait_points": 43,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 3750,
+      "cost_max": 3750,
+      "attack_rating": 1633
     },
     {
       "level": 32,
@@ -257,7 +350,10 @@
       "stat_points": 1,
       "skill_trait_points": 46,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 3825,
+      "cost_max": 3825,
+      "attack_rating": 1680
     },
     {
       "level": 33,
@@ -265,7 +361,10 @@
       "stat_points": 1,
       "skill_trait_points": 49,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 3900,
+      "cost_max": 3900,
+      "attack_rating": 1727
     },
     {
       "level": 34,
@@ -273,7 +372,10 @@
       "stat_points": 1,
       "skill_trait_points": 52,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 3975,
+      "cost_max": 3975,
+      "attack_rating": 1773
     },
     {
       "level": 35,
@@ -281,7 +383,10 @@
       "stat_points": 1,
       "skill_trait_points": 55,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 4050,
+      "cost_max": 4050,
+      "attack_rating": 1820
     },
     {
       "level": 36,
@@ -289,7 +394,10 @@
       "stat_points": 1,
       "skill_trait_points": 58,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 4125,
+      "cost_max": 4125,
+      "attack_rating": 1867
     },
     {
       "level": 37,
@@ -297,7 +405,10 @@
       "stat_points": 1,
       "skill_trait_points": 61,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 4200,
+      "cost_max": 4200,
+      "attack_rating": 1913
     },
     {
       "level": 38,
@@ -305,7 +416,10 @@
       "stat_points": 1,
       "skill_trait_points": 64,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 4275,
+      "cost_max": 4275,
+      "attack_rating": 1960
     },
     {
       "level": 39,
@@ -313,7 +427,10 @@
       "stat_points": 1,
       "skill_trait_points": 67,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 4350,
+      "cost_max": 4350,
+      "attack_rating": 2007
     },
     {
       "level": 40,
@@ -321,7 +438,10 @@
       "stat_points": 1,
       "skill_trait_points": 70,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 4425,
+      "cost_max": 4425,
+      "attack_rating": 2053
     },
     {
       "level": 41,
@@ -329,7 +449,10 @@
       "stat_points": 1,
       "skill_trait_points": 73,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 4500,
+      "cost_max": 4500,
+      "attack_rating": 2100
     },
     {
       "level": 42,
@@ -337,7 +460,10 @@
       "stat_points": 1,
       "skill_trait_points": 76,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 4575,
+      "cost_max": 4575,
+      "attack_rating": 2147
     },
     {
       "level": 43,
@@ -345,7 +471,10 @@
       "stat_points": 1,
       "skill_trait_points": 79,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 4650,
+      "cost_max": 4650,
+      "attack_rating": 2193
     },
     {
       "level": 44,
@@ -353,7 +482,10 @@
       "stat_points": 1,
       "skill_trait_points": 82,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 4725,
+      "cost_max": 4725,
+      "attack_rating": 2240
     },
     {
       "level": 45,
@@ -361,7 +493,10 @@
       "stat_points": 1,
       "skill_trait_points": 85,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 4800,
+      "cost_max": 4800,
+      "attack_rating": 2287
     },
     {
       "level": 46,
@@ -369,7 +504,10 @@
       "stat_points": 1,
       "skill_trait_points": 88,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 4875,
+      "cost_max": 4875,
+      "attack_rating": 2333
     },
     {
       "level": 47,
@@ -377,7 +515,10 @@
       "stat_points": 1,
       "skill_trait_points": 91,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 4950,
+      "cost_max": 4950,
+      "attack_rating": 2380
     },
     {
       "level": 48,
@@ -385,7 +526,10 @@
       "stat_points": 1,
       "skill_trait_points": 94,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 5025,
+      "cost_max": 5025,
+      "attack_rating": 2427
     },
     {
       "level": 49,
@@ -393,7 +537,10 @@
       "stat_points": 1,
       "skill_trait_points": 97,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 5100,
+      "cost_max": 5100,
+      "attack_rating": 2473
     },
     {
       "level": 50,
@@ -401,7 +548,10 @@
       "stat_points": 1,
       "skill_trait_points": 100,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 5175,
+      "cost_max": 5175,
+      "attack_rating": 2520
     },
     {
       "level": 51,
@@ -409,7 +559,10 @@
       "stat_points": 1,
       "skill_trait_points": 100,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 5475,
+      "cost_max": 5250,
+      "attack_rating": 2567
     },
     {
       "level": 52,
@@ -417,7 +570,10 @@
       "stat_points": 1,
       "skill_trait_points": 100,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 5775,
+      "cost_max": 5325,
+      "attack_rating": 2613
     },
     {
       "level": 53,
@@ -425,7 +581,10 @@
       "stat_points": 1,
       "skill_trait_points": 100,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 6075,
+      "cost_max": 5400,
+      "attack_rating": 2660
     },
     {
       "level": 54,
@@ -433,7 +592,10 @@
       "stat_points": 1,
       "skill_trait_points": 100,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 6375,
+      "cost_max": 5475,
+      "attack_rating": 2707
     },
     {
       "level": 55,
@@ -441,7 +603,10 @@
       "stat_points": 1,
       "skill_trait_points": 100,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 6675,
+      "cost_max": 5550,
+      "attack_rating": 2753
     },
     {
       "level": 56,
@@ -449,7 +614,10 @@
       "stat_points": 1,
       "skill_trait_points": 105,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 6975,
+      "cost_max": 5625,
+      "attack_rating": 2883
     },
     {
       "level": 57,
@@ -457,7 +625,10 @@
       "stat_points": 1,
       "skill_trait_points": 105,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 7275,
+      "cost_max": 5700,
+      "attack_rating": 3013
     },
     {
       "level": 58,
@@ -465,7 +636,10 @@
       "stat_points": 1,
       "skill_trait_points": 105,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 7575,
+      "cost_max": 5775,
+      "attack_rating": 3143
     },
     {
       "level": 59,
@@ -473,7 +647,10 @@
       "stat_points": 1,
       "skill_trait_points": 105,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 7875,
+      "cost_max": 5850,
+      "attack_rating": 3273
     },
     {
       "level": 60,
@@ -481,7 +658,10 @@
       "stat_points": 1,
       "skill_trait_points": 110,
       "max_contracts": 5,
-      "max_item_contracts": 5
+      "max_item_contracts": 5,
+      "hp_max": 8175,
+      "cost_max": 5925,
+      "attack_rating": 3403
     }
   ]
 }

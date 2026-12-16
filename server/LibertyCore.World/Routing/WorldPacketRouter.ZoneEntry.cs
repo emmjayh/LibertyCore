@@ -397,7 +397,7 @@ public sealed partial class WorldPacketRouter
             session.Heading = character.Yaw > 0 ? (uint)character.Yaw : 37864u;
             session.MaxHp = character.MaxHp > 0 ? character.MaxHp : 5562;
             session.CurrentHp = character.CurrentHp > 0 ? Math.Min(character.CurrentHp, session.MaxHp) : session.MaxHp;
-            session.MaxMp = character.Level <= 1 ? 450 : (character.MaxMp > 0 ? character.MaxMp : 3000);
+            session.MaxMp = VitalsFormula.GetMaxMp(character.Level, gameDataRepository);
             session.CurrentMp = character.CurrentMp > 0 ? Math.Min(character.CurrentMp, session.MaxMp) : session.MaxMp;
             session.Equipment = character.EquipmentItems.ToArray();
             session.Inventory = character.InventoryItems.ToArray();

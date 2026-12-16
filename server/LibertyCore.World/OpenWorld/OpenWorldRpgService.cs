@@ -182,7 +182,7 @@ public static class OpenWorldRpgService
         if (levelsGained > 0)
         {
             session.MaxHp = Math.Max(session.MaxHp, 5562) + (levelsGained * 200);
-            session.MaxMp = Math.Max(session.MaxMp, 3000) + (levelsGained * 100);
+            session.MaxMp = VitalsFormula.GetMaxMp(session.Level, gameDataRepository);
             session.CurrentHp = session.MaxHp;
             session.CurrentMp = session.MaxMp;
             outboundWriter?.TryWrite(new RawPacketFrame(

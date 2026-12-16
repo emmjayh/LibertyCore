@@ -1106,7 +1106,7 @@ public sealed class EmbeddedJsonCatalogLoader : IGameDataRepository
         {
             int lvl = GetInt(r, "level");
             if (lvl <= 0) continue;
-            dict[lvl] = new LevelProgressionRecord(lvl, GetLong(r, "exp_threshold"), GetInt(r, "stat_points"), GetInt(r, "skill_trait_points"), GetInt(r, "max_contracts"), GetInt(r, "max_item_contracts"));
+            dict[lvl] = new LevelProgressionRecord(lvl, GetLong(r, "exp_threshold"), GetInt(r, "stat_points"), GetInt(r, "skill_trait_points"), GetInt(r, "max_contracts"), GetInt(r, "max_item_contracts"), GetInt(r, "hp_max"), GetInt(r, "cost_max"), GetInt(r, "attack_rating"));
         }
         return dict.ToFrozenDictionary();
     }
