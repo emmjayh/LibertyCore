@@ -4712,6 +4712,122 @@ internal static class Program
                 $"Cast #9 target must override stale session target, got {session.CurrentTargetEntityId}");
         });
 
+        await RunTestAsync("74. Zone SRP Ticket Secret + RC4 C2S Stream Decrypt", async () =>
+        {
+            // Client-side SRP-6a: choose private a, build fixed 128-byte LE A blob, and send a real ZoneEnterRequest.
+            BigInteger a = new BigInteger(0x123456789ABCDEFUL);
+            BigInteger aPub = BigInteger.ModPow(ClientTransportCrypto.G, a, ClientTransportCrypto.N);
+            byte[] aBeRaw = aPub.ToByteArray(isUnsigned: true, isBigEndian: true);
+            byte[] aBe = new byte[128];
+            aBeRaw.CopyTo(aBe, 128 - aBeRaw.Length);
+            byte[] serA = aBe.Reverse().ToArray();
+            byte[] clientEnvelope = new byte[4 + 128];
+            BinaryPrimitives.WriteUInt32LittleEndian(clientEnvelope, 128u);
+            serA.CopyTo(clientEnvelope, 4);
+            byte[] clientBlobAscii = Encoding.ASCII.GetBytes(Convert.ToBase64String(clientEnvelope));
+            const string ticketSecret = "7E7ABEBF-FAD0-4058-846E-22483AF736C5";
+
+            var charRepo = new InMemoryCharacterRepository();
+            var gameData = new InMemoryGameDataRepository();
+            var cmdChannel = new WorldCommandChannel();
+            var router = new WorldPacketRouter(NullLogger<WorldPacketRouter>.Instance, charRepo, cmdChannel, gameData);
+            var session = new WorldSessionState(Guid.NewGuid(), 11000);
+            var outbound = Channel.CreateUnbounded<RawPacketFrame>();
+
+            byte[] enterReq = new ZoneEnterRequest
+            {
+                SessionLabel = "Vaelor",
+                ClientKeyBlob = ByteString.CopyFrom(clientBlobAscii),
+                Ticket = new GateWorldTransferTicket { TransferTicket = ticketSecret }
+            }.ToByteArray();
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneEnterRequestC2S, enterReq), outbound.Writer, CancellationToken.None);
+            IReadOnlyList<RawPacketFrame> enterFrames = DrainUnpacked(outbound);
+            RawPacketFrame? keyExchangeFrame = enterFrames.FirstOrDefault(f => f.Opcode == WorldOpcodes.ZoneEnterKeyExchangeS2C);
+            Assert(keyExchangeFrame is not null && session.KeyExchangeCompleted && session.C2SDecrypt is not null,
+                "ZoneEnterRequest must complete the SRP handshake and install the C2S RC4 stream");
+            if (keyExchangeFrame is null)
+            {
+                return;
+            }
+
+            ZoneEnterKeyExchange keyExchange = ZoneEnterKeyExchange.Parser.ParseFrom(keyExchangeFrame.Value.Payload.Span);
+            byte[] serverEnvelope = Convert.FromBase64String(Encoding.ASCII.GetString(keyExchange.ServerKeyBlob.Span));
+            Assert(serverEnvelope.Length == 132 && BinaryPrimitives.ReadUInt32LittleEndian(serverEnvelope) == 128u,
+                $"Server key blob must be base64(LE32(128)+128B), got {serverEnvelope.Length}B");
+            byte[] serB = serverEnvelope[4..];
+            byte[] bBe = serB.Reverse().ToArray();
+            BigInteger bPub = new BigInteger(bBe, isUnsigned: true, isBigEndian: true);
+
+            // Client-side SRP shared secret: S = (B - k*g^x)^(a + u*x) mod N; KDF must match the server key.
+            BigInteger x = ClientTransportCrypto.ComputeX(ticketSecret);
+            BigInteger u = ClientTransportCrypto.ComputeU(serA, serB);
+            BigInteger kv = BigInteger.Remainder(
+                ClientTransportCrypto.K * BigInteger.ModPow(ClientTransportCrypto.G, x, ClientTransportCrypto.N),
+                ClientTransportCrypto.N);
+            BigInteger baseVal = (bPub - kv) % ClientTransportCrypto.N;
+            if (baseVal < 0)
+            {
+                baseVal += ClientTransportCrypto.N;
+            }
+
+            BigInteger shared = BigInteger.ModPow(baseVal, a + (u * x), ClientTransportCrypto.N);
+            byte[] clientKey = ClientTransportCrypto.DeriveKey(shared);
+            Assert(clientKey.Length == 64, $"SRP handshake must derive 64-byte RC4 key, got {clientKey.Length}");
+            BigInteger wrongShared = BigInteger.ModPow(baseVal, a + (u * x) + BigInteger.One, ClientTransportCrypto.N);
+            Assert(!ClientTransportCrypto.DeriveKey(wrongShared).SequenceEqual(clientKey),
+                "Wrong SRP shared secret must derive a different RC4 key");
+
+            var engine = new WorldTcpServerEngine(
+                NullLogger<WorldTcpServerEngine>.Instance,
+                Options.Create(new WorldOptions()),
+                router,
+                charRepo,
+                new WorldCommandChannel());
+            MethodInfo decryptMethod = typeof(WorldTcpServerEngine).GetMethod("DecryptClientFrame", BindingFlags.Instance | BindingFlags.NonPublic)!;
+
+            byte[] plainFirst = Encoding.UTF8.GetBytes("LibertyCore RC4 test frame one");
+            byte[] plainSecond = Encoding.UTF8.GetBytes("LibertyCore RC4 test frame two");
+            byte[] wireFirst = plainFirst.ToArray();
+            byte[] wireSecond = plainSecond.ToArray();
+            var clientCipher = new Rc4State(clientKey);
+            clientCipher.Process(wireFirst);
+            clientCipher.Process(wireSecond);
+            Assert(!wireFirst.SequenceEqual(plainFirst), "Client RC4 encryption must change frame bytes");
+
+            RawPacketFrame decFirst = (RawPacketFrame)decryptMethod.Invoke(engine, [session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, wireFirst)])!;
+            RawPacketFrame decSecond = (RawPacketFrame)decryptMethod.Invoke(engine, [session, new RawPacketFrame(WorldOpcodes.ZoneSkillTriggerC2S, wireSecond)])!;
+            Assert(decFirst.Payload.Span.SequenceEqual(plainFirst) && decSecond.Payload.Span.SequenceEqual(plainSecond),
+                "Continuous RC4 C2S stream decryption must recover both consecutive frames using the handshake-derived key");
+
+            byte[] plainSliced = Encoding.UTF8.GetBytes("LibertyCore RC4 sliced frame three");
+            byte[] wireSliced = plainSliced.ToArray();
+            clientCipher.Process(wireSliced);
+            byte[] padded = new byte[wireSliced.Length + 8];
+            wireSliced.CopyTo(padded, 3);
+            RawPacketFrame decSliced = (RawPacketFrame)decryptMethod.Invoke(engine, [session, new RawPacketFrame(WorldOpcodes.ZoneSkillTriggerC2S, new ReadOnlyMemory<byte>(padded, 3, wireSliced.Length))])!;
+            Assert(decSliced.Payload.Length == wireSliced.Length && decSliced.Payload.Span.SequenceEqual(plainSliced),
+                "Sliced C2S payload must decrypt in place and return only the slice");
+
+            // ZoneEnterRequest is plaintext and must bypass RC4 without consuming the client keystream.
+            byte[] plainZoneEnterMarker = Encoding.UTF8.GetBytes("ZoneEnterRequest must bypass RC4");
+            RawPacketFrame bypassed = (RawPacketFrame)decryptMethod.Invoke(engine, [session, new RawPacketFrame(WorldOpcodes.ZoneEnterRequestC2S, plainZoneEnterMarker)])!;
+            Assert(bypassed.Payload.Span.SequenceEqual(plainZoneEnterMarker),
+                "ZoneEnterRequest must bypass RC4 decryption");
+            byte[] plainAfterBypass = Encoding.UTF8.GetBytes("LibertyCore RC4 frame after bypass");
+            byte[] wireAfterBypass = plainAfterBypass.ToArray();
+            clientCipher.Process(wireAfterBypass);
+            RawPacketFrame decAfterBypass = (RawPacketFrame)decryptMethod.Invoke(engine, [session, new RawPacketFrame(WorldOpcodes.ZoneActionOrSkillCastC2S, wireAfterBypass)])!;
+            Assert(decAfterBypass.Payload.Span.SequenceEqual(plainAfterBypass),
+                "ZoneEnterRequest bypass must not consume the client RC4 keystream");
+
+            // A new ZoneEnterRequest resets the cipher and installs a fresh RC4 state for the new handshake.
+            Rc4State? oldDecrypt = session.C2SDecrypt;
+            await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneEnterRequestC2S, enterReq), outbound.Writer, CancellationToken.None);
+            DrainUnpacked(outbound);
+            Assert(session.C2SDecrypt is not null && !ReferenceEquals(session.C2SDecrypt, oldDecrypt),
+                "A new ZoneEnterRequest must reset and reinstall the C2S RC4 cipher");
+        });
+
         await RunTestAsync("61. Kastleton Outskirts Hostile Monsters (140 Captured Mobs, 600m AoI, Hostile 0x12346F69 & Patrol AI)", async () =>
         {
             var embeddedRepo = new LibertyCore.Shared.World.EmbeddedJsonCatalogLoader(devDataOverrideDir: null, isDevelopment: false);

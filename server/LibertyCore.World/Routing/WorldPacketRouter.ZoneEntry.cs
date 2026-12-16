@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Channels;
 using Google.Protobuf;
 using LibertyCore.Shared.Ipc;
@@ -303,6 +304,12 @@ public sealed partial class WorldPacketRouter
     public static uint ResolveWireMapId(uint zoneId, float x) =>
         zoneId == OpenWorldZoneId && x >= -750_000.0f ? SolisiumWireMapId : zoneId;
 
+    private static (string Source, string? Secret) ResolveSrpSecret(string transferTicket)
+    {
+        // Verified live 2026-12-15: the zone SRP secret is the transfer ticket GUID string.
+        return transferTicket.Length > 0 ? ("ticket", transferTicket) : ("ticket:none", null);
+    }
+
     private async ValueTask<bool> HandleZoneEnterAsync(
         WorldSessionState session,
         ReadOnlyMemory<byte> payload,
@@ -323,6 +330,10 @@ public sealed partial class WorldPacketRouter
                 ex.Message);
             return false;
         }
+
+        // A new ZoneEnterRequest always restarts the transport cipher handshake.
+        session.C2SDecrypt = null;
+        session.KeyExchangeCompleted = false;
 
         string transferTicket = request.Ticket?.TransferTicket ?? string.Empty;
         CharacterEntity? character = null;
@@ -409,12 +420,53 @@ public sealed partial class WorldPacketRouter
             : 600.0f;
         await EnsureSessionStarterCollectionsAsync(session, cancellationToken).ConfigureAwait(false);
 
-        // Send [S2C] 0x12347F6F plaintext server key exchange (0x80000000 + 128B key blob, Base64-encoded to 176B).
+        // [S2C] 0x12347F6F server SRP key exchange reply.
+        // Real handshake: B = k*v + g^b mod N, computed from the client's A and the transfer ticket secret.
+        string clientBlobB64 = request.ClientKeyBlob.Length > 0
+            ? Encoding.ASCII.GetString(request.ClientKeyBlob.Span).Trim()
+            : string.Empty;
         byte[] keyEnvelope = new byte[132];
         BinaryPrimitives.WriteUInt32LittleEndian(keyEnvelope, 128u);
-        RandomNumberGenerator.Fill(keyEnvelope.AsSpan(4));
-        keyEnvelope[4] &= 0x7F; // Ensure big-endian 1024-bit integer stays strictly below standard MSB-set primes.
-        byte[] base64Blob = System.Text.Encoding.ASCII.GetBytes(Convert.ToBase64String(keyEnvelope));
+        byte[] base64Blob;
+        (string secretSource, string? secretValue) = ResolveSrpSecret(transferTicket);
+        if (!string.IsNullOrEmpty(clientBlobB64) && !string.IsNullOrEmpty(secretValue))
+        {
+            try
+            {
+                ClientTransportCrypto.HandshakeResult handshake = ClientTransportCrypto.ServerHandshake(
+                    Encoding.ASCII.GetBytes(clientBlobB64),
+                    secretValue);
+                base64Blob = handshake.ServerKeyBlob;
+                keyEnvelope = Convert.FromBase64String(Encoding.ASCII.GetString(base64Blob));
+                session.C2SDecrypt = new Rc4State(handshake.SessionKey);
+                logger.LogInformation(
+                    "World SRP handshake OK on session {SessionId}: secretSource={Source}, clientBlobLen={ClientBlobLen}, serverBlobLen={ServerBlobLen}.",
+                    session.SessionId,
+                    secretSource,
+                    clientBlobB64.Length,
+                    base64Blob.Length);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "World SRP handshake failed on session {SessionId} (secretSource={Source}); using random key blob.", session.SessionId, secretSource);
+                session.C2SDecrypt = null;
+                RandomNumberGenerator.Fill(keyEnvelope.AsSpan(4));
+                keyEnvelope[4] &= 0x7F;
+                base64Blob = Encoding.ASCII.GetBytes(Convert.ToBase64String(keyEnvelope));
+            }
+        }
+        else
+        {
+            logger.LogWarning(
+                "World SRP handshake skipped on session {SessionId}: clientBlobLen={ClientLen}, secretSource={Source}.",
+                session.SessionId,
+                clientBlobB64.Length,
+                secretSource);
+            session.C2SDecrypt = null;
+            RandomNumberGenerator.Fill(keyEnvelope.AsSpan(4));
+            keyEnvelope[4] &= 0x7F;
+            base64Blob = Encoding.ASCII.GetBytes(Convert.ToBase64String(keyEnvelope));
+        }
 
         var keyExchange = new ZoneEnterKeyExchange
         {

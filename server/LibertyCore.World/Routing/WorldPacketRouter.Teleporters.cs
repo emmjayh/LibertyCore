@@ -1168,8 +1168,8 @@ public sealed partial class WorldPacketRouter
         ReadOnlyMemory<byte> payload,
         ChannelWriter<RawPacketFrame> outboundWriter)
     {
-        // TODO: Unverified wire field — the C2S board key is only readable once the RX KDF is recovered
-        // (IWorldStreamCipher); until then encrypted queries fall back to the retail default tab key.
+        // C2S payloads are RC4-decrypted after the SRP handshake; keep the retail default tab key as fallback
+        // when a plaintext payload has no readable board key.
         string boardKey = TryReadBoardKeyString(payload.Span) ?? NoticeboardCatalog.DefaultBoardKey;
         IReadOnlyList<NoticeboardProductRecord> products = gameDataRepository?.NoticeboardProducts ?? [];
         ZoneNoticeboardResponse response = NoticeboardCatalog.BuildResponse(products, boardKey, DateTimeOffset.UtcNow);

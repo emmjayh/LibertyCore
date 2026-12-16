@@ -273,6 +273,11 @@ public sealed class WorldTcpServerEngine(
                        out RawPacketFrame frame,
                        out string? error))
             {
+                if (session.C2SDecrypt is not null)
+                {
+                    frame = DecryptClientFrame(session, frame);
+                }
+
                 bool keepAlive = await router
                     .HandleFrameAsync(session, frame, outboundWriter, cancellationToken)
                     .ConfigureAwait(false);
@@ -298,6 +303,26 @@ public sealed class WorldTcpServerEngine(
                 break;
             }
         }
+    }
+
+    private RawPacketFrame DecryptClientFrame(WorldSessionState session, RawPacketFrame frame)
+    {
+        Rc4State? cipher = session.C2SDecrypt;
+        if (cipher is null || frame.Payload.IsEmpty || frame.Opcode == WorldOpcodes.ZoneEnterRequestC2S)
+        {
+            return frame;
+        }
+
+        if (System.Runtime.InteropServices.MemoryMarshal.TryGetArray(frame.Payload, out ArraySegment<byte> segment)
+            && segment.Array is not null)
+        {
+            cipher.Process(segment.Array.AsSpan(segment.Offset, segment.Count));
+            return new RawPacketFrame(frame.Opcode, segment.Array.AsMemory(segment.Offset, segment.Count));
+        }
+
+        byte[] copied = frame.Payload.ToArray();
+        cipher.Process(copied);
+        return new RawPacketFrame(frame.Opcode, copied);
     }
 
     private async Task SendOutboundFramesAsync(

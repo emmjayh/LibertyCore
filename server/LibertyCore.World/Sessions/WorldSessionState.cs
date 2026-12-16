@@ -19,12 +19,8 @@ public sealed class WorldSessionState(Guid sessionId, int listenPort)
 
     public bool KeyExchangeCompleted { get; set; }
 
-    /// <summary>
-    /// Optional stateful RX stream cipher for post-handshake <c>[C2S]</c> frames.
-    /// Null until the live <c>TL.exe</c> <c>0x12347F78 -> 0x12347F6F</c> KDF is recovered.
-    /// </summary>
-    public IWorldStreamCipher? RxCipher { get; set; }
-    public uint RxEncryptedPacketSequence { get; set; }
+    /// <summary>Active C2S RC4 stream state after SRP handshake success; null when no cipher is active.</summary>
+    public Rc4State? C2SDecrypt { get; set; }
 
     public ulong EntityId { get; set; } = 26126126UL;
 

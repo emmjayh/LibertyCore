@@ -44,19 +44,6 @@ public sealed partial class WorldPacketRouter(
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        // Advance the session RX stream cipher in exact wire order for every post-handshake non-empty C2S frame
-        // so the keystream never drifts out of sync on unconsumed or ignored opcodes.
-        if (session.KeyExchangeCompleted &&
-            session.RxCipher is not null &&
-            frame.Opcode != WorldOpcodes.ZoneEnterRequestC2S &&
-            frame.Payload.Length > 0)
-        {
-            uint seq = ++session.RxEncryptedPacketSequence;
-            byte[] decrypted = frame.Payload.ToArray();
-            session.RxCipher.DecryptInPlace(frame.Opcode, seq, decrypted);
-            frame = new RawPacketFrame(frame.Opcode, decrypted);
-        }
-
         switch (frame.Opcode)
         {
             case WorldOpcodes.ZoneEnterRequestC2S:
