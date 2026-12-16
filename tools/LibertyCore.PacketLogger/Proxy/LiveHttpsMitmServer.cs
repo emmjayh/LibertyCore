@@ -232,14 +232,43 @@ public static class LiveHttpsMitmServer
             {
                 sb.AppendLine(text);
             }
+
+            // Compressed (gzip/deflate) or otherwise non-UTF-8 bodies are mangled by the text dump above;
+            // keep a lossless base64 copy of the body bytes (headers excluded so redaction still holds).
+            ReadOnlySpan<byte> body = data;
+            int headerEnd = data.IndexOf("\r\n\r\n"u8);
+            // HTTP messages start with "HTTP/" (responses) or an uppercase method token (requests).
+            if (headerEnd >= 0 && char.IsAsciiLetterUpper((char)data[0]))
+            {
+                body = data[(headerEnd + 4)..];
+            }
+
+            if (!body.IsEmpty && !IsPlainUtf8Text(body))
+            {
+                sb.Append("  [BODY-B64 ").Append(body.Length).Append("B] ").AppendLine(Convert.ToBase64String(body));
+            }
         }
         else
         {
             int hexLen = Math.Min(data.Length, 128);
             sb.Append("  [BINARY ").Append(data.Length).Append("B] head=").AppendLine(Convert.ToHexString(data[..hexLen]));
+            sb.Append("  [BODY-B64 ").Append(data.Length).Append("B] ").AppendLine(Convert.ToBase64String(data));
         }
 
         WriteLogLine(logWriter, sb.ToString());
+    }
+
+    private static bool IsPlainUtf8Text(ReadOnlySpan<byte> bytes)
+    {
+        foreach (byte b in bytes)
+        {
+            if (b < 0x20 && b is not ((byte)'\r' or (byte)'\n' or (byte)'\t'))
+            {
+                return false;
+            }
+        }
+
+        return System.Text.Unicode.Utf8.IsValid(bytes);
     }
 
     private static string RedactSensitiveHeaders(string text)

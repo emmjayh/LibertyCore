@@ -61,6 +61,30 @@ public sealed record TeleportTemplateRecord(int TeleportId, string NameKey, int 
 public sealed record LevelProgressionRecord(int Level, long ExpThreshold, int StatPoints, int SkillTraitPoints, int MaxContracts, int MaxItemContracts);
 public sealed record SocialTemplateRecord(int SocialId, string NameKey, string Kind, string SubType, int DurationMs, int MaxMembers);
 
+/// <summary>Granted item of a Solisium Noticeboard / Special Shop product (<c>0x1234677B #2.4</c>).</summary>
+public sealed record NoticeboardProductItem(uint ItemId, uint Count);
+
+/// <summary>Price/requirement row of a Noticeboard product (<c>0x1234677B #2.11</c>); semantics partly unverified.</summary>
+public sealed record NoticeboardProductPrice(uint Kind, ulong Value, uint Flag, ulong CurrencyGuid);
+
+/// <summary>Per-reset purchase stock of a Noticeboard product (<c>0x1234677B #2.14</c>).</summary>
+public sealed record NoticeboardProductStock(uint Kind, uint CounterFlag, uint Remaining, uint Maximum, bool HasReset, uint ResetType, long NextResetUnix);
+
+/// <summary>
+/// Solisium Noticeboard / Special Shop catalog entry decoded from <c>captures/chatnoticeboard.pcapng [2370]</c>
+/// into <c>tools/data/noticeboard_products.json</c> by <c>tools/noticeboard.py</c>.
+/// </summary>
+public sealed record NoticeboardProductRecord(
+    uint ProductId,
+    IReadOnlyList<NoticeboardProductItem> Items,
+    long Time8Unix,
+    long Time9Unix,
+    long Time10Unix,
+    IReadOnlyList<NoticeboardProductPrice> Prices,
+    (uint Kind, ulong Value)? Limit,
+    (ulong CurrencyGuid, ulong Amount)? Cost,
+    NoticeboardProductStock? Stock);
+
 /// <summary>
 /// Snapshot of all static reference tables loaded from embedded <c>tools/data/*.json</c> resources on World startup.
 /// </summary>
@@ -89,7 +113,8 @@ public sealed record WorldTemplateCatalog(
     FrozenDictionary<int, AchievementTemplateRecord>? Achievements = null,
     FrozenDictionary<int, TeleportTemplateRecord>? Teleports = null,
     FrozenDictionary<int, LevelProgressionRecord>? Levels = null,
-    FrozenDictionary<int, SocialTemplateRecord>? Social = null);
+    FrozenDictionary<int, SocialTemplateRecord>? Social = null,
+    IReadOnlyList<NoticeboardProductRecord>? NoticeboardProducts = null);
 
 /// <summary>
 /// Read-only static game-data lookup service backed by embedded <c>tools/data/*.json</c> catalogs with verified fallback defaults.
@@ -119,6 +144,9 @@ public interface IGameDataRepository
     FrozenDictionary<int, LevelProgressionRecord> Levels => CachedCatalog?.Levels ?? FrozenDictionary<int, LevelProgressionRecord>.Empty;
 
     FrozenDictionary<int, SocialTemplateRecord> Social => CachedCatalog?.Social ?? FrozenDictionary<int, SocialTemplateRecord>.Empty;
+
+    /// <summary>Noticeboard products in retail display order (<c>0x1234677B #2</c>).</summary>
+    IReadOnlyList<NoticeboardProductRecord> NoticeboardProducts => CachedCatalog?.NoticeboardProducts ?? [];
 
     Stream? OpenNavGridStream() => null;
 

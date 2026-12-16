@@ -42,7 +42,7 @@ internal static class Program
             int fromSeq = int.Parse(args[1]);
             int toSeq = int.Parse(args[2]);
             string targetPcap = args.Length >= 4 ? args[3] : pcapPath;
-            IReadOnlyList<CapturedWorldFrame> all = PcapNgWorldStreamReader.ReadPort11000Frames(targetPcap);
+            IReadOnlyList<CapturedWorldFrame> all = PcapNgWorldStreamReader.ReadPort11000Frames(targetPcap, ushort.Parse(Environment.GetEnvironmentVariable("LC_PCAP_PORT") ?? "11000"));
             foreach (CapturedWorldFrame f in all.Where(x => x.SequenceIndex >= fromSeq && x.SequenceIndex <= toSeq))
             {
                 string hex = f.Payload.Length <= 24 ? Convert.ToHexString(f.Payload) : Convert.ToHexString(f.Payload.AsSpan(0, 24)) + "...";
@@ -403,6 +403,22 @@ internal static class Program
                     Console.WriteLine($"  [{f.SequenceIndex,5}] t={f.TimestampMs,12:F1} {f.Direction,-3} 0x{f.Opcode:X8} ({f.Payload.Length,3}B) {hex} | {ascii[..Math.Min(ascii.Length, 48)]}");
                 }
             }
+            return 0;
+        }
+
+        if (args.Length >= 4 && string.Equals(args[0], "--export-op", StringComparison.OrdinalIgnoreCase))
+        {
+            // Writes every raw payload of one opcode to <outDir>/<seq>_<dir>_<opcode>.bin for offline protobuf decoding.
+            uint targetOp = Convert.ToUInt32(args[1].Replace("0x", "", StringComparison.OrdinalIgnoreCase), 16);
+            string outDir = args[3];
+            Directory.CreateDirectory(outDir);
+            int written = 0;
+            foreach (CapturedWorldFrame f in PcapNgWorldStreamReader.ReadPort11000Frames(args[2], ushort.Parse(Environment.GetEnvironmentVariable("LC_PCAP_PORT") ?? "11000")).Where(x => x.Opcode == targetOp))
+            {
+                File.WriteAllBytes(Path.Combine(outDir, $"{f.SequenceIndex}_{f.Direction}_{f.Opcode:X8}.bin"), f.Payload);
+                written++;
+            }
+            Console.WriteLine($"Exported {written} payload(s) of 0x{targetOp:X8} to {outDir}.");
             return 0;
         }
 
@@ -4391,6 +4407,20 @@ internal static class Program
                    townBatch.Any(f => f.Opcode == WorldOpcodes.ZonePropStateFlagsNotifyS2C) &&
                    !townBatch.Any(f => f.Opcode == WorldOpcodes.ZonePropInteract1S2C),
                 $"Friendly Kastleton NPC spawn must set #27=88 (Friendly), #36=1, 2 peaceful #19 states & 0x12346F69 flags without spamming 0x12347179 on spawn (got #27={friendlySpawnPkt.Level}, #36={friendlySpawnPkt.UnknownField36}, #19={friendlySpawnPkt.ActorStates19.Count})");
+            // Retail parity (kastleton.pcapng / chatnoticeboard.pcapng): interactable town NPCs carry states
+            // 1887206080 + 1905368854 and an explicitly present empty #9 (wire bytes 4A 00); without them 'F' never fires 0x1234717C.
+            static uint ReadStateHash(ByteString state)
+            {
+                var cis = new CodedInputStream(state.ToByteArray());
+                return cis.ReadTag() == 8 ? cis.ReadUInt32() : 0u;
+            }
+
+            uint[] friendlyStateHashes = friendlySpawnPkt.ActorStates19.Select(ReadStateHash).ToArray();
+            byte[] friendlyWire = friendlySpawnPkt.ToByteArray();
+            Assert(friendlyStateHashes.SequenceEqual([WorldPacketRouter.FriendlyNpcStateBase, WorldPacketRouter.FriendlyNpcStateInteractable]) &&
+                   friendlyStateHashes[0] == 1887206080u && friendlyStateHashes[1] == 1905368854u &&
+                   friendlySpawnPkt.HasEmpty9 && friendlyWire.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x4A, 0x00]) >= 0,
+                $"Friendly NPC spawn must carry retail states 1887206080+1905368854 and wire-present empty #9 (got [{string.Join(",", friendlyStateHashes)}], HasEmpty9={friendlySpawnPkt.HasEmpty9})");
             Assert(LibertyCore.World.Handlers.TutorialDirector.BuildOpenWorldContentsOpenSnapshot().Payload.Length >= 2700 &&
                    WorldPacketRouter.BuildPlayerFlagsNotify(townSession.EntityId).Length >= 14 &&
                    WorldPacketRouter.BuildFriendlyNpcInteract1Payload(friendlyPatrollers[0].EntityId, null) is { Length: > 10 },
@@ -5055,6 +5085,24 @@ internal static class Program
                 nbFrames.First(f => f.Opcode == WorldOpcodes.ZoneNoticeboardResponseS2C).Payload.Span);
             Assert(nbResp.FilterTag == "None" && !string.IsNullOrEmpty(nbResp.BoardKey),
                 $"0x1234677B must return FilterTag='None' and BoardKey, got FilterTag='{nbResp.FilterTag}', BoardKey='{nbResp.BoardKey}'");
+            Assert(nbResp.Products.Count == 656,
+                $"0x1234677B must list the 656 retail Special Shop products, got {nbResp.Products.Count}");
+            long nowUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            Assert(nbResp.Products.Where(p => p.Stock?.Reset?.NextReset is not null).All(p => p.Stock.Reset.NextReset.UnixSeconds > nowUnix),
+                "0x1234677B stock reset timers must be rolled forward past the current time");
+
+            // Byte-level parity: rebuilding at the capture instant must reproduce retail 0x1234677B [2370] exactly.
+            string nbCapturePath = Path.Combine(FindRepoRoot(), "captures", "noticeboard_1234677B_chatnoticeboard_2370.bin");
+            if (File.Exists(nbCapturePath))
+            {
+                byte[] retail = await File.ReadAllBytesAsync(nbCapturePath);
+                byte[] rebuilt = LibertyCore.World.OpenWorld.NoticeboardCatalog.BuildResponse(
+                    embeddedRepo.NoticeboardProducts,
+                    "c_0127_Pack",
+                    DateTimeOffset.FromUnixTimeSeconds(1797371360)).ToByteArray();
+                Assert(retail.AsSpan().SequenceEqual(rebuilt),
+                    $"Rebuilt 0x1234677B ({rebuilt.Length}B) must match retail chatnoticeboard.pcapng [2370] ({retail.Length}B) byte-for-byte");
+            }
 
             await router.HandleFrameAsync(session, new RawPacketFrame(WorldOpcodes.ZoneNoticeboardCloseC2S, ReadOnlyMemory<byte>.Empty), outbound.Writer, CancellationToken.None);
             Assert(DrainUnpacked(outbound).Any(f => f.Opcode == WorldOpcodes.ZoneNoticeboardCloseAckS2C),

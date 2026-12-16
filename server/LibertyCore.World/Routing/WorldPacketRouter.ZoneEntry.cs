@@ -257,6 +257,43 @@ public sealed partial class WorldPacketRouter
     public const uint SolisiumWireMapId = 20000u; // TLMap[10000] Solisium Mainland (10000 << 1)
 
     /// <summary>
+    /// DEV-ONLY diagnostic (off unless env var <c>LIBERTYCORE_DEV_ENTRY_REPLAY_DIR</c> is set): replays raw retail
+    /// open-world entry payloads verbatim before 0x12347A7D, to find which one the client needs before it starts its
+    /// interactable scan (C2S 0x12347178). Files are named <c>&lt;seq&gt;_S2C_&lt;OPCODE&gt;.bin</c> (the World.Tests
+    /// <c>--export-op</c> format) and are sent in <c>seq</c> order. Payloads hold retail character data: never ship this.
+    /// </summary>
+    private void AppendDevEntryReplayFrames(List<RawPacketFrame> batch)
+    {
+        string? dir = Environment.GetEnvironmentVariable("LIBERTYCORE_DEV_ENTRY_REPLAY_DIR");
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+        {
+            return;
+        }
+
+        var files = new List<(int Seq, uint Opcode, string Path)>();
+        foreach (string path in Directory.EnumerateFiles(dir, "*_S2C_*.bin"))
+        {
+            string[] parts = Path.GetFileNameWithoutExtension(path).Split('_');
+            if (parts.Length == 3
+                && int.TryParse(parts[0], out int seq)
+                && uint.TryParse(parts[2], System.Globalization.NumberStyles.HexNumber, null, out uint opcode))
+            {
+                files.Add((seq, opcode, path));
+            }
+        }
+
+        foreach ((int seq, uint opcode, string path) in files.OrderBy(f => f.Seq))
+        {
+            byte[] payload = File.ReadAllBytes(path);
+            batch.Add(new RawPacketFrame(opcode, payload));
+            logger.LogWarning("[DEV-REPLAY] Injected retail entry payload 0x{Opcode:X8} ({Len}B) from {File}", opcode, payload.Length, Path.GetFileName(path));
+        }
+    }
+
+    /// <summary>Tutorial-mode player actor state (slot 14); tutorial maps only, never in Solisium open world.</summary>
+    public const uint TutorialModeStateHash = 1890514916u;
+
+    /// <summary>
     /// Resolves the wire MapId for <c>0x12347A7D</c>/<c>0x12347A70</c>/<c>0x12346F78</c>.
     /// Whispering Island (post-tutorial, X &lt; -750,000) uses <c>20212</c> (<c>TLMap[10106]</c>),
     /// while Solisium Mainland (Kastleton, Laslan, Talandre/Herba Village, X &gt;= -750,000) uses
@@ -633,6 +670,8 @@ public sealed partial class WorldPacketRouter
             }
             spawnBatchList.Add(new RawPacketFrame(0x12346FF9u, ms6ff9.ToArray()));
 
+            AppendDevEntryReplayFrames(spawnBatchList);
+
             // Verified from captures/chatnoticeboard.pcapng [16], [38], [39], [40] & captures/chat.pcapng:
             // Emit server time string (0x12347F7E), character social/chat permission flags (0x1234027A),
             // and active season/event period (0x12340E78 + 0x12340E74) on Open World entry.
@@ -872,12 +911,29 @@ public sealed partial class WorldPacketRouter
             Nanos = (int)((now.Ticks % TimeSpan.TicksPerSecond) * 100)
         };
 
-        List<RawPacketFrame> unlockBatch =
+        List<RawPacketFrame> unlockBatch = [];
+
+        // Tutorial-mode actor state 1890514916 (slot 14): retail applies it only on the tutorial maps
+        // (231357.pcapng [96] on 20202, removed at [3064] right after tutorial quest completion 0x12341771,
+        // re-added at [3152] on Whispering Island 20212). It never appears in Solisium open-world captures
+        // (kastleton/talandre/chat/chatnoticeboard.pcapng), and keeping it on the player suppresses the
+        // client's interactable scan (no C2S 0x12347178 / F key on NPCs, Waypoints, props).
+        if (ResolveWireMapId(session.ZoneId, session.X) != SolisiumWireMapId)
+        {
+            unlockBatch.Add(new RawPacketFrame(WorldOpcodes.ZoneActorStateNotifyS2C, BuildActorControllerState(session, TutorialModeStateHash, slotType: 14u, targetEntityId: session.EntityId, lifeMode: 2, sequence: 20, includeTransform: false).ToByteArray()));
+        }
+
+        unlockBatch.AddRange(
         [
-            new RawPacketFrame(WorldOpcodes.ZoneActorStateNotifyS2C, BuildActorControllerState(session, 1890514916u, slotType: 14u, targetEntityId: session.EntityId, lifeMode: 2, sequence: 20, includeTransform: false).ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneEntityCombatStateNotifyS2C, BuildCombatState(session, timestamp).ToByteArray()),
-            new RawPacketFrame(WorldOpcodes.ZoneActorAttrTimerNotifyS2C, BuildActorAttrTimer(session, 1890502648u, 34, 2400, 2400, 2, 22).ToByteArray()),
-            new RawPacketFrame(WorldOpcodes.ZoneActorAttrTimerNotifyS2C, BuildActorAttrTimer(session, 4239782034u, 32, 20000, 20000, 16, 22).ToByteArray()),
+            // Open world uses retail chatnoticeboard.pcapng [971]/[1209] slots (44/68) so they don't collide with
+            // the inline 0x12346F78 state 1881173758 that occupies slot 32.
+            session.ZoneId == TutorialZoneId
+                ? new RawPacketFrame(WorldOpcodes.ZoneActorAttrTimerNotifyS2C, BuildActorAttrTimer(session, 1890502648u, 34, 2400, 2400, 2, 22).ToByteArray())
+                : new RawPacketFrame(WorldOpcodes.ZoneActorAttrTimerNotifyS2C, BuildActorAttrTimer(session, 1890502648u, 44, 2400, 2400, 32, 48).ToByteArray()),
+            session.ZoneId == TutorialZoneId
+                ? new RawPacketFrame(WorldOpcodes.ZoneActorAttrTimerNotifyS2C, BuildActorAttrTimer(session, 4239782034u, 32, 20000, 20000, 16, 22).ToByteArray())
+                : new RawPacketFrame(WorldOpcodes.ZoneActorAttrTimerNotifyS2C, BuildActorAttrTimer(session, 4239782034u, 68, 20000, 20000, 48, 58).ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneActorStateLinkNotifyS2C, new ZoneActorStateLinkNotify { StateHash = 1890816116u, EntityId = session.EntityId, SlotType = 34, TargetEntityId = session.EntityId, ParentHash = 1891038500u }.ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneActorStateLinkNotifyS2C, new ZoneActorStateLinkNotify { StateHash = 1883457472u, EntityId = session.EntityId, SlotType = 40, TargetEntityId = session.EntityId }.ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneTickMarkerNotifyS2C, new ZoneTickMarkerNotify { TickId = 279, ServerTime = timestamp }.ToByteArray()),
@@ -885,7 +941,7 @@ public sealed partial class WorldPacketRouter
             new RawPacketFrame(WorldOpcodes.ZoneCurrentZoneNotifyS2C, new ZoneCurrentZoneNotify { ZoneId = ResolveWireMapId(session.ZoneId, session.X) }.ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneEquipmentPresetTimersS2C, BuildEquipmentPresetTimers(session).ToByteArray()),
             new RawPacketFrame(WorldOpcodes.ZoneActiveSkillBarNotifyS2C, BuildActiveSkillBar(session, unlockAll: true).ToByteArray())
-        ];
+        ]);
 
         if (session.ZoneId == TutorialZoneId)
         {

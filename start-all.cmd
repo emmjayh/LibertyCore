@@ -6,8 +6,9 @@ rem LibertyCore: one double-click to build and start the unified local stack.
 rem Architecture:
 rem   1) server\LibertyCore.Host       -> ControlApi (:5000/:5001) + Gateway (:7000) + World (:11100/:11103) + DevAdmin (:11099)
 rem   2) tools\LibertyCore.PacketLogger -> Local proxy (10000->7000, 11000/22000->11100, 11003->11103)
-rem Usage: start-all.cmd [watch] [nobuild] [gm] [launcher]
+rem Usage: start-all.cmd [watch] [nobuild] [gm] [launcher] [replay]
 rem   watch    -> Runs LibertyCore.Host under 'dotnet watch' for live C# Hot Reload + JSON hot-reload
+rem   replay   -> DEV-ONLY: replays captured retail open-world entry packets from captures\dev_entry_replay
 
 set "ROOT=%~dp0"
 if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
@@ -15,12 +16,14 @@ set "WATCH=0"
 set "NOBUILD=0"
 set "LAUNCH_GM=0"
 set "LAUNCH_CLIENT=0"
+set "REPLAY=0"
 
 for %%A in (%*) do (
   if /I "%%~A"=="watch" set "WATCH=1"
   if /I "%%~A"=="nobuild" set "NOBUILD=1"
   if /I "%%~A"=="gm" set "LAUNCH_GM=1"
   if /I "%%~A"=="launcher" set "LAUNCH_CLIENT=1"
+  if /I "%%~A"=="replay" set "REPLAY=1"
 )
 
 echo.
@@ -55,6 +58,13 @@ if not exist "%ROOT%\logs" mkdir "%ROOT%\logs"
 
 echo.
 echo Starting LibertyCore services in separate windows...
+
+rem DEV-ONLY diagnostic: the Host window inherits this variable (see WorldPacketRouter.AppendDevEntryReplayFrames).
+set "LIBERTYCORE_DEV_ENTRY_REPLAY_DIR="
+if "%REPLAY%"=="1" (
+  set "LIBERTYCORE_DEV_ENTRY_REPLAY_DIR=%ROOT%\captures\dev_entry_replay"
+  echo [DEV-REPLAY] Retail entry packet replay ENABLED from "!LIBERTYCORE_DEV_ENTRY_REPLAY_DIR!"
+)
 
 rem 1) Unified server host: ControlApi + Gateway + World + DevAdmin
 if "%WATCH%"=="1" (

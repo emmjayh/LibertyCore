@@ -14,6 +14,7 @@ from loot import build_loot
 from map_events import build_map_events
 from morphs import build_morphs
 from nav import build_nav
+from noticeboard import build_noticeboard
 from npcs import build_npcs
 from quests import build_quests
 from shops import build_shops
@@ -63,6 +64,7 @@ def main() -> None:
     items_n = build_items(root)
     quests_n = build_quests(root)
     shops_n = build_shops(root)
+    noticeboard_n = build_noticeboard(root)
     loot_n = build_loot(root)
     morphs_n = build_morphs(root)
     zones_n = build_zones(root)
@@ -87,6 +89,7 @@ def main() -> None:
     print(f"  items.json           : {items_n}")
     print(f"  quests.json          : {quests_n}")
     print(f"  shops.json           : {shops_n}")
+    print(f"  noticeboard_products : {noticeboard_n} (from captures/noticeboard_1234677B_*.bin)")
     print(f"  loot.json            : {loot_n}")
     print(f"  morphs.json          : {morphs_n}")
     print(f"  zones.json           : {zones_n}")

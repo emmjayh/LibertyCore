@@ -143,6 +143,8 @@ message ZoneActorStateInline {
   uint64 entity_id = 2;
   uint32 slot_type = 3;
   int32 life_mode = 9;
+  uint32 linked_hash = 10;      // TODO: Unverified wire field — observed 1902269432 (with 1902401006), 1925855862 (with 1925724790) on open-world 0x12346F78
+  int32 unknown_field_11 = 11;  // TODO: Unverified wire field — observed 24 (with 1925724790)
 }
 
 // Skill ID wrapper nested inside ZonePlayerLoadResponse (#34) and ZoneSkillSummaryListNotify (#1).
@@ -314,6 +316,7 @@ message ZonePlayerAppearanceNotify {
   bytes appearance_blob = 12;   // Verified: 200-byte character appearance customization blob
   float move_speed = 15;        // TODO: Unverified wire field — observed 600.0f
   int32 unknown_field_17 = 17;  // TODO: Unverified wire field — observed 4
+  int32 unknown_field_26 = 26;  // TODO: Unverified wire field — observed 16000 on every open-world 0x12346F78 (kastleton/talandre/chat/chatnoticeboard.pcapng)
   int32 unknown_field_28 = 28;  // TODO: Unverified wire field — observed 2
   int32 unknown_field_30 = 30;  // TODO: Unverified wire field — observed 1
   ZoneSlotTabEntry unknown_field_38 = 38; // TODO: Unverified wire field — observed {1:1} on live 0x12346F78
@@ -323,6 +326,7 @@ message ZonePlayerAppearanceNotify {
   repeated ZoneSlotTabEntry unknown_field_50 = 50; // TODO: Unverified wire field — observed {}, {1:1} on live 0x12346F78
   int32 unknown_field_54 = 54;  // TODO: Unverified wire field — observed 261
   GateTimestamp server_time = 55; // Verified: spawn timestamp
+  int32 unknown_field_56 = 56;  // TODO: Unverified wire field — observed 1 on every open-world 0x12346F78
   ZoneAppearanceFlags flags = 57; // TODO: Unverified wire field — observed {1:5, 4:128, 5:128}
 }
 
@@ -750,7 +754,7 @@ message ZoneNpcSpawnNotify {
   int32 npc_template_id = 4;
   ZoneSlotTabEntry group_6 = 6;   // TODO: Unverified wire field — observed {1:1008}
   ZoneSlotTabEntry group_7 = 7;   // TODO: Unverified wire field — observed {1:1008}
-  bytes empty_9 = 9;
+  optional bytes empty_9 = 9;    // Verified: present-but-empty on all 1,614 kastleton.pcapng / 263 chatnoticeboard.pcapng spawns (proto3 drops it unless optional)
   ZoneSlotTabEntry flag_10 = 10;  // TODO: Unverified wire field — observed {1:2}
   WorldTransform transform = 12;
   float scale_or_yaw = 14;
@@ -1078,10 +1082,68 @@ message ZoneRegionViewStartNotify {
 
 // [S2C] Wire opcode 0x1234677B (port 11000) — Solisium Noticeboard / Special Shop promotion listing
 // (verified captures/chatnoticeboard.pcapng [2370], [2399], [2438]).
+// Structure verified across all 656 entries of captures/chatnoticeboard.pcapng [2370]/[2399]/[2438]
+// (identical entry lists, only board_key differs). Field names describe observed shapes; semantics marked TODO.
 message ZoneNoticeboardResponse {
-  repeated bytes entries = 2;   // TODO: Unverified inner item fields — raw promotion/noticeboard entries
+  repeated ZoneNoticeboardProduct products = 2; // Verified: full Special Shop catalog in retail display order
   string filter_tag = 5;        // Verified: "None"
   string board_key = 6;         // Verified: e.g. "c_0127_Pack", "c_0127_bd", "BattlePass_Ver27_Ticket"
+}
+
+message ZoneNoticeboardTimestamp {
+  int64 unix_seconds = 1;       // Verified: UTC unix seconds
+}
+
+message ZoneNoticeboardProductItem {
+  uint32 item_id = 1;           // Verified: item template hash (e.g. 3469172654)
+  uint32 count = 2;             // Verified: 1, 2, 5, 10, ...
+}
+
+message ZoneNoticeboardPrice {
+  uint32 kind = 1;              // TODO: Unverified wire field — observed 4, 5, 6, 12, ...
+  uint64 value = 2;             // TODO: Unverified wire field — observed 2, 100, 1001410, ... (present on 118/735)
+  uint32 flag = 3;              // TODO: Unverified wire field — observed 5 (731) / 4 (4)
+  uint64 currency_guid = 4;     // TODO: Unverified wire field — currency/material GUID (e.g. 16504066538997749563)
+}
+
+message ZoneNoticeboardLimit {
+  uint32 kind = 1;              // TODO: Unverified wire field — observed 5 or absent
+  uint64 value = 2;             // TODO: Unverified wire field — observed 5, 10, 300, 15000, ...
+}
+
+message ZoneNoticeboardCost {
+  uint64 currency_guid = 1;     // Verified: matches ZoneNoticeboardPrice.currency_guid
+  uint64 amount = 2;            // Verified: 50, 100, 250, ...
+}
+
+message ZoneNoticeboardStockCounter {
+  uint32 counter_flag = 1;      // TODO: Unverified wire field — observed 1 (37/626) or absent
+  uint32 remaining = 2;         // Verified: purchases remaining (equals maximum on a fresh character)
+  uint32 maximum = 3;           // Verified: per-reset purchase cap
+}
+
+message ZoneNoticeboardStockReset {
+  uint32 reset_type = 1;        // Verified: 0/1 = daily 06:00 UTC, 2 = monthly (1st of month 06:00 UTC)
+  ZoneNoticeboardTimestamp next_reset = 4; // Verified: next reset instant (1797400800 / 1798783200 at capture time)
+}
+
+message ZoneNoticeboardStock {
+  uint32 kind = 1;              // TODO: Unverified wire field — observed 2 on every entry
+  uint32 product_id = 2;        // Verified: mirrors ZoneNoticeboardProduct.product_id
+  ZoneNoticeboardStockCounter counter = 3;
+  ZoneNoticeboardStockReset reset = 4;
+}
+
+message ZoneNoticeboardProduct {
+  uint32 product_id = 1;                          // Verified: unique per entry
+  repeated ZoneNoticeboardProductItem items = 4;  // Verified: granted items
+  ZoneNoticeboardTimestamp time_8 = 8;            // TODO: Unverified wire field — sale start (60s before time_9 on most entries)
+  ZoneNoticeboardTimestamp time_9 = 9;            // TODO: Unverified wire field — sale/display start
+  ZoneNoticeboardTimestamp time_10 = 10;          // TODO: Unverified wire field — 1795413600 or 4102380000 (2099-12-31)
+  repeated ZoneNoticeboardPrice prices = 11;
+  ZoneNoticeboardLimit limit = 12;
+  ZoneNoticeboardCost cost = 13;
+  ZoneNoticeboardStock stock = 14;
 }
 
 // [S2C] Wire opcode 0x1234686E (port 11000) — Skills Menu ('K') sync response to C2S 0x1234686D

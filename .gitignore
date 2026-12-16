@@ -18,6 +18,7 @@ logs/
 captures/*.pcap
 captures/*.pcapng
 captures/*.bin
+captures/dev_entry_replay/
 captures/*.dmp
 captures/certs/
 captures/assets/

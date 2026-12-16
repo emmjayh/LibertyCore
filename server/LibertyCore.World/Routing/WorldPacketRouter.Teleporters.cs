@@ -4,6 +4,7 @@ using LibertyCore.Shared.Packets;
 using LibertyCore.Shared.Persistence;
 using LibertyCore.Shared.Protocol;
 using LibertyCore.Shared.World;
+using LibertyCore.World.OpenWorld;
 using Microsoft.Extensions.Logging;
 
 namespace LibertyCore.World.Networking;
@@ -1167,20 +1168,20 @@ public sealed partial class WorldPacketRouter
         ReadOnlyMemory<byte> payload,
         ChannelWriter<RawPacketFrame> outboundWriter)
     {
-        string boardKey = TryReadBoardKeyString(payload.Span) ?? "c_0127_Pack";
-        var response = new ZoneNoticeboardResponse
-        {
-            FilterTag = "None",
-            BoardKey = boardKey
-        };
+        // TODO: Unverified wire field — the C2S board key is only readable once the RX KDF is recovered
+        // (IWorldStreamCipher); until then encrypted queries fall back to the retail default tab key.
+        string boardKey = TryReadBoardKeyString(payload.Span) ?? NoticeboardCatalog.DefaultBoardKey;
+        IReadOnlyList<NoticeboardProductRecord> products = gameDataRepository?.NoticeboardProducts ?? [];
+        ZoneNoticeboardResponse response = NoticeboardCatalog.BuildResponse(products, boardKey, DateTimeOffset.UtcNow);
 
         outboundWriter.TryWrite(new RawPacketFrame(WorldOpcodes.ZoneNoticeboardResponseS2C, response.ToByteArray()));
         logger.LogInformation(
-            "World [C2S] NoticeboardQuery (0x{Opcode:X8}, {Len}B) -> [S2C] 0x{Resp:X8} (BoardKey={BoardKey}) on session {SessionId}.",
+            "World [C2S] NoticeboardQuery (0x{Opcode:X8}, {Len}B) -> [S2C] 0x{Resp:X8} (BoardKey={BoardKey}, Products={Products}) on session {SessionId}.",
             WorldOpcodes.ZoneNoticeboardQueryC2S,
             payload.Length,
             WorldOpcodes.ZoneNoticeboardResponseS2C,
             boardKey,
+            response.Products.Count,
             session.SessionId);
         return true;
     }

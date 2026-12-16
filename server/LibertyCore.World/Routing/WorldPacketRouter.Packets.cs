@@ -234,9 +234,15 @@ public sealed partial class WorldPacketRouter
         }
         else
         {
-            // Verified [123] in captures/kastleton.pcapng: omit tutorial intro state 1803970572u in Open World.
-            notify.ActorStates.Add(new ZoneActorStateInline { StateHash = 1881173758u, EntityId = session.EntityId, SlotType = 6u, LifeMode = 8 });
-            notify.ActorStates.Add(new ZoneActorStateInline { StateHash = 1883633464u, EntityId = session.EntityId, SlotType = 10u, LifeMode = 12 });
+            // Retail open-world 0x12346F78 #4 (identical in talandre [1016], chat [948], chatnoticeboard [891]):
+            // 1902401006 (slot 8, linked 1902269432), 1803970572 (slot 28), 1925724790 (slot 16, linked 1925855862, #11=24),
+            // 1881173758 (slot 32). Plus #26=16000 and #56=1 on every open-world capture (kastleton [134] too).
+            notify.ActorStates.Add(new ZoneActorStateInline { StateHash = 1902401006u, EntityId = session.EntityId, SlotType = 8u, LifeMode = 6, LinkedHash = 1902269432u });
+            notify.ActorStates.Add(new ZoneActorStateInline { StateHash = 1803970572u, EntityId = session.EntityId, SlotType = 28u, LifeMode = 32 });
+            notify.ActorStates.Add(new ZoneActorStateInline { StateHash = 1925724790u, EntityId = session.EntityId, SlotType = 16u, LifeMode = 28, LinkedHash = 1925855862u, UnknownField11 = 24 });
+            notify.ActorStates.Add(new ZoneActorStateInline { StateHash = 1881173758u, EntityId = session.EntityId, SlotType = 32u, LifeMode = 36 });
+            notify.UnknownField26 = 16000;
+            notify.UnknownField56 = 1;
         }
 
         return notify;
@@ -666,6 +672,9 @@ public sealed partial class WorldPacketRouter
         };
     }
 
+    public const uint FriendlyNpcStateBase = 1887206080u;
+    public const uint FriendlyNpcStateInteractable = 1905368854u;
+
     public static ZoneNpcSpawnNotify BuildNpcSpawnNotify(NpcRuntimeState npc)
     {
         int wireNpcId = ResolveWireNpcTemplateId(npc);
@@ -713,8 +722,11 @@ public sealed partial class WorldPacketRouter
         }
         else
         {
-            notify.ActorStates19.Add(ByteString.CopyFrom(BuildNpcSpawnState19(1887214272u, npc.EntityId, 4, 6)));
-            notify.ActorStates19.Add(ByteString.CopyFrom(BuildNpcSpawnState19(1905336214u, npc.EntityId, 6, 10)));
+            // Verified across captures/kastleton.pcapng (1,103 town NPCs), chat.pcapng & chatnoticeboard.pcapng:
+            // friendly/interactable NPCs carry states 1887206080 {#3:4,#9:6} + 1905368854 {#3:6,#9:10}.
+            // The previous 1887214272/1905336214 hashes never appear in retail and left NPCs non-interactable ('F').
+            notify.ActorStates19.Add(ByteString.CopyFrom(BuildNpcSpawnState19(FriendlyNpcStateBase, npc.EntityId, 4, 6)));
+            notify.ActorStates19.Add(ByteString.CopyFrom(BuildNpcSpawnState19(FriendlyNpcStateInteractable, npc.EntityId, 6, 10)));
         }
 
         return notify;
@@ -752,13 +764,15 @@ public sealed partial class WorldPacketRouter
         return ms.ToArray();
     }
 
-    // Verified [4567] in captures/kastleton.pcapng (#5=88 / 0x58) and [9654]/[55216] in captures/talandre.pcapng (#5=354 / E2 02):
-    // 0x12346F69 marks friendly NPCs peaceful/non-hostile in UE4.
+    // Verified [9654]/[55216] in captures/talandre.pcapng (#5=354 / E2 02) and across captures/kastleton.pcapng
+    // (139 of 177 friendly NPCs: #1=2, #2=2, #5=88, #6=1, #7=2, #8=2): 0x12346F69 marks friendly NPCs peaceful.
+    // #2=2 is required for 'F' interaction — every NPC actually talked to in captures/chatnoticeboard.pcapng
+    // (guard 186318 [984], waypoint-stone NPC 17932710 [8156]) carries #2=2; the minority #2=1 variant never fired 0x1234717C.
     public static byte[] BuildFriendlyNpcFlagsNotify(ulong entityId, bool isTalandre = false)
     {
         byte[] inner = isTalandre
             ? Convert.FromHexString("0802100228E202300138024002")
-            : Convert.FromHexString("080210012858300138024002");
+            : Convert.FromHexString("080210022858300138024002");
         using var ms = new MemoryStream(24);
         using (var cos = new CodedOutputStream(ms, leaveOpen: true))
         {

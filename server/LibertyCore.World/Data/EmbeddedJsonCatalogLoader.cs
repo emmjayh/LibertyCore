@@ -69,6 +69,8 @@ public sealed class EmbeddedJsonCatalogLoader : IGameDataRepository
     public FrozenDictionary<int, LevelProgressionRecord> Levels { get; private set; } = FrozenDictionary<int, LevelProgressionRecord>.Empty;
     public FrozenDictionary<int, SocialTemplateRecord> Social { get; private set; } = FrozenDictionary<int, SocialTemplateRecord>.Empty;
 
+    public IReadOnlyList<NoticeboardProductRecord> NoticeboardProducts { get; private set; } = [];
+
     public Stream? OpenNavGridStream() => OpenCatalogStream("nav_zone_20212.json");
 
     public WorldTemplateCatalog? CachedCatalog => Volatile.Read(ref _cachedCatalog);
@@ -311,9 +313,10 @@ public sealed class EmbeddedJsonCatalogLoader : IGameDataRepository
         Task<FrozenDictionary<int, TeleportTemplateRecord>> teleportsTask = Task.Run(LoadTeleports);
         Task<FrozenDictionary<int, LevelProgressionRecord>> levelsTask = Task.Run(LoadLevels);
         Task<FrozenDictionary<int, SocialTemplateRecord>> socialTask = Task.Run(LoadSocial);
+        Task<IReadOnlyList<NoticeboardProductRecord>> noticeboardTask = Task.Run(LoadNoticeboardProducts);
         Task<int> navCellsTask = Task.Run(() => FloorElevationGrid.LoadFromStream(OpenNavGridStream()).TotalCellCount);
 
-        Task.WaitAll(skillsTask, effectsTask, skillSetsTask, combosTask, npcsTask, itemsTask, questsTask, spawnsTask, eventsTask, shopsTask, lootTask, morphsTask, zonesTask, worldObjectsTask, abnormalsTask, craftsTask, achievementsTask, teleportsTask, levelsTask, socialTask, navCellsTask);
+        Task.WaitAll(skillsTask, effectsTask, skillSetsTask, combosTask, npcsTask, itemsTask, questsTask, spawnsTask, eventsTask, shopsTask, lootTask, morphsTask, zonesTask, worldObjectsTask, abnormalsTask, craftsTask, achievementsTask, teleportsTask, levelsTask, socialTask, noticeboardTask, navCellsTask);
 
         Shops = shopsTask.Result;
         Loot = lootTask.Result;
@@ -326,6 +329,7 @@ public sealed class EmbeddedJsonCatalogLoader : IGameDataRepository
         Teleports = teleportsTask.Result;
         Levels = levelsTask.Result;
         Social = socialTask.Result;
+        NoticeboardProducts = noticeboardTask.Result;
         int navCells = navCellsTask.Result;
 
         FrozenDictionary<int, SkillTemplateEntity> skills = skillsTask.Result;
@@ -351,7 +355,7 @@ public sealed class EmbeddedJsonCatalogLoader : IGameDataRepository
             $"EmbeddedJsonCatalogLoader loaded FrozenDictionary catalog ({ActiveSourceMode}) in {LastLoadElapsedMs}ms: " +
             $"Skills={skills.Count}, SkillEffects={effects.Count}, SkillSets={skillSets.Count}, SkillSetCombos={combos.Count}, " +
             $"Items={items.Count}, Npcs={npcs.Count}, Quests={quests.Count}, Shops={Shops.Count}, Loot={Loot.Count}, Morphs={Morphs.Count}, Zones={Zones.Count}, WorldObjects={WorldObjects.Count}, " +
-            $"Abnormals={Abnormals.Count}, Crafts={Crafts.Count}, Achievements={Achievements.Count}, Teleports={Teleports.Count}, Levels={Levels.Count}, Social={Social.Count}, NavCells={navCells}, WorldSpawns={spawnsByEntity.Count}, " +
+            $"Abnormals={Abnormals.Count}, Crafts={Crafts.Count}, Achievements={Achievements.Count}, Teleports={Teleports.Count}, Levels={Levels.Count}, Social={Social.Count}, NoticeboardProducts={NoticeboardProducts.Count}, NavCells={navCells}, WorldSpawns={spawnsByEntity.Count}, " +
             $"SafePoints={safePoints.Count}, TutorialSteps={tutorialSteps.Count} (localization disk-only).");
 
         return new WorldTemplateCatalog(
@@ -379,7 +383,8 @@ public sealed class EmbeddedJsonCatalogLoader : IGameDataRepository
             Achievements: Achievements,
             Teleports: Teleports,
             Levels: Levels,
-            Social: Social);
+            Social: Social,
+            NoticeboardProducts: NoticeboardProducts);
     }
 
     private Stream? OpenCatalogStream(string fileName)
@@ -987,6 +992,72 @@ public sealed class EmbeddedJsonCatalogLoader : IGameDataRepository
         return dict.ToFrozenDictionary();
     }
 
+    private IReadOnlyList<NoticeboardProductRecord> LoadNoticeboardProducts()
+    {
+        using Stream? stream = OpenCatalogStream("noticeboard_products.json");
+        if (stream is null) return [];
+        using JsonDocument doc = JsonDocument.Parse(stream);
+        if (!TryGetRecordsArray(doc.RootElement, out JsonElement records)) return [];
+        var list = new List<NoticeboardProductRecord>(records.GetArrayLength());
+        foreach (JsonElement r in records.EnumerateArray())
+        {
+            uint productId = GetUInt(r, "product_id");
+            if (productId == 0) continue;
+
+            var items = new List<NoticeboardProductItem>();
+            if (r.TryGetProperty("items", out JsonElement itemsEl) && itemsEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement i in itemsEl.EnumerateArray())
+                {
+                    items.Add(new NoticeboardProductItem(GetUInt(i, "item_id"), GetUInt(i, "count")));
+                }
+            }
+
+            var prices = new List<NoticeboardProductPrice>();
+            if (r.TryGetProperty("prices", out JsonElement pricesEl) && pricesEl.ValueKind == JsonValueKind.Array)
+            {
+                foreach (JsonElement p in pricesEl.EnumerateArray())
+                {
+                    prices.Add(new NoticeboardProductPrice(GetUInt(p, "kind"), GetULong(p, "value"), GetUInt(p, "flag"), GetULong(p, "currency_guid")));
+                }
+            }
+
+            (uint, ulong)? limit = r.TryGetProperty("limit", out JsonElement limitEl) && limitEl.ValueKind == JsonValueKind.Object
+                ? (GetUInt(limitEl, "kind"), GetULong(limitEl, "value"))
+                : null;
+            (ulong, ulong)? cost = r.TryGetProperty("cost", out JsonElement costEl) && costEl.ValueKind == JsonValueKind.Object
+                ? (GetULong(costEl, "currency_guid"), GetULong(costEl, "amount"))
+                : null;
+
+            NoticeboardProductStock? stock = null;
+            if (r.TryGetProperty("stock", out JsonElement stockEl) && stockEl.ValueKind == JsonValueKind.Object)
+            {
+                bool hasReset = stockEl.TryGetProperty("reset", out JsonElement resetEl) && resetEl.ValueKind == JsonValueKind.Object;
+                stock = new NoticeboardProductStock(
+                    GetUInt(stockEl, "kind"),
+                    GetUInt(stockEl, "counter_flag"),
+                    GetUInt(stockEl, "remaining"),
+                    GetUInt(stockEl, "maximum"),
+                    hasReset,
+                    hasReset ? GetUInt(resetEl, "reset_type") : 0u,
+                    hasReset ? GetLong(resetEl, "next_reset_unix") : 0L);
+            }
+
+            list.Add(new NoticeboardProductRecord(
+                productId,
+                items,
+                GetLong(r, "time_8_unix"),
+                GetLong(r, "time_9_unix"),
+                GetLong(r, "time_10_unix"),
+                prices,
+                limit,
+                cost,
+                stock));
+        }
+
+        return list;
+    }
+
     private static bool TryGetRecordsArray(JsonElement root, out JsonElement records)
     {
         if (root.ValueKind == JsonValueKind.Object &&
@@ -1011,6 +1082,12 @@ public sealed class EmbeddedJsonCatalogLoader : IGameDataRepository
 
     private static int? GetNullableInt(JsonElement obj, string prop) =>
         obj.TryGetProperty(prop, out JsonElement el) && el.ValueKind == JsonValueKind.Number && el.TryGetInt32(out int v) ? v : null;
+
+    private static uint GetUInt(JsonElement obj, string prop, uint fallback = 0) =>
+        obj.TryGetProperty(prop, out JsonElement el) && el.ValueKind == JsonValueKind.Number && el.TryGetUInt32(out uint v) ? v : fallback;
+
+    private static ulong GetULong(JsonElement obj, string prop, ulong fallback = 0) =>
+        obj.TryGetProperty(prop, out JsonElement el) && el.ValueKind == JsonValueKind.Number && el.TryGetUInt64(out ulong v) ? v : fallback;
 
     private static long GetLong(JsonElement obj, string prop, long fallback = 0) =>
         obj.TryGetProperty(prop, out JsonElement el) && el.ValueKind == JsonValueKind.Number && el.TryGetInt64(out long v) ? v : fallback;
